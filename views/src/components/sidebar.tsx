@@ -58,7 +58,7 @@ const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { label: 'Peserta dan Penempatan', href: '/staff/peserta', icon: 'staffPeserta' },
     { label: 'Jadwal dan Lokasi', href: '/staff/jadwal-lokasi', icon: 'staffJadwal' },
     { label: 'Pengajuan Izin', href: '/staff/izin-kehadiran', icon: 'staffPengajuan' },
-    { label: 'Rekap Presensi', href: '/staff/rekap', icon: 'staffRecap' },
+    { label: 'Rekap Periode', href: '/staff/rekap-periode', icon: 'staffRecap' },
   ],
   super_admin: [
     { label: 'Dashboard', href: '/super-admin/dashboard', icon: 'Dashboard' },
@@ -99,4 +99,5 @@ export default function Sidebar({ currentPath, isOpen, onClose, role }: SidebarP
     </>
   );
 }
+
 

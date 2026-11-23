@@ -71,7 +71,7 @@ sigma-presensi/
 │   └── seeds/             # Seed lokal tanpa secret produksi
 ├── docs/                  # Dokumentasi teknis, API, runbook, dan keputusan
 ├── middlewares/           # Auth, role, CSRF, validasi, rate limit, error handler
-├── models/                # Entitas, tipe domain, repository, dan query pg
+├── models/                # Entitas, tipe domain, repository, dan query Drizzle ORM
 ├── routes/                # Pemetaan endpoint ke controller
 ├── services/              # Aturan bisnis dan transaksi lintas model
 ├── tests/                 # Unit, integration, dan E2E test
@@ -98,7 +98,7 @@ sigma-presensi/
 - Jangan membuat folder `frontend/` atau `backend/` jika struktur root MVC sudah ditetapkan.
 - React/Vite wajib berada di `views/`.
 - Model dan Controller backend berada di root project.
-- Query PostgreSQL hanya berada di `models/` atau repository yang secara eksplisit berada di bawah tanggung jawab Model.
+- Query database hanya berada di repository/model Drizzle atau service database yang secara eksplisit berada di bawah tanggung jawab Model.
 - Controller memanggil service/model; Controller tidak menulis query SQL.
 - Service memuat aturan bisnis; Service tidak merender UI.
 - Route hanya memetakan endpoint dan middleware; jangan menaruh business logic panjang di route.
@@ -124,7 +124,7 @@ sigma-presensi/
 
 - Back-End menggunakan Node.js, Express, dan TypeScript.
 - Hanya Back-End yang mengakses PostgreSQL.
-- Gunakan `pg` Promise API, connection pool, parameter binding, dan transaksi untuk operasi atomik.
+- Gunakan Drizzle ORM sebagai lapisan akses database PostgreSQL. Controller tidak boleh menulis raw SQL; query ORM ditempatkan di model/repository atau service yang relevan. Connection pool, transaksi, dan parameter binding tetap dikelola melalui adapter database Drizzle.
 - Validasi request dilakukan di server.
 - Otorisasi role dan kepemilikan resource wajib ditegakkan di Back-End pada setiap endpoint yang relevan.
 - Sesi autentikasi server menggunakan cookie yang aman sesuai environment.
@@ -143,7 +143,7 @@ sigma-presensi/
 - Jangan mengubah database production secara manual tanpa migrasi dan backup.
 - Gunakan foreign key, unique constraint, index, dan transaction boundary sesuai requirement.
 - Constraint database melengkapi validasi aplikasi; jangan hanya mengandalkan validasi UI.
-- Query wajib menggunakan parameterized query.
+- Query wajib ditulis dengan Drizzle ORM dan typed schema. Raw SQL pada controller dilarang. SQL terparameterisasi hanya boleh berada di migration, adapter, atau repository database-specific yang memiliki alasan dan test.
 - Jangan menyimpan password plaintext.
 - Jangan menyimpan token mentah, data wajah, embedding, atau bukti privat tanpa kebutuhan, proteksi, retensi, dan penghapusan yang jelas.
 - Perubahan data koreksi harus mempertahankan audit atau snapshot sebelum/sesudah jika diwajibkan requirement.
@@ -179,5 +179,89 @@ sigma-presensi/
 - Jangan mengklaim fitur selesai jika baru berupa scaffold, mock, placeholder, atau PoC.
 
 
+
+
+
+## 7A. Standar ORM Drizzle
+
+Mulai implementasi baru, seluruh akses PostgreSQL wajib menggunakan Drizzle ORM. Migrasi controller lama dilakukan bertahap dengan perilaku endpoint tetap sama.
+
+### Aturan penempatan kode
+
+- `db/schema/`: definisi tabel, enum, relasi, dan tipe Drizzle yang mencerminkan schema PostgreSQL.
+- `db/client.ts`: inisialisasi Drizzle di atas connection pool PostgreSQL. File ini menjadi satu-satunya entry point koneksi database aplikasi.
+- `models/` atau `repositories/`: operasi baca/tulis per domain. Controller tidak menyusun query database.
+- `services/`: business logic, transaksi lintas repository, authorization berbasis data, dan aturan idempotency.
+- `controllers/`: parsing request, validasi input, pemanggilan service, dan mapping response DTO. Controller tidak berisi `SELECT`, `INSERT`, `UPDATE`, `DELETE`, atau raw SQL.
+- `database/migrations/`: perubahan struktur database tetap berversi dan dapat direproduksi. Migration boleh memakai SQL yang dihasilkan atau dibutuhkan Drizzle.
+
+### Gaya penulisan
+
+- Gunakan nama schema dan kolom yang sama dengan database; jangan membuat alias domain yang ambigu.
+- Gunakan `eq`, `and`, `or`, `inArray`, `isNull`, `isNotNull`, `gte`, `lte`, dan operator Drizzle lain untuk filter typed.
+- Pilih kolom secara eksplisit dengan `.select({ ... })`; hindari mengambil seluruh row jika endpoint hanya membutuhkan sebagian data.
+- Gunakan relasi Drizzle untuk join yang sederhana. Gunakan query builder untuk join, aggregate, CTE, atau filter kompleks yang perlu kontrol SQL jelas.
+- Letakkan transformasi hasil query di repository/service, bukan di controller.
+- Gunakan `db.transaction(async (tx) => { ... })` untuk operasi multi-tabel yang harus atomik.
+- Jangan membuat query string dari input user. Parameter binding harus tetap ditangani ORM.
+- Gunakan `returning()` hanya untuk data yang benar-benar dikembalikan endpoint.
+- Gunakan `limit`, `offset`, cursor, dan index yang sesuai untuk daftar data.
+- Beri nama fungsi repository berdasarkan intent, misalnya `findActiveParticipantsByStaff`, bukan `runQuery` atau `getData`.
+- Setiap repository harus mengembalikan tipe hasil yang jelas; jangan mengembalikan `any`.
+
+### Contoh clean code
+
+```ts
+const activeParticipants = await db
+  .select({
+    userId: peserta.userId,
+    name: peserta.namaLengkap,
+    status: placements.status,
+  })
+  .from(peserta)
+  .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
+  .where(
+    and(
+      eq(placements.staffUserId, staffUserId),
+      eq(placements.status, 'Aktif'),
+      isNull(placements.deletedAt),
+    ),
+  );
+```
+
+Controller hanya memanggil service:
+
+```ts
+const participants = await participantService.listActiveByStaff(request.session.userId!);
+response.json({ participants });
+```
+
+
+### Aturan migrasi kode raw PostgreSQL existing
+
+- Jika controller, model, service, atau repository sudah memakai raw PostgreSQL, jangan mengubah fungsi logic atau perilaku Back-End saat migrasi ke Drizzle ORM.
+- Perubahan yang diperbolehkan hanya penggantian cara penulisan akses database dari raw PostgreSQL menjadi schema dan query builder Drizzle.
+- Pertahankan endpoint, HTTP method, URL, request payload, response DTO, response code, error code, pesan error, authorization, validasi, urutan proses, transaksi, dan efek samping existing.
+- Jangan mengubah nama field response, tipe data, default value, aturan filter, urutan hasil, pagination, atau aturan soft delete kecuali ada requirement terpisah yang disetujui.
+- Jangan memperbaiki bug business logic, merapikan flow, mengganti nama domain, atau memindahkan tanggung jawab fitur dalam task migrasi ORM yang sama.
+- Sebelum migrasi, catat perilaku query existing dan buat test pembanding. Hasil query Drizzle harus setara dengan hasil query raw PostgreSQL pada input yang sama.
+- Jika query belum dapat direpresentasikan aman dengan Drizzle, pertahankan raw SQL sementara di repository/adapter database, bukan di controller, dan dokumentasikan alasan serta rencana migrasinya.
+- Migrasi dianggap selesai hanya jika TypeScript, test relevan, dan smoke test endpoint berhasil tanpa perubahan kontrak.
+### Migrasi raw query lama
+
+1. Catat endpoint dan perilaku existing sebelum migrasi.
+2. Buat schema Drizzle yang sesuai dengan tabel PostgreSQL saat ini.
+3. Pindahkan query dari controller ke repository/service tanpa mengubah DTO, status code, authorization, atau transaksi.
+4. Bandingkan hasil query ORM dengan query lama menggunakan integration test.
+5. Migrasikan satu domain per perubahan kecil; jangan mencampur migrasi ORM dengan perubahan business logic.
+6. Hapus raw query lama setelah test dan build berhasil.
+
+### Batasan
+
+- Raw PostgreSQL bukan default baru.
+- Raw SQL tidak boleh ditulis langsung di controller.
+- `sql` dari Drizzle hanya digunakan untuk expression atau fungsi PostgreSQL yang tidak tersedia pada query builder, dengan parameter tetap typed dan alasan dicatat.
+- Perubahan schema dilakukan melalui migration; jangan mengandalkan `push` langsung pada database yang sudah memiliki data penting.
+- Jangan mengubah fungsi endpoint existing saat migrasi ORM. Perubahan perilaku harus menjadi task terpisah.
 
 

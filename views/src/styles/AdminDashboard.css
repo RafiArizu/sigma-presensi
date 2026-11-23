@@ -2447,7 +2447,7 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; }
 .staff-recap-heading { padding: 26px 28px; border: 1px solid var(--sigma-border-sub); border-radius: 12px; background: var(--sigma-card-background); }
 .staff-recap-heading h1 { margin: 8px 0 8px; color: var(--sigma-navy); font-family: Poppins, sans-serif; font-size: clamp(1.7rem, 3vw, 2.4rem); font-weight: 600; letter-spacing: .05em; }
 .staff-recap-heading p { margin: 0; color: var(--sigma-text-card); font-size: .82rem; letter-spacing: .04em; }
-.staff-recap-filters { display: grid; grid-template-columns: 155px 155px minmax(210px, 1fr) 170px auto; align-items: end; gap: 12px; padding: 18px; border: 1px solid var(--sigma-border-sub); border-radius: 12px; background: var(--sigma-card-background); }
+.staff-recap-filters { display: grid; grid-template-columns: 145px 145px minmax(190px, 1fr) 150px 160px 130px auto; align-items: end; gap: 12px; padding: 18px; border: 1px solid var(--sigma-border-sub); border-radius: 12px; background: var(--sigma-card-background); }
 .staff-recap-filters label { display: grid; gap: 7px; min-width: 0; color: var(--sigma-navy); font-size: .64rem; font-weight: 700; letter-spacing: .06em; }
 .staff-recap-filters input, .staff-recap-filters select { width: 100%; min-height: 44px; border: 1px solid var(--sigma-border-sub); border-radius: 7px; background: var(--sigma-background); color: var(--sigma-text-card); padding: 10px 12px; font: inherit; font-size: .76rem; letter-spacing: .03em; }
 .staff-recap-filters input:focus, .staff-recap-filters select:focus { outline: 2px solid var(--sigma-navy); outline-offset: 2px; }
@@ -2490,14 +2490,18 @@ html::-webkit-scrollbar, body::-webkit-scrollbar { width: 0; height: 0; }
 .staff-recap-metric-red .staff-recap-metric-icon { background: #d9535f; }
 .staff-recap-metric-gold .staff-recap-metric-icon { background: #d7a156; }
 .staff-recap-card-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
-.staff-recap-export { min-height: 38px; padding: 0 13px; border: 1px solid transparent; border-radius: 7px; color: #fff; cursor: pointer; font: inherit; font-size: .68rem; font-weight: 700; letter-spacing: .03em; }
-.staff-recap-export:disabled { cursor: wait; opacity: .65; }
-.staff-recap-export-excel { background: #2f7659; }
-.staff-recap-export-excel:hover { background: #286848; }
-.staff-recap-export-pdf { background: #c4555f; }
-.staff-recap-export-pdf:hover { background: #963844; }
 @media (max-width: 760px) { .staff-recap-card-actions { justify-content: flex-start; } .staff-recap-period { order: -1; } }
 
 /* Recap metric icons must match Staff Dashboard: same SVG family, white stroke. */
 .staff-recap-metric-icon,
 .staff-recap-metric-icon .dashboard-icon { color: #fff !important; stroke: currentColor; }
+
+/* Participant program type follows institution type and is not manually editable. */
+.user-create-modal-backdrop .staff-participant-form select.staff-participant-program-type:disabled {
+  cursor: not-allowed;
+  opacity: 1 !important;
+  background: #e6e6e6 !important;
+  border-color: #c8c8c8 !important;
+  color: #6b6b6b !important;
+  -webkit-text-fill-color: #6b6b6b;
+}

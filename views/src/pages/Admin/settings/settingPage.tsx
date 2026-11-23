@@ -1,3 +1,4 @@
+import SessionExpiredState from '../../../components/SessionExpiredState';
 import { useEffect, useState } from 'react';
 import Sidebar from '../../../components/sidebar';
 import type { UserRole } from '../../../components/sidebar';
@@ -21,7 +22,7 @@ export default function SettingPage() {
   }, []);
 
 
-  if (error) return <main className="admin-shell admin-shell-message"><section className="admin-panel"><p className="admin-kicker">SIGMA / PROFILE</p><h1>Akses ditolak</h1><p>{error}</p><a href="/login">Kembali ke login</a></section></main>;
+  if (error) return <SessionExpiredState />;
   if (!profile) return null;
 
   const initials = profile.name.split(' ').filter(Boolean).map((part) => part[0]).slice(0, 2).join('').toUpperCase();

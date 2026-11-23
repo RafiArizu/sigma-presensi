@@ -1,0 +1,25 @@
+.sigma-blue-scroll {
+  scrollbar-color: #244e96 #d8e2f0 !important;
+  scrollbar-width: thin;
+}
+
+.sigma-blue-scroll::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+  background: #d8e2f0;
+}
+
+.sigma-blue-scroll::-webkit-scrollbar-track {
+  background: #d8e2f0 !important;
+  border-radius: 999px;
+}
+
+.sigma-blue-scroll::-webkit-scrollbar-thumb {
+  background: #244e96 !important;
+  border: 2px solid #d8e2f0;
+  border-radius: 999px;
+}
+
+.sigma-blue-scroll::-webkit-scrollbar-thumb:hover {
+  background: #2c58a2 !important;
+}

@@ -1,3 +1,4 @@
+import SessionExpiredState from '../../../components/SessionExpiredState';
 import { useEffect, useState, type ReactNode } from 'react';
 import Sidebar from '../../../components/sidebar';
 import type { UserRole } from '../../../components/sidebar';
@@ -34,18 +35,8 @@ export default function UsersPageShell({ children, eyebrow, title, description, 
       .catch((reason: Error) => setError(reason.message));
   }, []);
 
-  if (error) {
-    return (
-      <main className="admin-shell admin-shell-message">
-        <section className="admin-panel">
-          <p className="admin-kicker">SIGMA / USER CONTROL</p>
-          <h1>Akses ditolak</h1>
-          <p>{error}</p>
-          <a href="/login">Kembali ke login</a>
-        </section>
-      </main>
-    );
-  }
+  if (error) return <SessionExpiredState />;
+
 
   if (!user) return <main className="admin-shell admin-shell-message"><section className="admin-panel"><p className="admin-kicker">SIGMA / STAFF PRESENSI</p><h1>Memuat halaman...</h1><p>Memeriksa sesi dan akses pengguna.</p></section></main>;
 

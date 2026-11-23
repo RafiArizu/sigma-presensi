@@ -1,4 +1,6 @@
-import { pool } from '../config/database.js';
+import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
+import { db } from '../db/client.js';
+import { pesertaInSigmaPresensi as peserta, placementsInSigmaPresensi as placements, usersInSigmaPresensi as users } from '../db/schema/schema.js';
 import { hashPassword } from './password.js';
 
 const defaultParticipantPassword = 'prakerin@vt.net';
@@ -14,6 +16,21 @@ type ParticipantInput = {
   endDate: string;
 };
 
+type ParticipantRow = {
+  placement_id: bigint;
+  participant_user_id: number;
+  user_name: string;
+  email: string | null;
+  participant_name: string;
+  phone: string;
+  institution_type: string;
+  institution_name: string;
+  program_type: string;
+  start_date: string;
+  end_date: string;
+  placement_status: string;
+};
+
 function usernameBase(name: string): string {
   const base = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120);
   return base || 'peserta';
@@ -23,124 +40,193 @@ function isDuplicateError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505';
 }
 
-async function nextUsername(client: import('pg').PoolClient, name: string, startDate: string): Promise<string> {
+const participantSelection = {
+  placement_id: placements.id,
+  participant_user_id: peserta.userId,
+  user_name: users.userName,
+  email: users.email,
+  participant_name: peserta.namaLengkap,
+  phone: peserta.noTelp,
+  institution_type: peserta.jenisInstitutPendidikan,
+  institution_name: peserta.namaInstitutPendidikan,
+  program_type: peserta.jenisPrakerin,
+  start_date: peserta.mulaiPrakerin,
+  end_date: peserta.selesaiPrakerin,
+  placement_status: placements.status,
+};
+
+const participantWhere = (placementId: string | null, staffUserId: string) => and(
+  placementId ? eq(placements.id, BigInt(placementId)) : undefined,
+  eq(placements.staffUserId, Number(staffUserId)),
+  isNull(placements.deletedAt),
+  isNull(peserta.deletedAt),
+  isNull(users.deletedAt),
+  eq(users.role, 'peserta'),
+);
+
+type QueryDb = Pick<typeof db, 'select'>;
+
+const participantQuery = (queryDb: QueryDb, staffUserId: string, placementId: string | null) => queryDb
+  .select(participantSelection)
+  .from(placements)
+  .innerJoin(peserta, eq(peserta.userId, placements.participantUserId))
+  .innerJoin(users, eq(users.id, peserta.userId))
+  .where(participantWhere(placementId, staffUserId));
+
+const toParticipant = (row: ParticipantRow) => ({
+  placement_id: String(row.placement_id),
+  participant_user_id: String(row.participant_user_id),
+  user_name: row.user_name,
+  email: row.email,
+  participant_name: row.participant_name,
+  phone: row.phone,
+  institution_type: row.institution_type,
+  institution_name: row.institution_name,
+  program_type: row.program_type,
+  start_date: row.start_date,
+  end_date: row.end_date,
+  placement_status: row.placement_status,
+});
+
+async function nextUsername(queryDb: QueryDb, name: string, startDate: string): Promise<string> {
   const base = `${usernameBase(name)}_${startDate.replaceAll('-', '')}`;
   for (let suffix = 0; suffix < 1000; suffix += 1) {
     const candidate = suffix === 0 ? base : `${base}_${suffix + 1}`;
-    const result = await client.query('SELECT 1 FROM sigma_presensi.users WHERE LOWER(user_name) = LOWER($1) LIMIT 1', [candidate]);
-    if (result.rowCount === 0) return candidate;
+    const result = await queryDb
+      .select({ id: users.id })
+      .from(users)
+      .where(sql`lower(${users.userName}) = lower(${candidate})`)
+      .limit(1);
+    if (!result[0]) return candidate;
   }
   throw new Error('PARTICIPANT_USERNAME_UNAVAILABLE');
 }
 
-const selectByPlacement = `
-  SELECT
-    pl.id::text AS placement_id,
-    p.user_id::text AS participant_user_id,
-    u.user_name,
-    u.email,
-    p.nama_lengkap AS participant_name,
-    p.no_telp AS phone,
-    p.jenis_institut_pendidikan::text AS institution_type,
-    p.nama_institut_pendidikan AS institution_name,
-    p.jenis_prakerin::text AS program_type,
-    p.mulai_prakerin AS start_date,
-    p.selesai_prakerin AS end_date,
-    pl.status::text AS placement_status
-  FROM sigma_presensi.placements pl
-  JOIN sigma_presensi.peserta p ON p.user_id = pl.participant_user_id
-  JOIN sigma_presensi.users u ON u.id = p.user_id
-  WHERE pl.id = $1 AND pl.staff_user_id = $2
-    AND pl.deleted_at IS NULL AND p.deleted_at IS NULL AND u.deleted_at IS NULL
-    AND u.role = 'peserta'
-`;
-
 export async function listStaffParticipants(staffUserId: string) {
-  const result = await pool.query(`${selectByPlacement.replace('WHERE pl.id = $1 AND pl.staff_user_id = $2', 'WHERE pl.staff_user_id = $1')} ORDER BY CASE WHEN pl.status = 'Aktif' THEN 0 ELSE 1 END, p.nama_lengkap`, [staffUserId]);
-  return result.rows;
+  const result = await participantQuery(db, staffUserId, null)
+    .orderBy(sql`CASE WHEN ${placements.status} = 'Aktif' THEN 0 ELSE 1 END`, asc(peserta.namaLengkap));
+  return result.map((row) => toParticipant(row as ParticipantRow));
 }
 
 export async function findStaffParticipant(staffUserId: string, placementId: string) {
-  const result = await pool.query(selectByPlacement, [placementId, staffUserId]);
-  return result.rows[0] ?? null;
+  const result = await participantQuery(db, staffUserId, placementId).limit(1);
+  return result[0] ? toParticipant(result[0] as ParticipantRow) : null;
 }
 
 export async function createStaffParticipant(staffUserId: string, input: ParticipantInput) {
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    const userName = await nextUsername(client, input.name, input.startDate);
-    const passwordHash = await hashPassword(defaultParticipantPassword);
-    const userResult = await client.query<{ id: string; user_name: string }>(
-      `INSERT INTO sigma_presensi.users (user_name, email, password_hash, role, status)
-       VALUES ($1, NULLIF($2, ''), $3, 'peserta', 'active')
-       RETURNING id::text, user_name`,
-      [userName, input.email ?? '', passwordHash],
-    );
-    const user = userResult.rows[0];
-    if (!user) throw new Error('PARTICIPANT_USER_CREATE_FAILED');
+    const placementId = await db.transaction(async (tx) => {
+      const userName = await nextUsername(tx, input.name, input.startDate);
+      const passwordHash = await hashPassword(defaultParticipantPassword);
+      const userResult = await tx
+        .insert(users)
+        .values({
+          userName,
+          email: input.email === '' ? null : input.email ?? null,
+          passwordHash,
+          role: 'peserta',
+          status: 'active',
+        })
+        .returning({ id: users.id });
+      const user = userResult[0];
+      if (!user) throw new Error('PARTICIPANT_USER_CREATE_FAILED');
 
-    await client.query(
-      `INSERT INTO sigma_presensi.peserta
-       (user_id, nama_lengkap, no_telp, jenis_institut_pendidikan, nama_institut_pendidikan, jenis_prakerin, mulai_prakerin, selesai_prakerin)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-      [user.id, input.name, input.phone, input.institutionType, input.institutionName, input.programType, input.startDate, input.endDate],
-    );
-    const placementResult = await client.query<{ id: string }>(
-      `INSERT INTO sigma_presensi.placements
-       (participant_user_id, staff_user_id, status)
-       VALUES ($1, $2, 'Aktif') RETURNING id::text`,
-      [user.id, staffUserId],
-    );
-    await client.query('COMMIT');
-    return findStaffParticipant(staffUserId, placementResult.rows[0].id);
+      await tx.insert(peserta).values({
+        userId: user.id,
+        namaLengkap: input.name,
+        noTelp: input.phone,
+        jenisInstitutPendidikan: input.institutionType,
+        namaInstitutPendidikan: input.institutionName,
+        jenisPrakerin: input.programType,
+        mulaiPrakerin: input.startDate,
+        selesaiPrakerin: input.endDate,
+      });
+      const placementResult = await tx
+        .insert(placements)
+        .values({ participantUserId: user.id, staffUserId: Number(staffUserId), status: 'Aktif' })
+        .returning({ id: placements.id });
+      const placement = placementResult[0];
+      if (!placement) throw new Error('PARTICIPANT_PLACEMENT_CREATE_FAILED');
+      return String(placement.id);
+    });
+    return findStaffParticipant(staffUserId, placementId);
   } catch (error) {
-    await client.query('ROLLBACK');
     if (isDuplicateError(error)) throw Object.assign(new Error('PARTICIPANT_EMAIL_EXISTS'), { code: 'PARTICIPANT_EMAIL_EXISTS' });
     throw error;
-  } finally { client.release(); }
+  }
 }
 
 export async function updateStaffParticipant(staffUserId: string, placementId: string, input: ParticipantInput) {
-  const client = await pool.connect();
   try {
-    await client.query('BEGIN');
-    const ownership = await client.query<{ user_id: string }>(
-      `SELECT p.user_id::text FROM sigma_presensi.placements pl JOIN sigma_presensi.peserta p ON p.user_id = pl.participant_user_id
-       WHERE pl.id = $1 AND pl.staff_user_id = $2 AND pl.deleted_at IS NULL AND p.deleted_at IS NULL FOR UPDATE`,
-      [placementId, staffUserId],
-    );
-    const row = ownership.rows[0];
-    if (!row) { await client.query('ROLLBACK'); return null; }
-    await client.query(`UPDATE sigma_presensi.users SET email = NULLIF($1, ''), updated_at = CURRENT_TIMESTAMP(6) WHERE id = $2`, [input.email ?? '', row.user_id]);
-    await client.query(
-      `UPDATE sigma_presensi.peserta SET nama_lengkap = $1, no_telp = $2, jenis_institut_pendidikan = $3, nama_institut_pendidikan = $4,
-       jenis_prakerin = $5, mulai_prakerin = $6, selesai_prakerin = $7, updated_at = CURRENT_TIMESTAMP(6) WHERE user_id = $8`,
-      [input.name, input.phone, input.institutionType, input.institutionName, input.programType, input.startDate, input.endDate, row.user_id],
-    );
-    await client.query('COMMIT');
+    const userId = await db.transaction(async (tx) => {
+      const ownership = await tx
+        .select({ userId: peserta.userId })
+        .from(placements)
+        .innerJoin(peserta, eq(peserta.userId, placements.participantUserId))
+        .where(and(
+          eq(placements.id, BigInt(placementId)),
+          eq(placements.staffUserId, Number(staffUserId)),
+          isNull(placements.deletedAt),
+          isNull(peserta.deletedAt),
+        ))
+        .for('update')
+        .limit(1);
+      const row = ownership[0];
+      if (!row) return null;
+      const participantUserId = row.userId;
+      await tx
+        .update(users)
+        .set({ email: input.email === '' ? null : input.email ?? null, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+        .where(eq(users.id, participantUserId));
+      await tx
+        .update(peserta)
+        .set({
+          namaLengkap: input.name,
+          noTelp: input.phone,
+          jenisInstitutPendidikan: input.institutionType,
+          namaInstitutPendidikan: input.institutionName,
+          jenisPrakerin: input.programType,
+          mulaiPrakerin: input.startDate,
+          selesaiPrakerin: input.endDate,
+          updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+        })
+        .where(eq(peserta.userId, participantUserId));
+      return String(participantUserId);
+    });
+    if (!userId) return null;
     return findStaffParticipant(staffUserId, placementId);
-  } catch (error) { await client.query('ROLLBACK'); if (isDuplicateError(error)) throw Object.assign(new Error('PARTICIPANT_EMAIL_EXISTS'), { code: 'PARTICIPANT_EMAIL_EXISTS' }); throw error; }
-  finally { client.release(); }
+  } catch (error) {
+    if (isDuplicateError(error)) throw Object.assign(new Error('PARTICIPANT_EMAIL_EXISTS'), { code: 'PARTICIPANT_EMAIL_EXISTS' });
+    throw error;
+  }
 }
 
 export async function removeStaffParticipant(staffUserId: string, placementId: string): Promise<boolean> {
-  const client = await pool.connect();
-  try {
-    await client.query('BEGIN');
-    const ownership = await client.query<{ user_id: string }>(`SELECT participant_user_id::text AS user_id FROM sigma_presensi.placements WHERE id = $1 AND staff_user_id = $2 AND deleted_at IS NULL FOR UPDATE`, [placementId, staffUserId]);
-    const userId = ownership.rows[0]?.user_id;
-    if (!userId) { await client.query('ROLLBACK'); return false; }
-    await client.query(`UPDATE sigma_presensi.placements SET deleted_at = CURRENT_TIMESTAMP(6), status = 'Non Aktif', updated_at = CURRENT_TIMESTAMP(6) WHERE id = $1 AND staff_user_id = $2`, [placementId, staffUserId]);
-    const activePlacement = await client.query(`SELECT 1 FROM sigma_presensi.placements WHERE participant_user_id = $1 AND deleted_at IS NULL LIMIT 1`, [userId]);
-    if (activePlacement.rowCount === 0) {
-      await client.query(`UPDATE sigma_presensi.peserta SET deleted_at = CURRENT_TIMESTAMP(6), updated_at = CURRENT_TIMESTAMP(6) WHERE user_id = $1`, [userId]);
-      await client.query(`UPDATE sigma_presensi.users SET status = 'inactive', deleted_at = CURRENT_TIMESTAMP(6), updated_at = CURRENT_TIMESTAMP(6) WHERE id = $1`, [userId]);
+  return db.transaction(async (tx) => {
+    const ownership = await tx
+      .select({ userId: placements.participantUserId })
+      .from(placements)
+      .where(and(eq(placements.id, BigInt(placementId)), eq(placements.staffUserId, Number(staffUserId)), isNull(placements.deletedAt)))
+      .for('update')
+      .limit(1);
+    const userId = ownership[0]?.userId;
+    if (!userId) return false;
+
+    await tx
+      .update(placements)
+      .set({ deletedAt: sql`CURRENT_TIMESTAMP(6)`, status: 'Non Aktif', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+      .where(and(eq(placements.id, BigInt(placementId)), eq(placements.staffUserId, Number(staffUserId))));
+    const activePlacement = await tx
+      .select({ id: placements.id })
+      .from(placements)
+      .where(and(eq(placements.participantUserId, userId), isNull(placements.deletedAt)))
+      .limit(1);
+    if (!activePlacement[0]) {
+      await tx.update(peserta).set({ deletedAt: sql`CURRENT_TIMESTAMP(6)`, updatedAt: sql`CURRENT_TIMESTAMP(6)` }).where(eq(peserta.userId, userId));
+      await tx.update(users).set({ status: 'inactive', deletedAt: sql`CURRENT_TIMESTAMP(6)`, updatedAt: sql`CURRENT_TIMESTAMP(6)` }).where(eq(users.id, userId));
     }
-    await client.query('COMMIT');
     return true;
-  } catch (error) { await client.query('ROLLBACK'); throw error; }
-  finally { client.release(); }
+  });
 }
 
 export { defaultParticipantPassword };

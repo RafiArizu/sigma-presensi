@@ -1,6 +1,7 @@
 {
   "compilerOptions":{"target":"ES2022","module":"NodeNext","moduleResolution":"NodeNext","strict":true,"esModuleInterop":true,"skipLibCheck":true,"outDir":"dist","rootDir":"."},
-  "include":["app.ts","server.ts","config/**/*.ts","controllers/**/*.ts","models/**/*.ts","routes/**/*.ts","services/**/*.ts","middlewares/**/*.ts","adapters/**/*.ts","types/**/*.d.ts"],
+  "include":["app.ts","server.ts","config/**/*.ts","db/**/*.ts","controllers/**/*.ts","models/**/*.ts","routes/**/*.ts","services/**/*.ts","middlewares/**/*.ts","adapters/**/*.ts","types/**/*.d.ts"],
   "exclude":["views","node_modules","dist"]
 }
+
 

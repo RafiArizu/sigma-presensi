@@ -1,35 +1,149 @@
-import type { QueryResultRow } from 'pg';
-import { pool } from '../config/database.js';
+import { and, countDistinct, desc, eq, isNull, sql } from 'drizzle-orm';
+import { db } from '../db/client.js';
+import { locationInSigmaPresensi as locations, shiftParticipantsInSigmaPresensi as shiftParticipants, workSessionsInSigmaPresensi as workSessions } from '../db/schema/schema.js';
 
 export type LocationStatus = 'Non Aktif' | 'Aktif';
-export interface LocationRow extends QueryResultRow { id: string; alamat: string; latitude: string; longitude: string; radius_meters: string; status: LocationStatus; created_by: string; created_at: Date; deleted_at: Date | null; participants: number; }
-const table = 'sigma_presensi.location';
-const columns = `l.id::text AS id, l.alamat, l.latitude::text AS latitude, l.longitude::text AS longitude, l.radius_meters::text AS radius_meters, l.status, l.created_by::text AS created_by, l.created_at, l.deleted_at, COUNT(DISTINCT sp.participant_user_id)::int AS participants`;
-const from = `FROM ${table} l LEFT JOIN sigma_presensi.work_sessions ws ON ws.location_id = l.id LEFT JOIN sigma_presensi.shift_participants sp ON sp.shift_id = ws.shift_id AND sp.participant_user_id = ws.participant_user_id`;
+
+export interface LocationRow {
+  id: string;
+  alamat: string;
+  latitude: string;
+  longitude: string;
+  radius_meters: string;
+  status: LocationStatus;
+  created_by: string;
+  created_at: Date;
+  deleted_at: Date | null;
+  participants: number;
+}
+
+type LocationQueryRow = {
+  id: number;
+  alamat: string;
+  latitude: string;
+  longitude: string;
+  radius_meters: string;
+  status: string;
+  created_by: number;
+  created_at: string;
+  deleted_at: string | null;
+  participants: number;
+};
+
+const toLocationRow = (location: LocationQueryRow): LocationRow => ({
+  id: String(location.id),
+  alamat: location.alamat,
+  latitude: location.latitude,
+  longitude: location.longitude,
+  radius_meters: location.radius_meters,
+  status: location.status as LocationStatus,
+  created_by: String(location.created_by),
+  created_at: new Date(location.created_at),
+  deleted_at: location.deleted_at ? new Date(location.deleted_at) : null,
+  participants: Number(location.participants),
+});
+
+const locationSelection = {
+  id: locations.id,
+  alamat: locations.alamat,
+  latitude: locations.latitude,
+  longitude: locations.longitude,
+  radius_meters: locations.radiusMeters,
+  status: locations.status,
+  created_by: locations.createdBy,
+  created_at: locations.createdAt,
+  deleted_at: locations.deletedAt,
+  participants: countDistinct(shiftParticipants.participantUserId).mapWith(Number),
+};
+
+const locationQuery = (condition = isNull(locations.deletedAt)) => db
+  .select(locationSelection)
+  .from(locations)
+  .leftJoin(workSessions, eq(workSessions.locationId, locations.id))
+  .leftJoin(
+    shiftParticipants,
+    and(
+      eq(shiftParticipants.shiftId, workSessions.shiftId),
+      eq(shiftParticipants.participantUserId, workSessions.participantUserId),
+    ),
+  )
+  .where(condition)
+  .groupBy(locations.id);
+
+const toLocationQueryRow = (location: Omit<LocationQueryRow, 'participants'> & { participants?: number }): LocationQueryRow => ({
+  ...location,
+  participants: location.participants ?? 0,
+});
 
 export const LocationModel = {
   async findById(id: string): Promise<LocationRow | null> {
-    const result = await pool.query<LocationRow>(`SELECT ${columns} ${from} WHERE l.id = $1 AND l.deleted_at IS NULL GROUP BY l.id`, [id]);
-    return result.rows[0] ?? null;
+    const result = await locationQuery(and(eq(locations.id, Number(id)), isNull(locations.deletedAt)));
+    return result[0] ? toLocationRow(result[0] as LocationQueryRow) : null;
   },
+
   async findAll(): Promise<LocationRow[]> {
-    const result = await pool.query<LocationRow>(`SELECT ${columns} ${from} WHERE l.deleted_at IS NULL GROUP BY l.id ORDER BY l.created_at DESC`);
-    return result.rows;
+    const result = await locationQuery().orderBy(desc(locations.createdAt));
+    return result.map((location) => toLocationRow(location as LocationQueryRow));
   },
+
   async create(input: { alamat: string; latitude: number; longitude: number; radiusMeters: number; status: LocationStatus; createdBy: string }): Promise<LocationRow> {
-    const result = await pool.query<LocationRow>(`INSERT INTO ${table} (alamat, latitude, longitude, radius_meters, status, created_by) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id, alamat, latitude::text AS latitude, longitude::text AS longitude, radius_meters::text AS radius_meters, status, created_by::text AS created_by, created_at, deleted_at, 0::int AS participants`, [input.alamat, input.latitude, input.longitude, input.radiusMeters, input.status, input.createdBy]);
-    const location = result.rows[0];
+    const result = await db
+      .insert(locations)
+      .values({
+        alamat: input.alamat,
+        latitude: String(input.latitude),
+        longitude: String(input.longitude),
+        radiusMeters: String(input.radiusMeters),
+        status: input.status,
+        createdBy: Number(input.createdBy),
+      })
+      .returning({
+        id: locations.id,
+        alamat: locations.alamat,
+        latitude: locations.latitude,
+        longitude: locations.longitude,
+        radius_meters: locations.radiusMeters,
+        status: locations.status,
+        created_by: locations.createdBy,
+        created_at: locations.createdAt,
+        deleted_at: locations.deletedAt,
+      });
+    const location = result[0];
     if (!location) throw new Error('LOCATION_CREATE_FAILED');
-    return location;
+    return toLocationRow(toLocationQueryRow(location));
   },
+
   async update(id: string, input: { alamat: string; latitude: number; longitude: number; radiusMeters: number; status: LocationStatus }): Promise<LocationRow | null> {
-    const result = await pool.query<LocationRow>(`UPDATE ${table} SET alamat = $1, latitude = $2, longitude = $3, radius_meters = $4, status = $5 WHERE id = $6 AND deleted_at IS NULL RETURNING id, alamat, latitude::text AS latitude, longitude::text AS longitude, radius_meters::text AS radius_meters, status, created_by::text AS created_by, created_at, deleted_at, 0::int AS participants`, [input.alamat, input.latitude, input.longitude, input.radiusMeters, input.status, id]);
-    return result.rows[0] ?? null;
+    const result = await db
+      .update(locations)
+      .set({
+        alamat: input.alamat,
+        latitude: String(input.latitude),
+        longitude: String(input.longitude),
+        radiusMeters: String(input.radiusMeters),
+        status: input.status,
+      })
+      .where(and(eq(locations.id, Number(id)), isNull(locations.deletedAt)))
+      .returning({
+        id: locations.id,
+        alamat: locations.alamat,
+        latitude: locations.latitude,
+        longitude: locations.longitude,
+        radius_meters: locations.radiusMeters,
+        status: locations.status,
+        created_by: locations.createdBy,
+        created_at: locations.createdAt,
+        deleted_at: locations.deletedAt,
+      });
+    const location = result[0];
+    return location ? toLocationRow(toLocationQueryRow(location)) : null;
   },
+
   async remove(id: string): Promise<boolean> {
-    const result = await pool.query(`UPDATE ${table} SET deleted_at = CURRENT_TIMESTAMP(6) WHERE id = $1 AND deleted_at IS NULL`, [id]);
+    const result = await db
+      .update(locations)
+      .set({ deletedAt: sql`CURRENT_TIMESTAMP(6)` })
+      .where(and(eq(locations.id, Number(id)), isNull(locations.deletedAt)));
     return (result.rowCount ?? 0) > 0;
   },
 };
-
-

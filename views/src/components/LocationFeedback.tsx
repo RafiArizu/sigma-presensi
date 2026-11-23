@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import styles from './LocationFeedback.module.css';
+import styles from '../styles/LocationFeedback.module.css'
 
 type LocationFeedbackProps = { message: string; variant?: 'success' | 'danger'; resource?: 'location' | 'shift'; onClose: () => void };
 

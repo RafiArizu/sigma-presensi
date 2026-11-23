@@ -1,3 +1,4 @@
+import SessionExpiredState from '../../../components/SessionExpiredState';
 import { useEffect, useState, type FormEvent } from 'react';
 import Sidebar from '../../../components/sidebar';
 import type { UserRole } from '../../../components/sidebar';
@@ -28,7 +29,7 @@ export default function DataGovernancePage() {
       .catch((reason: Error) => setError(reason.message));
   }, []);
 
-  if (error) return <main className="admin-shell admin-shell-message"><section className="admin-panel"><p className="admin-kicker">SIGMA / DATA GOVERNANCE</p><h1>Akses ditolak</h1><p>{error}</p><a href="/login">Kembali ke login</a></section></main>;
+  if (error) return <SessionExpiredState />;
   useEffect(() => {
     const saved = Number(localStorage.getItem('sigma.retention.days'));
     if (Number.isFinite(saved) && saved > 0) setRetentionDays(saved);

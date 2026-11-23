@@ -1,10 +1,11 @@
-import type { QueryResultRow } from 'pg';
-import { pool } from '../config/database.js';
+import { and, eq, isNull } from 'drizzle-orm';
+import { db } from '../db/client.js';
+import { pesertaInSigmaPresensi as peserta } from '../db/schema/schema.js';
 
 export type InstitutPendidikan = 'Sekolah' | 'Perguruan Tinggi';
 export type JenisPrakerin = 'PKL' | 'Magang/Kerja Praktik';
 
-export interface PesertaRow extends QueryResultRow {
+export interface PesertaRow {
   id: string;
   user_id: string;
   nama_lengkap: string;
@@ -14,33 +15,91 @@ export interface PesertaRow extends QueryResultRow {
   jenis_prakerin: JenisPrakerin;
   mulai_prakerin: string;
   selesai_prakerin: string;
-  created_at: Date;
-  updated_at: Date;
-  deleted_at: Date | null;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
 }
 
-const table = 'sigma_presensi.peserta';
-const columns = `id::text AS id, user_id::text AS user_id, nama_lengkap, no_telp,
-  jenis_institut_pendidikan, nama_institut_pendidikan, jenis_prakerin, mulai_prakerin, selesai_prakerin,
-  created_at, updated_at, deleted_at`;
+type PesertaQueryRow = {
+  id: number;
+  user_id: number;
+  nama_lengkap: string;
+  no_telp: string;
+  jenis_institut_pendidikan: string;
+  nama_institut_pendidikan: string;
+  jenis_prakerin: string;
+  mulai_prakerin: string;
+  selesai_prakerin: string;
+  created_at: string;
+  updated_at: string;
+  deleted_at: string | null;
+};
+
+const pesertaSelection = {
+  id: peserta.id,
+  user_id: peserta.userId,
+  nama_lengkap: peserta.namaLengkap,
+  no_telp: peserta.noTelp,
+  jenis_institut_pendidikan: peserta.jenisInstitutPendidikan,
+  nama_institut_pendidikan: peserta.namaInstitutPendidikan,
+  jenis_prakerin: peserta.jenisPrakerin,
+  mulai_prakerin: peserta.mulaiPrakerin,
+  selesai_prakerin: peserta.selesaiPrakerin,
+  created_at: peserta.createdAt,
+  updated_at: peserta.updatedAt,
+  deleted_at: peserta.deletedAt,
+};
+
+const toPesertaRow = (participant: PesertaQueryRow): PesertaRow => ({
+  id: String(participant.id),
+  user_id: String(participant.user_id),
+  nama_lengkap: participant.nama_lengkap,
+  no_telp: participant.no_telp,
+  jenis_institut_pendidikan: participant.jenis_institut_pendidikan as InstitutPendidikan,
+  nama_institut_pendidikan: participant.nama_institut_pendidikan,
+  jenis_prakerin: participant.jenis_prakerin as JenisPrakerin,
+  mulai_prakerin: participant.mulai_prakerin,
+  selesai_prakerin: participant.selesai_prakerin,
+  created_at: participant.created_at,
+  updated_at: participant.updated_at,
+  deleted_at: participant.deleted_at,
+});
 
 export const PesertaModel = {
   async findById(id: string): Promise<PesertaRow | null> {
-    const result = await pool.query<PesertaRow>(`SELECT ${columns} FROM ${table} WHERE id = $1 AND deleted_at IS NULL LIMIT 1`, [id]);
-    return result.rows[0] ?? null;
+    const result = await db
+      .select(pesertaSelection)
+      .from(peserta)
+      .where(and(eq(peserta.id, Number(id)), isNull(peserta.deletedAt)))
+      .limit(1);
+    return result[0] ? toPesertaRow(result[0] as PesertaQueryRow) : null;
   },
+
   async findByUserId(userId: string): Promise<PesertaRow | null> {
-    const result = await pool.query<PesertaRow>(`SELECT ${columns} FROM ${table} WHERE user_id = $1 AND deleted_at IS NULL LIMIT 1`, [userId]);
-    return result.rows[0] ?? null;
+    const result = await db
+      .select(pesertaSelection)
+      .from(peserta)
+      .where(and(eq(peserta.userId, Number(userId)), isNull(peserta.deletedAt)))
+      .limit(1);
+    return result[0] ? toPesertaRow(result[0] as PesertaQueryRow) : null;
   },
+
   async create(input: Omit<PesertaRow, 'id' | 'created_at' | 'updated_at' | 'deleted_at'>): Promise<PesertaRow> {
-    const result = await pool.query<PesertaRow>(
-      `INSERT INTO ${table} (user_id, nama_lengkap, no_telp, jenis_institut_pendidikan, nama_institut_pendidikan, jenis_prakerin, mulai_prakerin, selesai_prakerin)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING ${columns}`,
-      [input.user_id, input.nama_lengkap, input.no_telp, input.jenis_institut_pendidikan, input.nama_institut_pendidikan, input.jenis_prakerin, input.mulai_prakerin, input.selesai_prakerin],
-    );
-    const peserta = result.rows[0];
-    if (!peserta) throw new Error('PESERTA_CREATE_FAILED');
-    return peserta;
+    const result = await db
+      .insert(peserta)
+      .values({
+        userId: Number(input.user_id),
+        namaLengkap: input.nama_lengkap,
+        noTelp: input.no_telp,
+        jenisInstitutPendidikan: input.jenis_institut_pendidikan,
+        namaInstitutPendidikan: input.nama_institut_pendidikan,
+        jenisPrakerin: input.jenis_prakerin,
+        mulaiPrakerin: input.mulai_prakerin,
+        selesaiPrakerin: input.selesai_prakerin,
+      })
+      .returning(pesertaSelection);
+    const participant = result[0];
+    if (!participant) throw new Error('PESERTA_CREATE_FAILED');
+    return toPesertaRow(participant as PesertaQueryRow);
   },
 };

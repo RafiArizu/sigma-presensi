@@ -9,7 +9,7 @@ Status proyek: **Draft / MVP**. Aplikasi dikembangkan satu orang untuk satu orga
 - Backend: Node.js 24, Express, TypeScript.
 - Frontend: React, TypeScript, Vite.
 - Styling: CSS Modules dan CSS global.
-- Database: PostgreSQL 14+ lokal, driver `pg` Promise API.
+- Database: PostgreSQL 14+ lokal dengan Drizzle ORM.
 - Authentication: sesi server berbasis cookie; session store PostgreSQL belum diaktifkan pada implementasi saat ini.
 - Attendance evidence: foto privat dan lokasi tervalidasi server; tidak ada pencocokan wajah atau template biometrik.
 - Maps: Leaflet dengan OpenStreetMap tiles untuk tampilan dan pengaturan lokasi/radius presensi.
@@ -22,14 +22,14 @@ Status proyek: **Draft / MVP**. Aplikasi dikembangkan satu orang untuk satu orga
 
 Root project wajib mengikuti konsep MVC. `views/` adalah aplikasi React/Vite; Model dan Controller berjalan pada server Express.
 
-- `models/`: tipe domain dan query/repository `pg`; tidak mengimpor View atau Controller.
+- `models/`: schema, tipe domain, dan repository Drizzle ORM; tidak mengimpor View atau Controller.
 - `controllers/`: menerima HTTP request tervalidasi, memanggil service/model, mengembalikan DTO.
 - `views/`: root React + Vite dengan `src/pages`, `src/components`, `src/api`, `src/styles`.
 - `routes/`: pemetaan endpoint API.
 - `middlewares/`: autentikasi, otorisasi role, CSRF, validasi, rate limit, dan error handling.
 - `services/`: aturan bisnis, transaksi lintas model, idempotency, dan kebijakan presensi.
 - `adapters/`: adapter face engine, session, storage, atau integrasi yang belum dipilih.
-- `config/`: validasi environment, pool PostgreSQL, dan konfigurasi server.
+- `config/`: validasi environment, client database Drizzle, pool PostgreSQL, dan konfigurasi server.
 - `database/migrations/`: SQL berversi untuk PostgreSQL.
 - `database/seeds/`: data awal lokal, tanpa kredensial produksi.
 - `tests/`: unit, integration, dan E2E.
@@ -108,7 +108,7 @@ Vite meneruskan request `/api` ke Express hanya saat development. Konfigurasi pr
 ## Setup Database
 
 - PostgreSQL berjalan sebagai service lokal terpisah dari Laragon.
-- Backend memakai connection pool `pg` dan parameterized query.
+- Backend memakai Drizzle ORM di atas PostgreSQL; query aplikasi ditulis melalui schema dan query builder Drizzle.
 - Browser tidak menyimpan atau membaca kredensial PostgreSQL.
 - Migrasi dijalankan secara eksplisit dan berversi.
 - Jangan mengubah struktur production secara manual tanpa migrasi dan backup.
@@ -191,17 +191,10 @@ Pengujian berikut menjadi target bertahap:
 
 - Jangan commit `.env`, password database, session secret, token reset, foto privat, atau kredensial deployment.
 - Gunakan `.env.example` hanya sebagai template tanpa nilai rahasia.
-- Semua query PostgreSQL memakai parameter binding.
+- Semua akses data aplikasi memakai Drizzle ORM dan parameter binding; raw SQL hanya untuk migration atau kebutuhan PostgreSQL-specific yang terdokumentasi.
 - Semua perubahan state memiliki validasi backend, otorisasi role, dan audit event.
 - Cookie sesi production wajib `HttpOnly`, `Secure`, dan `SameSite` sesuai arsitektur deployment.
 - State-changing request berbasis cookie wajib memiliki perlindungan CSRF.
 - CORS tidak boleh memakai wildcard bersama credentials.
 - Jangan menganggap geolocation browser atau foto sebagai pencegahan kecurangan mutlak.
-
-
-
-
-
-
-
 

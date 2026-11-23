@@ -7,7 +7,7 @@ import { dashboardStatsController } from '../controllers/admin/Dashboard.control
 import { staffDashboardStatsController } from '../controllers/admin/StaffDashboard.controller.js';
 import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
 import { staffScheduleCreateController, staffScheduleDeleteController, staffScheduleUpdateController, staffSchedulesController } from '../controllers/admin/StaffSchedule.controller.js';
-import { staffAttendanceRecapController, staffAttendanceRecapExportController } from '../controllers/admin/StaffAttendanceRecap.controller.js';
+import { staffPeriodRecapController } from '../controllers/admin/StaffPeriodRecap.controller.js';
 import { locationController } from '../controllers/admin/Location.controller.js';
 import { healthController } from '../controllers/Health.controller.js';
 import { requireAuthentication, requireRole } from '../middlewares/auth.middleware.js';
@@ -28,8 +28,8 @@ healthRouter.post('/staff/participants', ...staffOnly, staffParticipantCreateCon
 healthRouter.put('/staff/participants/:id', ...staffOnly, staffParticipantUpdateController);
 healthRouter.delete('/staff/participants/:id', ...staffOnly, staffParticipantDeleteController);
 healthRouter.get('/staff/schedules', ...staffOnly, staffSchedulesController);
-healthRouter.get('/staff/attendance-recap', ...staffOnly, staffAttendanceRecapController);
-healthRouter.get('/staff/attendance-recap/export', ...staffOnly, staffAttendanceRecapExportController);
+healthRouter.get('/staff/period-recap', ...staffOnly, staffPeriodRecapController);
+healthRouter.get('/staff/attendance-recap', ...staffOnly, staffPeriodRecapController);
 healthRouter.post('/staff/schedules', ...staffOnly, staffScheduleCreateController);
 healthRouter.put('/staff/schedules/:id', ...staffOnly, staffScheduleUpdateController);
 healthRouter.delete('/staff/schedules/:id', ...staffOnly, staffScheduleDeleteController);
@@ -55,6 +55,7 @@ healthRouter.get('/super-admin/dashboard', ...superAdminOnly, (_request, respons
 healthRouter.get('/admin/dashboard', ...superAdminOnly, (_request, response) => {
   response.json({ page: 'super-admin-dashboard', role: 'super_admin' });
 });
+
 
 
 

@@ -5,7 +5,7 @@ import StaffAttendanceMonitorPage from './pages/Staff/pantau-presensi/pantauPres
 import StaffParticipantsPage from './pages/Staff/peserta/pesertaPenempatanPage';
 import PengajuanIzinPage from './pages/Staff/pengajuan-izin/pengajuanIzinPage';
 import StaffScheduleLocationPage from './pages/Staff/jadwal-lokasi/jadwalLokasiPage';
-import StaffAttendanceRecapPage from './pages/Staff/rekapPresensiPage';
+import StaffPeriodRecapPage from './pages/Staff/rekap-periode/rekapPeriodePage';
 import DataGovernancePage from './pages/Admin/data-governance/dataGovernancePage';
 import UserListPage from './pages/Admin/users/userListPage';
 import UserCreatePage from './pages/Admin/users/userCreatePage';
@@ -33,7 +33,7 @@ function getPage(pathname: string): Page {
   if (path === '/staff/peserta' || path === '/staff/peserta/') return 'staff-participants';
   if (path === '/staff/izin-kehadiran' || path === '/staff/izin-kehadiran/') return 'staff-leave';
   if (path === '/staff/jadwal-lokasi' || path === '/staff/jadwal-lokasi/') return 'staff-schedule-location';
-  if (path === '/staff/rekap' || path === '/staff/rekap/') return 'staff-recap';
+  if (path === '/staff/rekap-periode' || path === '/staff/rekap-periode/' || path === '/staff/rekap' || path === '/staff/rekap/') return 'staff-recap';
   if (path === '/super-admin/data-governance' || path === '/super-admin/data-governance/') return 'data-governance';
   if (path === '/super-admin/lokasi/create') return 'lokasi-create';
   if (/^\/super-admin\/lokasi\/[^/]+\/edit$/.test(path)) return 'lokasi-edit';
@@ -83,7 +83,7 @@ export function App() {
   if (page === 'staff-participants') return <StaffParticipantsPage />;
   if (page === 'staff-leave') return <PengajuanIzinPage />;
   if (page === 'staff-schedule-location') return <StaffScheduleLocationPage />;
-  if (page === 'staff-recap') return <StaffAttendanceRecapPage />;
+  if (page === 'staff-recap') return <StaffPeriodRecapPage />;
   if (page === 'data-governance') return <DataGovernancePage />;
   if (page === 'lokasi-create') return <LokasiCreatePage />;
   if (page === 'lokasi-detail') return <LokasiDetailPage />;
@@ -106,6 +106,9 @@ export function App() {
     </main>
   );
 }
+
+
+
 
 
 

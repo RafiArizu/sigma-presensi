@@ -1,3 +1,4 @@
+import SessionExpiredState from '../../../components/SessionExpiredState';
 import { useEffect, useRef, useState } from 'react';
 import { ArcElement, BarController, BarElement, CategoryScale, Chart, Legend, LinearScale, PieController, Tooltip } from 'chart.js';
 import Sidebar from '../../../components/sidebar';
@@ -84,7 +85,7 @@ export default function AdminDashboard() {
     return () => { attendanceChart.destroy(); storageChart.destroy(); };
   }, [stats]);
 
-  if (authError) return <main className="admin-shell admin-shell-message"><section className="admin-panel"><p className="admin-kicker">SIGMA / SYSTEM CONTROL</p><h1>Akses ditolak</h1><p>{authError}</p><a href="/login">Kembali ke login</a></section></main>;
+  if (authError) return <SessionExpiredState />;
   if (!user) return null;
 
   const dashboardMetrics: DashboardMetric[] = [
