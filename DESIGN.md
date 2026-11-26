@@ -1,5 +1,17 @@
 # DESIGN.md — SIGMA
+> **Wajib sebelum bekerja:** AI Agent wajib memahami Views, desain UI/UX, komponen, layout, token, warna, tipografi, dan pola halaman SIGMA yang sudah ada sebelum membuat atau mengubah Pages, Components, atau Styles.
 
+> **Aturan perubahan desain:** AI Agent dilarang melakukan improvisasi, mengubah, atau menghapus elemen UI/UX lain yang tidak disebutkan atau tidak diminta. Gunakan halaman atau elemen UI/UX yang sudah ada sebagai referensi utama.
+
+> **Konsistensi SIGMA:** AI Agent dilarang mengubah style design UI/UX project SIGMA secara sepihak. Warna, tipografi, icon, spacing, radius, layout, state, dan pola interaksi wajib mengikuti design project SIGMA yang sudah ada, kecuali ada instruksi eksplisit terbaru dari pemilik project.
+
+
+## 0A. Aturan Penulisan Front-End
+
+- Penulisan kode Front-End, termasuk desain UI/UX, Components, Pages, Styles, state, event handler, dan form wajib mengikuti pola penulisan yang sudah ada di project SIGMA.
+- Pengambilan, pengiriman, transformasi, dan penampilan data yang berhubungan dengan Back-End atau database wajib mengikuti API client, fetch pattern, tipe data, response shape, error handling, dan flow yang sudah digunakan project.
+- Jangan membuat pola integrasi API, state management, struktur data, atau komponen baru jika pola yang sesuai sudah tersedia.
+- Jangan mengubah kontrak endpoint, nama field, format response, atau flow data existing tanpa instruksi eksplisit.
 ## 1. Peran dan tujuan
 
 Bertindak sebagai Senior UI/UX Designer, Senior Front-end Engineer, dan UX Analyst untuk SIGMA (Sistem Identifikasi dan Pengelolaan Magang serta Absensi), aplikasi website perusahaan berbasis React.

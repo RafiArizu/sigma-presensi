@@ -1,4 +1,6 @@
 # BACK-END.md
+> **Wajib sebelum bekerja:** AI Agent baru wajib memahami struktur project, flow aplikasi, arsitektur Back-End, aturan authorization, dan desain database yang sudah berjalan sebelum membaca, membuat, mengubah, memindahkan, atau menghapus kode.
+
 
 ## Tujuan
 
@@ -27,6 +29,12 @@ AI Agent wajib membaca dan mengikuti dokumen ini sebelum membuat, mengubah, memi
 - Rekomendasi boleh diberikan hanya sebagai rekomendasi yang jelas, bukan langsung diterapkan sebagai keputusan final.
 - Jika perubahan teknis wajib untuk menjalankan requirement, jelaskan alasan, dampak, dan batasannya sebelum menerapkannya.
 
+## 2A. Aturan Pengerjaan Views
+
+- Jika mengerjakan Pages atau Views, wajib menggunakan file atau folder yang sudah disediakan di `views/`.
+- Jangan membuat file, folder, route view, atau struktur Views baru jika lokasi pengerjaan belum disediakan oleh user atau project.
+- Jika file atau folder Pages/Views yang diminta belum tersedia, agent wajib berhenti dan memberitahu user terlebih dahulu.
+- Agent tidak boleh mengganti nama, memindahkan, atau membuat duplikasi file Views tanpa instruksi eksplisit.
 ## 3. Prinsip Clean Code
 
 Output Front-End dan Back-End wajib menggunakan prinsip clean code agar mudah dibaca, diuji, dan dipelihara.
@@ -195,6 +203,13 @@ Mulai implementasi baru, seluruh akses PostgreSQL wajib menggunakan Drizzle ORM.
 - `controllers/`: parsing request, validasi input, pemanggilan service, dan mapping response DTO. Controller tidak berisi `SELECT`, `INSERT`, `UPDATE`, `DELETE`, atau raw SQL.
 - `database/migrations/`: perubahan struktur database tetap berversi dan dapat direproduksi. Migration boleh memakai SQL yang dihasilkan atau dibutuhkan Drizzle.
 
+### Gaya penulisan kode Back-End
+
+- Models, repositories, services, controllers, routes, middleware, dan file Back-End lain wajib mengikuti pola penulisan yang sudah ada di project.
+- Gunakan clean code yang konsisten dengan kode existing; jangan membuat gaya, abstraksi, helper, atau pola baru tanpa kebutuhan yang diminta.
+- Dilarang melakukan improvisasi atau menambahkan ide di luar requirement.
+- Jangan mengubah flow, fitur, perilaku Back-End, kontrak endpoint, atau schema database lain yang tidak disebutkan atau tidak diminta.
+- Fokus hanya pada perubahan yang diminta dan perubahan teknis minimum yang wajib agar fitur tersebut berjalan.
 ### Gaya penulisan
 
 - Gunakan nama schema dan kolom yang sama dengan database; jangan membuat alias domain yang ambigu.
@@ -256,6 +271,13 @@ response.json({ participants });
 5. Migrasikan satu domain per perubahan kecil; jangan mencampur migrasi ORM dengan perubahan business logic.
 6. Hapus raw query lama setelah test dan build berhasil.
 
+### Aturan menjalankan migrasi
+
+- Jika schema atau database perlu dimigrasikan, wajib gunakan command project `npm run db:migrate`.
+- Dilarang menggunakan `drizzle-kit push` pada database project yang sudah memiliki schema dan data penting.
+- `drizzle-kit push` dapat mengubah atau merusak schema database existing karena melewati urutan migration history project.
+- Sebelum menjalankan migrasi, baca migration terakhir, periksa status database, dan pastikan migration idempotent serta tidak menghapus data tanpa instruksi eksplisit.
+- Jangan menjalankan migration jika perubahan hanya menyentuh kode Back-End atau Front-End dan tidak mengubah schema database.
 ### Batasan
 
 - Raw PostgreSQL bukan default baru.
