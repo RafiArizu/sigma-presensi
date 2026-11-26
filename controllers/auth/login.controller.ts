@@ -1,12 +1,15 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { UserModel } from '../../models/UserModel.js';
+import { PesertaModel } from '../../models/PesertaModel.js';
 import { verifyPassword } from '../../services/password.js';
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1).max(254),
   password: z.string().min(1).max(128),
 });
+
+function jakartaToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()); }
 
 const login: RequestHandler = async (request, response, next) => {
   try {
@@ -28,6 +31,14 @@ const login: RequestHandler = async (request, response, next) => {
       return;
     }
 
+    if (user.role === 'peserta') {
+      const participant = await PesertaModel.findByUserId(user.id);
+      if (!participant || participant.selesai_prakerin < jakartaToday()) {
+        response.status(403).json({ code: 'PARTICIPANT_PERIOD_ENDED', message: 'Masa prakerin peserta telah selesai' });
+        return;
+      }
+    }
+
     request.session.regenerate((error) => {
       if (error) { next(error); return; }
       request.session.userId = user.id;
@@ -38,5 +49,6 @@ const login: RequestHandler = async (request, response, next) => {
 };
 
 export const loginController: { login: RequestHandler } = { login };
+
 
 

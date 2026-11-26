@@ -11,12 +11,13 @@ import staffPantau from '../assets/icons/STAFF-pantau-presensi-sidebar.svg';
 import staffPengajuan from '../assets/icons/STAFF-pengajuan-izin-sidebar.svg';
 import staffPeserta from '../assets/icons/STAFF-peserta-penempatan-sidebar.svg';
 import staffRecap from '../assets/icons/STAFF-rekap-presensi.svg';
+import institutPendidikanIcon from '../assets/icons/institut-pendidikan-sidebar.png';
 
 import styles from '../styles/Sidebar.module.css';
 
 export type UserRole = 'peserta' | 'staff_presensi' | 'super_admin';
 
-type IconName = 'Dashboard' | 'users' | 'lokasi' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'profile' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan' | 'staffRecap' ;
+type IconName = 'Dashboard' | 'users' | 'lokasi' | 'institutPendidikan' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'profile' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan' | 'staffRecap' ;
 type NavigationItem = { label: string; href: string; icon: IconName };
 type SidebarProps = { currentPath: string; isOpen: boolean; onClose: () => void; role: UserRole };
 
@@ -36,7 +37,7 @@ function SidebarIcon({ name }: { name: IconName }) {
     profile: 'M12 12a3 3 0 1 0 0-6 3 3 0 0 0 0 6ZM5 20a7 7 0 0 1 14 0',
   };
 
-  const iconAssets: Partial<Record<IconName, string>> = { Dashboard: homeIcon, users: userIcon, lokasi: lokasiIcon, data: folderIcon, settings: settingsIcon, logout: logoutIcon, staffPantau: staffPantau, staffPeserta: staffPeserta, staffJadwal: staffJadwal, staffPengajuan: staffPengajuan, staffRecap: staffRecap};
+  const iconAssets: Partial<Record<IconName, string>> = { Dashboard: homeIcon, users: userIcon, lokasi: lokasiIcon, institutPendidikan: institutPendidikanIcon, data: folderIcon, settings: settingsIcon, logout: logoutIcon, staffPantau: staffPantau, staffPeserta: staffPeserta, staffJadwal: staffJadwal, staffPengajuan: staffPengajuan, staffRecap: staffRecap};
   const asset = iconAssets[name];
 
   if (asset) return <img className={styles.navIconImage} src={asset} alt="" aria-hidden="true" />;
@@ -56,6 +57,7 @@ const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { label: 'Dashboard', href: '/staff/dashboard', icon: 'Dashboard' },
     { label: 'Pantau Presensi', href: '/staff/pantau-presensi', icon: 'staffPantau' },
     { label: 'Peserta dan Penempatan', href: '/staff/peserta', icon: 'staffPeserta' },
+    { label: 'Data Institut Pendidikan', href: '/staff/institut-pendidikan', icon: 'institutPendidikan' },
     { label: 'Jadwal dan Lokasi', href: '/staff/jadwal-lokasi', icon: 'staffJadwal' },
     { label: 'Pengajuan Izin', href: '/staff/izin-kehadiran', icon: 'staffPengajuan' },
     { label: 'Rekap Periode', href: '/staff/rekap-periode', icon: 'staffRecap' },
@@ -63,6 +65,7 @@ const navigationByRole: Record<UserRole, NavigationItem[]> = {
   super_admin: [
     { label: 'Dashboard', href: '/super-admin/dashboard', icon: 'Dashboard' },
     { label: 'Users', href: '/super-admin/users', icon: 'users' },
+    { label: 'Data Institut Pendidikan', href: '/super-admin/institut-pendidikan', icon: 'institutPendidikan' },
     { label: 'Lokasi', href: '/super-admin/lokasi', icon: 'lokasi' },
     { label: 'Kelola data', href: '/super-admin/data-governance', icon: 'data' },
   ],
@@ -99,5 +102,7 @@ export default function Sidebar({ currentPath, isOpen, onClose, role }: SidebarP
     </>
   );
 }
+
+
 
 

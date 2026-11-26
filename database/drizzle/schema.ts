@@ -6,6 +6,7 @@ export const institutPendidikanInSigmaPresensi = sigmaPresensi.enum("institut_pe
 export const jenisPrakerinInSigmaPresensi = sigmaPresensi.enum("jenis_prakerin", ['PKL', 'Magang/Kerja Praktik'])
 export const locationStatusInSigmaPresensi = sigmaPresensi.enum("location_status", ['Non Aktif', 'Aktif'])
 export const recordStatusInSigmaPresensi = sigmaPresensi.enum("record_status", ['Aktif', 'Non Aktif'])
+export const placementStatusInSigmaPresensi = sigmaPresensi.enum("placement_status", ['Aktif', 'Selesai'])
 
 
 export const workSessionsInSigmaPresensi = sigmaPresensi.table("work_sessions", {
@@ -113,14 +114,14 @@ export const placementsInSigmaPresensi = sigmaPresensi.table("placements", {
 	participantUserId: bigint("participant_user_id", { mode: "number" }).notNull(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	staffUserId: bigint("staff_user_id", { mode: "number" }).notNull(),
-	status: recordStatusInSigmaPresensi().default('Aktif').notNull(),
+	status: placementStatusInSigmaPresensi().default('Aktif').notNull(),
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 	updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }),
 }, (table) => [
 	index("idx_placements_participant_active").using("btree", table.participantUserId.asc().nullsLast().op("timestamptz_ops"), table.deletedAt.asc().nullsLast().op("int8_ops")),
 	index("idx_placements_staff_active").using("btree", table.staffUserId.asc().nullsLast().op("enum_ops"), table.deletedAt.asc().nullsLast().op("enum_ops"), table.status.asc().nullsLast().op("timestamptz_ops")),
-	uniqueIndex("uq_active_placement_participant_staff").using("btree", table.participantUserId.asc().nullsLast().op("int8_ops"), table.staffUserId.asc().nullsLast().op("int8_ops")).where(sql`((deleted_at IS NULL) AND (status = 'Aktif'::sigma_presensi.record_status))`),
+	uniqueIndex("uq_active_placement_participant_staff").using("btree", table.participantUserId.asc().nullsLast().op("int8_ops"), table.staffUserId.asc().nullsLast().op("int8_ops")).where(sql`((deleted_at IS NULL) AND (status = 'Aktif'::sigma_presensi.placement_status))`),
 	foreignKey({
 			columns: [table.participantUserId],
 			foreignColumns: [usersInSigmaPresensi.id],

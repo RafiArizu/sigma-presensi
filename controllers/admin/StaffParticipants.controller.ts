@@ -12,6 +12,7 @@ const participantSchema = z.object({
   programType: z.enum(['PKL', 'Magang/Kerja Praktik']),
   startDate: z.string().date(),
   endDate: z.string().date(),
+  userName: z.string().trim().min(3).max(120).regex(/^[a-zA-Z0-9._-]+$/).optional(),
 }).superRefine((value, context) => {
   if (value.institutionType === 'Sekolah' && value.programType !== 'PKL') context.addIssue({ code: 'custom', path: ['programType'], message: 'Sekolah hanya dapat menggunakan PKL' });
   if (value.institutionType === 'Perguruan Tinggi' && value.programType !== 'Magang/Kerja Praktik') context.addIssue({ code: 'custom', path: ['programType'], message: 'Perguruan Tinggi hanya dapat menggunakan Magang/Kerja Praktik' });
@@ -21,6 +22,7 @@ const participantSchema = z.object({
 function mapError(error: unknown, response: Parameters<RequestHandler>[1]): boolean {
   const code = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: string }).code : undefined;
   if (code === 'PARTICIPANT_EMAIL_EXISTS') { response.status(409).json({ code, message: 'Email peserta sudah digunakan' }); return true; }
+  if (code === 'PARTICIPANT_USERNAME_EXISTS') { response.status(409).json({ code, message: 'Username peserta sudah digunakan' }); return true; }
   return false;
 }
 

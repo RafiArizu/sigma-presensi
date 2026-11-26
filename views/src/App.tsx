@@ -19,8 +19,9 @@ import LokasiEditPage from './pages/Admin/lokasi/lokasiEditPage';
 import Login from './pages/Auth/loginPage';
 import ForgetPasswordPage from './pages/Auth/forget-password';
 import ResetPasswordPage from './pages/Auth/reset-password';
+import InstitutPendidikanPage from './pages/Staff/institut-pendidikan/institutPendidikanPage';
 
-type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-leave' | 'staff-schedule-location' | 'staff-recap' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-detail' | 'user-edit' | 'settings' | 'not-found';
+type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-recap' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-detail' | 'user-edit' | 'settings' | 'not-found';
 
 function getPage(pathname: string): Page {
   const path = pathname.toLowerCase();
@@ -31,6 +32,7 @@ function getPage(pathname: string): Page {
   if (path === '/staff/dashboard' || path === '/staff/dashboard/') return 'staff-dashboard';
   if (path === '/staff/pantau-presensi' || path === '/staff/pantau-presensi/') return 'staff-monitor';
   if (path === '/staff/peserta' || path === '/staff/peserta/') return 'staff-participants';
+  if (path === '/staff/institut-pendidikan' || path === '/staff/institut-pendidikan/') return 'staff-institutions';
   if (path === '/staff/izin-kehadiran' || path === '/staff/izin-kehadiran/') return 'staff-leave';
   if (path === '/staff/jadwal-lokasi' || path === '/staff/jadwal-lokasi/') return 'staff-schedule-location';
   if (path === '/staff/rekap-periode' || path === '/staff/rekap-periode/' || path === '/staff/rekap' || path === '/staff/rekap/') return 'staff-recap';
@@ -81,6 +83,8 @@ export function App() {
   if (page === 'staff-dashboard') return <StaffDashboard />;
   if (page === 'staff-monitor') return <StaffAttendanceMonitorPage />;
   if (page === 'staff-participants') return <StaffParticipantsPage />;
+  if (page === 'staff-institutions') return <InstitutPendidikanPage role='staff_presensi' />;
+  if (page === 'admin-institutions') return <InstitutPendidikanPage role='super_admin' />;
   if (page === 'staff-leave') return <PengajuanIzinPage />;
   if (page === 'staff-schedule-location') return <StaffScheduleLocationPage />;
   if (page === 'staff-recap') return <StaffPeriodRecapPage />;
@@ -106,6 +110,9 @@ export function App() {
     </main>
   );
 }
+
+
+
 
 
 

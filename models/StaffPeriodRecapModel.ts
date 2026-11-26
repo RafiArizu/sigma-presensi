@@ -38,7 +38,6 @@ export const StaffPeriodRecapModel = {
         .innerJoin(users, eq(users.id, peserta.userId))
         .where(and(
           eq(placements.staffUserId, staffId),
-          eq(placements.status, 'Aktif'),
           isNull(placements.deletedAt),
           isNull(peserta.deletedAt),
           eq(users.role, 'peserta'),
@@ -105,4 +104,6 @@ export const StaffPeriodRecapModel = {
     return rows as RecapRow[];
   },
 };
+
+
 
