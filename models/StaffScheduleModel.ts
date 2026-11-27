@@ -81,13 +81,13 @@ const toLocationRow = (row: {
 });
 
 export const StaffScheduleModel = {
-  async findAll(staffUserId: string): Promise<{ schedules: StaffScheduleRow[]; locations: StaffLocationRow[] }> {
+  async findAll(_staffUserId: string): Promise<{ schedules: StaffScheduleRow[]; locations: StaffLocationRow[] }> {
     const [scheduleRows, locationRows] = await Promise.all([
       db
         .select(scheduleSelection)
         .from(shifts)
         .innerJoin(locations, eq(locations.id, shifts.locationId))
-        .where(and(eq(shifts.staffUserId, Number(staffUserId)), isNull(shifts.deletedAt)))
+        .where(isNull(shifts.deletedAt))
         .orderBy(desc(shifts.createdAt), asc(shifts.namaShift)),
       db
         .select(locationSelection)
@@ -145,17 +145,17 @@ export const StaffScheduleModel = {
           status: input.status,
           updatedAt: 'CURRENT_TIMESTAMP(6)',
         })
-        .where(and(eq(shifts.id, Number(id)), eq(shifts.staffUserId, Number(input.staffUserId)), isNull(shifts.deletedAt)))
+        .where(and(eq(shifts.id, Number(id)), isNull(shifts.deletedAt)))
         .returning({ id: shifts.id });
       return Boolean(result[0]);
     });
   },
 
-  async remove(id: string, staffUserId: string): Promise<boolean> {
+  async remove(id: string, _staffUserId: string): Promise<boolean> {
     const result = await db
       .update(shifts)
       .set({ status: 'Non Aktif', deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
-      .where(and(eq(shifts.id, Number(id)), eq(shifts.staffUserId, Number(staffUserId)), isNull(shifts.deletedAt)))
+      .where(and(eq(shifts.id, Number(id)), isNull(shifts.deletedAt)))
       .returning({ id: shifts.id });
     return Boolean(result[0]);
   },

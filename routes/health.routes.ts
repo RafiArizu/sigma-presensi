@@ -43,6 +43,8 @@ healthRouter.get('/admin/users', ...superAdminOnly, userController.list);
 healthRouter.get('/admin/users/:id', ...superAdminOnly, userController.detail);
 healthRouter.post('/admin/users', ...superAdminOnly, userController.create);
 healthRouter.put('/admin/users/:id', ...superAdminOnly, userController.update);
+healthRouter.post('/admin/users/:id/restore', ...superAdminOnly, userController.restore);
+healthRouter.delete('/admin/users/:id/permanent', ...superAdminOnly, userController.permanentRemove);
 healthRouter.delete('/admin/users/:id', ...superAdminOnly, userController.remove);
 healthRouter.get('/admin/locations', ...superAdminOnly, locationController.list);
 healthRouter.get('/admin/locations/:id', ...superAdminOnly, locationController.detail);

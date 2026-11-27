@@ -1,4 +1,4 @@
-import { and, asc, countDistinct, desc, eq, exists, gte, inArray, isNull, ne, not, notExists, sql } from 'drizzle-orm';
+import { and, asc, countDistinct, desc, eq, gte, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
@@ -19,30 +19,32 @@ export type StaffDashboardStats = {
 
 const today = sql`((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date)`;
 
-const participantScope = (staffUserId: string) => db
+const activeParticipantWhere = () => and(
+  eq(placements.status, 'Aktif'),
+  lte(peserta.mulaiPrakerin, today),
+  gte(peserta.selesaiPrakerin, today),
+  isNull(placements.deletedAt),
+  eq(users.role, 'peserta'),
+  isNull(users.deletedAt),
+  isNull(peserta.deletedAt),
+);
+
+const participantScope = () => db
   .select({ userId: peserta.userId })
   .from(peserta)
   .innerJoin(users, eq(users.id, peserta.userId))
   .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
-  .where(and(
-    eq(placements.staffUserId, Number(staffUserId)),
-    eq(placements.status, 'Aktif'),
-    gte(peserta.selesaiPrakerin, today),
-    isNull(placements.deletedAt),
-    eq(users.role, 'peserta'),
-    eq(users.status, 'active'),
-    isNull(users.deletedAt),
-    isNull(peserta.deletedAt),
-  ));
+  .where(activeParticipantWhere());
 
 export const StaffDashboardModel = {
-  async getStats(staffUserId: string): Promise<StaffDashboardStats> {
-    const scope = participantScope(staffUserId);
+  async getStats(_staffUserId: string): Promise<StaffDashboardStats> {
+    const scope = participantScope();
     const [participantCount, checkedInCount, absenceCount, correctionCount, attendanceRows, absentRows] = await Promise.all([
-      db.select({ total: countDistinct(peserta.userId).mapWith(Number) }).from(peserta).innerJoin(users, eq(users.id, peserta.userId)).innerJoin(placements, eq(placements.participantUserId, peserta.userId)).where(and(
-        eq(placements.staffUserId, Number(staffUserId)), eq(placements.status, 'Aktif'),
-    gte(peserta.selesaiPrakerin, today), isNull(placements.deletedAt), eq(users.role, 'peserta'), eq(users.status, 'active'), isNull(users.deletedAt), isNull(peserta.deletedAt),
-      )),
+      db.select({ total: countDistinct(peserta.userId).mapWith(Number) })
+        .from(peserta)
+        .innerJoin(users, eq(users.id, peserta.userId))
+        .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
+        .where(activeParticipantWhere()),
       db.select({ total: countDistinct(workSessions.participantUserId).mapWith(Number) }).from(attendance).innerJoin(attendanceRecords, eq(attendanceRecords.id, attendance.attendanceRecordId)).innerJoin(workSessions, eq(workSessions.id, attendanceRecords.workSessionId)).where(and(
         inArray(workSessions.participantUserId, scope), eq(workSessions.workDate, today), eq(attendance.type, 'check_in'),
       )),
@@ -74,9 +76,7 @@ export const StaffDashboardModel = {
         .innerJoin(users, eq(users.id, peserta.userId))
         .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
         .where(and(
-          eq(placements.staffUserId, Number(staffUserId)), eq(placements.status, 'Aktif'),
-    gte(peserta.selesaiPrakerin, today), isNull(placements.deletedAt),
-          eq(users.role, 'peserta'), eq(users.status, 'active'), isNull(users.deletedAt), isNull(peserta.deletedAt),
+          activeParticipantWhere(),
           notExists(db.select({ id: attendance.id }).from(attendance)
             .innerJoin(attendanceRecords, eq(attendanceRecords.id, attendance.attendanceRecordId))
             .innerJoin(workSessions, eq(workSessions.id, attendanceRecords.workSessionId))

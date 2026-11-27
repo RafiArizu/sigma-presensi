@@ -61,9 +61,9 @@ const participantSelection = {
   placement_status: sql<'Aktif' | 'Selesai'>`CASE WHEN ${placements.status} = 'Aktif' AND ${peserta.mulaiPrakerin} <= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) AND ${peserta.selesaiPrakerin} >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) THEN 'Aktif' ELSE 'Selesai' END`,
 };
 
-const participantWhere = (placementId: string | null, staffUserId: string) => and(
+const participantWhere = (placementId: string | null, staffUserId?: string | null) => and(
   placementId ? eq(placements.id, BigInt(placementId)) : undefined,
-  eq(placements.staffUserId, Number(staffUserId)),
+  staffUserId ? eq(placements.staffUserId, Number(staffUserId)) : undefined,
   isNull(placements.deletedAt),
   isNull(peserta.deletedAt),
   isNull(users.deletedAt),
@@ -72,7 +72,7 @@ const participantWhere = (placementId: string | null, staffUserId: string) => an
 
 type QueryDb = Pick<typeof db, 'select'>;
 
-const participantQuery = (queryDb: QueryDb, staffUserId: string, placementId: string | null) => queryDb
+const participantQuery = (queryDb: QueryDb, staffUserId: string | null, placementId: string | null) => queryDb
   .select(participantSelection)
   .from(placements)
   .innerJoin(peserta, eq(peserta.userId, placements.participantUserId))
@@ -109,14 +109,14 @@ async function nextUsername(queryDb: QueryDb, name: string, startDate: string): 
   throw new Error('PARTICIPANT_USERNAME_UNAVAILABLE');
 }
 
-export async function listStaffParticipants(staffUserId: string) {
-  const result = await participantQuery(db, staffUserId, null)
+export async function listStaffParticipants(_staffUserId: string) {
+  const result = await participantQuery(db, null, null)
     .orderBy(sql`CASE WHEN ${placements.status} = 'Aktif' AND ${peserta.mulaiPrakerin} <= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) AND ${peserta.selesaiPrakerin} >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) THEN 0 ELSE 1 END`, asc(peserta.namaLengkap));
   return Promise.all(result.map((row) => toParticipant(row as ParticipantRow)));
 }
 
-export async function findStaffParticipant(staffUserId: string, placementId: string) {
-  const result = await participantQuery(db, staffUserId, placementId).limit(1);
+export async function findStaffParticipant(_staffUserId: string, placementId: string) {
+  const result = await participantQuery(db, null, placementId).limit(1);
   return result[0] ? await toParticipant(result[0] as ParticipantRow) : null;
 }
 
@@ -163,7 +163,7 @@ export async function createStaffParticipant(staffUserId: string, input: Partici
   }
 }
 
-export async function updateStaffParticipant(staffUserId: string, placementId: string, input: ParticipantInput) {
+export async function updateStaffParticipant(_staffUserId: string, placementId: string, input: ParticipantInput) {
   try {
     const userId = await db.transaction(async (tx) => {
       const ownership = await tx
@@ -172,7 +172,6 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
         .innerJoin(peserta, eq(peserta.userId, placements.participantUserId))
         .where(and(
           eq(placements.id, BigInt(placementId)),
-          eq(placements.staffUserId, Number(staffUserId)),
           isNull(placements.deletedAt),
           isNull(peserta.deletedAt),
         ))
@@ -213,19 +212,19 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
       return String(participantUserId);
     });
     if (!userId) return null;
-    return findStaffParticipant(staffUserId, placementId);
+    return findStaffParticipant(_staffUserId, placementId);
   } catch (error) {
     if (isDuplicateError(error)) throw Object.assign(new Error('PARTICIPANT_EMAIL_EXISTS'), { code: 'PARTICIPANT_EMAIL_EXISTS' });
     throw error;
   }
 }
 
-export async function removeStaffParticipant(staffUserId: string, placementId: string): Promise<boolean> {
+export async function removeStaffParticipant(_staffUserId: string, placementId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
     const ownership = await tx
       .select({ userId: placements.participantUserId })
       .from(placements)
-      .where(and(eq(placements.id, BigInt(placementId)), eq(placements.staffUserId, Number(staffUserId)), isNull(placements.deletedAt)))
+      .where(and(eq(placements.id, BigInt(placementId)), isNull(placements.deletedAt)))
       .for('update')
       .limit(1);
     const userId = ownership[0]?.userId;
@@ -234,7 +233,7 @@ export async function removeStaffParticipant(staffUserId: string, placementId: s
     await tx
       .update(placements)
       .set({ deletedAt: sql`CURRENT_TIMESTAMP(6)`, status: 'Selesai', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
-      .where(and(eq(placements.id, BigInt(placementId)), eq(placements.staffUserId, Number(staffUserId))));
+      .where(eq(placements.id, BigInt(placementId)));
     const activePlacement = await tx
       .select({ id: placements.id })
       .from(placements)

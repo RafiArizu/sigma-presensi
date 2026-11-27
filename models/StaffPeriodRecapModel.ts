@@ -24,7 +24,7 @@ export type RecapSort = 'work_date' | 'participant_name' | 'institution_name' | 
 export type RecapSortOrder = 'asc' | 'desc';
 
 export const StaffPeriodRecapModel = {
-  async findRows(staffId: number, startDate: string, endDate: string, sortBy: RecapSort = 'work_date', sortOrder: RecapSortOrder = 'desc'): Promise<RecapRow[]> {
+  async findRows(_staffId: number, startDate: string, endDate: string, sortBy: RecapSort = 'work_date', sortOrder: RecapSortOrder = 'desc'): Promise<RecapRow[]> {
     const participantScope = db.$with('participant_scope').as(
       db.selectDistinct({
         userId: peserta.userId,
@@ -37,7 +37,7 @@ export const StaffPeriodRecapModel = {
         .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
         .innerJoin(users, eq(users.id, peserta.userId))
         .where(and(
-          eq(placements.staffUserId, staffId),
+
           isNull(placements.deletedAt),
           isNull(peserta.deletedAt),
           eq(users.role, 'peserta'),
