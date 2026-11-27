@@ -7834,6 +7834,83 @@ body::-webkit-scrollbar {
   color: var(--sigma-navy)
 }
 
+.staff-phone-input-group,
+.user-create-modal-backdrop .staff-participant-form .staff-phone-input-group {
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  min-height: 46px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 7px;
+  background: var(--sigma-background);
+  overflow: hidden;
+  transition: border-color .15s ease, box-shadow .15s ease
+}
+
+.staff-phone-input-group:focus-within,
+.user-create-modal-backdrop .staff-participant-form .staff-phone-input-group:focus-within {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px
+}
+
+.staff-phone-input-group.staff-phone-input-error,
+.user-create-modal-backdrop .staff-participant-form .staff-phone-input-group.staff-phone-input-error {
+  border-color: #b91c1c
+}
+
+.staff-phone-input-group.staff-phone-input-error:focus-within,
+.user-create-modal-backdrop .staff-participant-form .staff-phone-input-group.staff-phone-input-error:focus-within {
+  outline-color: #b91c1c
+}
+
+.staff-phone-prefix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 52px;
+  padding: 0 12px;
+  border-right: 1px solid var(--sigma-border-sub);
+  background: rgba(36, 78, 150, .07);
+  color: var(--sigma-navy);
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  user-select: none;
+  flex-shrink: 0
+}
+
+.user-form .staff-phone-input-group input,
+.user-create-modal-backdrop .staff-participant-form .staff-phone-input-group input {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 11px 13px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--sigma-text-card) !important
+}
+
+.user-form .staff-phone-input-group input:focus,
+.user-form .staff-phone-input-group input:focus-visible,
+.user-create-modal-backdrop .staff-participant-form .staff-phone-input-group input:focus,
+.user-create-modal-backdrop .staff-participant-form .staff-phone-input-group input:focus-visible {
+  outline: none !important;
+  box-shadow: none !important
+}
+
+.staff-field-error {
+  display: block;
+  margin-top: 2px;
+  color: #b91c1c;
+  font-size: .72rem;
+  font-weight: 600;
+  line-height: 1.4
+}
+
 .user-create-modal-backdrop .staff-participant-form-actions {
   margin-top: 8px
 }

@@ -39,7 +39,7 @@ const userSelection = {
 const userAdminSelection = {
   ...userSelection,
   account_name: sql<string>`COALESCE(NULLIF(${users.namaAkun}, ''), NULLIF(${peserta.namaLengkap}, ''), ${users.userName})`,
-  phone: sql<string | null>`COALESCE(NULLIF(${users.noTelp}, ''), NULLIF(${peserta.noTelp}, ''))`,
+  phone: sql<string | null>`COALESCE(NULLIF(${peserta.noTelp}, ''), NULLIF(${users.noTelp}, ''))`,
   deleted_at: users.deletedAt,
 };
 

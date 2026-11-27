@@ -3,6 +3,7 @@ import { db } from '../db/client.js';
 import { pesertaInSigmaPresensi as peserta, placementsInSigmaPresensi as placements, usersInSigmaPresensi as users } from '../db/schema/schema.js';
 import { verifyPassword, hashPassword } from './password.js';
 import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday, type AccountQueryDb } from './accountCredentials.js';
+import { normalizeIndonesianMobilePhone } from './phone.js';
 
 type ParticipantInput = {
   name: string;
@@ -15,6 +16,14 @@ type ParticipantInput = {
   endDate: string;
   userName?: string;
 };
+
+type ParticipantUpdateInput = Partial<ParticipantInput>;
+
+function requireNormalizedIndonesianMobile(phone: string): string {
+  const normalized = normalizeIndonesianMobilePhone(phone);
+  if (!normalized) throw Object.assign(new Error('INVALID_PHONE_NUMBER'), { code: 'INVALID_PHONE_NUMBER' });
+  return normalized;
+}
 
 type ParticipantRow = {
   placement_id: bigint;
@@ -98,6 +107,7 @@ export async function findStaffParticipant(_staffUserId: string, placementId: st
 }
 
 export async function createStaffParticipant(staffUserId: string, input: ParticipantInput) {
+  const normalizedPhone = requireNormalizedIndonesianMobile(input.phone);
   try {
     const placementId = await db.transaction(async (tx) => {
       const userName = await generateUniqueUsername(tx, input.name, input.startDate, 'peserta');
@@ -118,7 +128,7 @@ export async function createStaffParticipant(staffUserId: string, input: Partici
       await tx.insert(peserta).values({
         userId: user.id,
         namaLengkap: input.name,
-        noTelp: input.phone,
+        noTelp: normalizedPhone,
         jenisInstitutPendidikan: input.institutionType,
         namaInstitutPendidikan: input.institutionName,
         jenisPrakerin: input.programType,
@@ -140,11 +150,16 @@ export async function createStaffParticipant(staffUserId: string, input: Partici
   }
 }
 
-export async function updateStaffParticipant(_staffUserId: string, placementId: string, input: ParticipantInput) {
+export async function updateStaffParticipant(_staffUserId: string, placementId: string, input: ParticipantUpdateInput) {
+  const normalizedPhone = input.phone !== undefined ? requireNormalizedIndonesianMobile(input.phone) : undefined;
   try {
     const userId = await db.transaction(async (tx) => {
       const ownership = await tx
-        .select({ userId: peserta.userId })
+        .select({
+          userId: peserta.userId,
+          startDate: peserta.mulaiPrakerin,
+          endDate: peserta.selesaiPrakerin,
+        })
         .from(placements)
         .innerJoin(peserta, eq(peserta.userId, placements.participantUserId))
         .where(and(
@@ -165,26 +180,34 @@ export async function updateStaffParticipant(_staffUserId: string, placementId: 
           .limit(1);
         if (usernameExists[0]) throw Object.assign(new Error('PARTICIPANT_USERNAME_EXISTS'), { code: 'PARTICIPANT_USERNAME_EXISTS' });
       }
-      await tx
-        .update(users)
-        .set({ ...(input.userName ? { userName: input.userName } : {}), email: input.email === '' ? null : input.email ?? null, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
-        .where(eq(users.id, participantUserId));
+      if (input.userName !== undefined || input.email !== undefined) {
+        await tx
+          .update(users)
+          .set({
+            ...(input.userName !== undefined ? { userName: input.userName } : {}),
+            ...(input.email !== undefined ? { email: input.email === '' ? null : input.email ?? null } : {}),
+            updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+          })
+          .where(eq(users.id, participantUserId));
+      }
+      const nextStartDate = input.startDate ?? row.startDate;
+      const nextEndDate = input.endDate ?? row.endDate;
       await tx
         .update(peserta)
         .set({
-          namaLengkap: input.name,
-          noTelp: input.phone,
-          jenisInstitutPendidikan: input.institutionType,
-          namaInstitutPendidikan: input.institutionName,
-          jenisPrakerin: input.programType,
-          mulaiPrakerin: input.startDate,
-          selesaiPrakerin: input.endDate,
+          ...(input.name !== undefined ? { namaLengkap: input.name } : {}),
+          ...(normalizedPhone !== undefined ? { noTelp: normalizedPhone } : {}),
+          ...(input.institutionType !== undefined ? { jenisInstitutPendidikan: input.institutionType } : {}),
+          ...(input.institutionName !== undefined ? { namaInstitutPendidikan: input.institutionName } : {}),
+          ...(input.programType !== undefined ? { jenisPrakerin: input.programType } : {}),
+          ...(input.startDate !== undefined ? { mulaiPrakerin: input.startDate } : {}),
+          ...(input.endDate !== undefined ? { selesaiPrakerin: input.endDate } : {}),
           updatedAt: sql`CURRENT_TIMESTAMP(6)`,
         })
         .where(eq(peserta.userId, participantUserId));
       await tx
         .update(placements)
-        .set({ status: input.startDate <= jakartaToday() && input.endDate >= jakartaToday() ? 'Aktif' : 'Selesai', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+        .set({ status: nextStartDate <= jakartaToday() && nextEndDate >= jakartaToday() ? 'Aktif' : 'Selesai', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
         .where(eq(placements.id, BigInt(placementId)));
       return String(participantUserId);
     });

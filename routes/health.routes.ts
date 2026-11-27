@@ -5,7 +5,7 @@ import { logoutController } from '../controllers/auth/Logout.controller.js';
 import { userController } from '../controllers/admin/User.controller.js';
 import { dashboardStatsController } from '../controllers/admin/Dashboard.controller.js';
 import { staffDashboardStatsController } from '../controllers/admin/StaffDashboard.controller.js';
-import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
+import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
 import { staffScheduleCreateController, staffScheduleDeleteController, staffScheduleUpdateController, staffSchedulesController } from '../controllers/admin/StaffSchedule.controller.js';
 import { staffPeriodRecapController } from '../controllers/admin/StaffPeriodRecap.controller.js';
 import { locationController } from '../controllers/admin/Location.controller.js';
@@ -28,6 +28,7 @@ healthRouter.get('/staff/participants', ...staffOnly, staffParticipantsControlle
 healthRouter.get('/staff/participants/:id', ...staffOnly, staffParticipantDetailController);
 healthRouter.post('/staff/participants', ...staffOnly, staffParticipantCreateController);
 healthRouter.put('/staff/participants/:id', ...staffOnly, staffParticipantUpdateController);
+healthRouter.patch('/staff/participants/:id', ...staffOnly, staffParticipantPatchController);
 healthRouter.delete('/staff/participants/:id', ...staffOnly, staffParticipantDeleteController);
 healthRouter.get('/staff/schedules', ...staffOnly, staffSchedulesController);
 healthRouter.get('/staff/period-recap', ...staffOnly, staffPeriodRecapController);

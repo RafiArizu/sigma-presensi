@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import UsersPageShell from './usersPageShell';
+import { matchesIndonesianPhoneQuery } from '../../../utils/phone';
 import { UserCreateForm } from './userCreatePage';
 import { UserEditForm } from './userEditPage';
 import { UserDetailCard } from './userDetailPage';
@@ -106,7 +107,9 @@ export default function UserListPage() {
 
   const query = search.trim().toLowerCase();
   const filteredUsers = users.filter((user) => {
-    const matchesQuery = !query || `${user.accountName ?? ''} ${user.name} ${user.email ?? ''} ${user.phone ?? ''}`.toLowerCase().includes(query);
+    const matchesQuery = !query
+      || `${user.accountName ?? ''} ${user.name} ${user.email ?? ''}`.toLowerCase().includes(query)
+      || matchesIndonesianPhoneQuery(user.phone, query);
     const matchesRole = role === 'all' || user.role === role;
     const isDeleted = Boolean(user.deletedAt);
     const matchesStatus = statusFilter === 'all'
