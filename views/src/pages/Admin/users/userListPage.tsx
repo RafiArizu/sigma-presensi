@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import LocationFeedback from '../../../components/LocationFeedback';
 import UsersPageShell from './usersPageShell';
 import { UserCreateForm } from './userCreatePage';
 import { UserEditForm } from './userEditPage';
@@ -72,6 +73,7 @@ export default function UserListPage() {
   const [pendingDelete, setPendingDelete] = useState<UserRecord | null>(null);
   const [pendingPermanentDelete, setPendingPermanentDelete] = useState<UserRecord | null>(null);
   const [restoredUser, setRestoredUser] = useState<UserRecord | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [isCreateOpen, setCreateOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<UserRecord | null>(null);
@@ -213,6 +215,7 @@ export default function UserListPage() {
         </div>
         {error && <p className="form-error">{error}</p>}
         <BlueScrollArea className="staff-participants-table-wrap admin-users-table-wrap">
+          <div className="staff-participants-hscroll">
           <table className="staff-participants-table admin-users-table">
             <thead>
               <tr>
@@ -281,11 +284,13 @@ export default function UserListPage() {
               )}
             </tbody>
           </table>
+          </div>
         </BlueScrollArea>
       </section>
       {viewingUser && <div className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setViewingUser(null); }}><BlueScrollArea className="staff-participant-modal-scroll"><section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="detail-user-title"><UserDetailCard userId={viewingUser.id} onClose={() => setViewingUser(null)} /></section></BlueScrollArea></div>}
       {editingUser && <div className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) { setEditingUser(null); setViewingUser(null); } }}><BlueScrollArea className="staff-participant-modal-scroll"><section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="edit-user-title"><UserEditForm userId={editingUser.id} onCancel={() => setEditingUser(null)} onSuccess={() => { setEditingUser(null); setViewingUser(null); window.location.reload(); }} /></section></BlueScrollArea></div>}
-      {isCreateOpen && <div className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false); }}><BlueScrollArea className="staff-participant-modal-scroll"><section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title"><UserCreateForm onCancel={() => setCreateOpen(false)} onSuccess={(createdUser) => { setCreateOpen(false); setUsers((current) => [createdUser, ...current]); setViewingUser(createdUser); }} /></section></BlueScrollArea></div>}
+      {isCreateOpen && <div className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCreateOpen(false); }}><BlueScrollArea className="staff-participant-modal-scroll"><section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="create-user-title"><UserCreateForm onCancel={() => setCreateOpen(false)} onSuccess={(createdUser) => { setCreateOpen(false); setUsers((current) => [createdUser, ...current]); setViewingUser(createdUser); setFeedback({ message: 'Akun Berhasil Ditambahkan', variant: 'success' }); }} /></section></BlueScrollArea></div>}
+      {feedback && <LocationFeedback message={feedback.message} variant={feedback.variant} resource="user" onClose={() => setFeedback(null)} />}
       {pendingDelete && <div className="user-delete-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !isDeleting) setPendingDelete(null); }}>
         <section className="user-delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-user-title" aria-describedby="delete-user-description">
           <div className="user-delete-modal-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg></div>

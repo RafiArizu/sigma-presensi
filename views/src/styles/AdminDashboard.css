@@ -9417,18 +9417,24 @@ body::-webkit-scrollbar {
   min-width: 900px;
 }
 
-.sigma-blue-scroll.admin-users-table-wrap::-webkit-scrollbar {
-  width: 9px;
-  height: 0;
+.sigma-blue-scroll.admin-users-table-wrap,
+.sigma-blue-scroll.staff-participants-list-wrap {
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
-.sigma-blue-scroll.admin-users-table-wrap::-webkit-scrollbar:horizontal {
-  height: 0;
-  display: none;
+.staff-participants-hscroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
 }
 
-.sigma-blue-scroll.admin-users-table-wrap::-webkit-scrollbar-corner {
+.staff-participants-hscroll::-webkit-scrollbar {
   display: none;
+  width: 0;
+  height: 0;
 }
 
 .staff-participants-table.admin-users-table th,
