@@ -9,7 +9,6 @@ import StaffPeriodRecapPage from './pages/Staff/rekap-periode/rekapPeriodePage';
 import DataGovernancePage from './pages/Admin/data-governance/dataGovernancePage';
 import UserListPage from './pages/Admin/users/userListPage';
 import UserCreatePage from './pages/Admin/users/userCreatePage';
-import UserDetailPage from './pages/Admin/users/userDetailPage';
 import UserEditPage from './pages/Admin/users/userEditPage';
 import SettingPage from './pages/Admin/settings/settingPage';
 import LokasiPage from './pages/Admin/lokasi/lokasiPage';
@@ -21,7 +20,7 @@ import ForgetPasswordPage from './pages/Auth/forget-password';
 import ResetPasswordPage from './pages/Auth/reset-password';
 import InstitutPendidikanPage from './pages/Staff/institut-pendidikan/institutPendidikanPage';
 
-type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-recap' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-detail' | 'user-edit' | 'settings' | 'not-found';
+type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-recap' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-edit' | 'settings' | 'not-found';
 
 function getPage(pathname: string): Page {
   const path = pathname.toLowerCase();
@@ -45,7 +44,6 @@ function getPage(pathname: string): Page {
   if (path === '/super-admin/users/create') return 'user-create';
   if (path === '/super-admin/settings' || path === '/admin/settings' || path === '/peserta/settings') return 'settings';
   if (/^\/super-admin\/users\/[^/]+\/edit$/.test(path)) return 'user-edit';
-  if (/^\/super-admin\/users\/[^/]+$/.test(path)) return 'user-detail';
   return 'not-found';
 }
 
@@ -95,7 +93,6 @@ export function App() {
   if (page === 'lokasi') return <LokasiPage />;
   if (page === 'users') return <UserListPage />;
   if (page === 'user-create') return <UserCreatePage />;
-  if (page === 'user-detail') return <UserDetailPage />;
   if (page === 'user-edit') return <UserEditPage />;
   if (page === 'settings') return <SettingPage />;
   return (

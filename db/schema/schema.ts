@@ -72,7 +72,9 @@ export const usersInSigmaPresensi = sigmaPresensi.table("users", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.users_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
 	userName: varchar("user_name", { length: 150 }).notNull(),
+	namaAkun: varchar("nama_akun", { length: 150 }).default(sql`NULL`),
 	email: varchar({ length: 254 }).default(sql`NULL`),
+	noTelp: varchar("no_telp", { length: 32 }).default(sql`NULL`),
 	passwordHash: varchar("password_hash", { length: 255 }).default(sql`NULL`),
 	role: varchar({ length: 32 }).notNull(),
 	status: varchar({ length: 32 }).default('invited').notNull(),

@@ -9,6 +9,8 @@ import {
   shiftParticipantsInSigmaPresensi as shiftParticipants,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
+import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday } from '../services/accountCredentials.js';
+import { hashPassword } from '../services/password.js';
 
 export type UserRole = 'peserta' | 'staff_presensi' | 'super_admin';
 export type UserStatus = 'active' | 'inactive' | 'invited';
@@ -16,7 +18,9 @@ export type UserStatus = 'active' | 'inactive' | 'invited';
 export interface UserRow {
   id: string;
   user_name: string;
+  account_name?: string;
   email: string | null;
+  phone?: string | null;
   password_hash: string | null;
   role: UserRole;
   status: UserStatus;
@@ -34,6 +38,8 @@ const userSelection = {
 
 const userAdminSelection = {
   ...userSelection,
+  account_name: sql<string>`COALESCE(NULLIF(${users.namaAkun}, ''), NULLIF(${peserta.namaLengkap}, ''), ${users.userName})`,
+  phone: sql<string | null>`COALESCE(NULLIF(${users.noTelp}, ''), NULLIF(${peserta.noTelp}, ''))`,
   deleted_at: users.deletedAt,
 };
 
@@ -51,12 +57,14 @@ type UserQueryRow = {
           : SelectedUser[key] extends typeof users.role
             ? string
             : string;
-} & { deleted_at?: string | null };
+} & { account_name?: string; phone?: string | null; deleted_at?: string | null };
 
 const toUserRow = (user: UserQueryRow): UserRow => ({
   id: String(user.id),
   user_name: user.user_name,
+  ...(user.account_name !== undefined ? { account_name: user.account_name } : {}),
   email: user.email,
+  ...(user.phone !== undefined ? { phone: user.phone } : {}),
   password_hash: user.password_hash,
   role: user.role as UserRole,
   status: user.status as UserStatus,
@@ -108,6 +116,7 @@ export const UserModel = {
     const result = await db
       .select(userAdminSelection)
       .from(users)
+      .leftJoin(peserta, eq(peserta.userId, users.id))
       .where(ne(users.role, 'super_admin'))
       .orderBy(desc(users.createdAt), desc(users.id));
     return result.map((user) => toUserRow(user as UserQueryRow));
@@ -117,41 +126,75 @@ export const UserModel = {
     const result = await db
       .select(userAdminSelection)
       .from(users)
+      .leftJoin(peserta, eq(peserta.userId, users.id))
       .where(eq(users.id, Number(id)))
       .limit(1);
     return result[0] ? toUserRow(result[0] as UserQueryRow) : null;
   },
 
-  async create(input: { userName: string; email: string; passwordHash: string; role: UserRole; status: UserStatus }): Promise<UserRow> {
-    const result = await db
-      .insert(users)
-      .values({
-        userName: input.userName,
-        email: input.email,
-        passwordHash: input.passwordHash,
-        role: input.role,
-        status: input.status,
-      })
-      .returning(userSelection);
-    const user = result[0];
+  async create(input: { accountName: string; email: string | null; phone?: string | null; role: UserRole; status: UserStatus }): Promise<UserRow> {
+    const createdId = await db.transaction(async (tx) => {
+      const userName = await generateUniqueUsername(
+        tx,
+        input.accountName,
+        jakartaToday(),
+        input.role === 'peserta' ? 'peserta' : 'staff',
+      );
+      const passwordHash = await hashPassword(DEFAULT_ACCOUNT_PASSWORD);
+      const result = await tx
+        .insert(users)
+        .values({
+          userName,
+          namaAkun: input.accountName,
+          email: input.email,
+          noTelp: input.phone ?? null,
+          passwordHash,
+          role: input.role,
+          status: input.status,
+        })
+        .returning({ id: users.id });
+      const created = result[0];
+      if (!created) throw new Error('USER_CREATE_FAILED');
+      return created.id;
+    });
+    const user = await this.findByIdIncludingDeleted(String(createdId));
     if (!user) throw new Error('USER_CREATE_FAILED');
-    return toUserRow(user as UserQueryRow);
+    return user;
   },
 
-  async update(id: string, input: { userName: string; email: string; role: UserRole; status: UserStatus; passwordHash?: string }): Promise<UserRow | null> {
-    const values = {
-      userName: input.userName,
-      email: input.email,
-      role: input.role,
-      status: input.status,
-      ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
-    };
-    const result = await db
-      .update(users)
-      .set(values)
-      .where(eq(users.id, Number(id)))
-      .returning(userSelection);
-    return result[0] ? toUserRow(result[0] as UserQueryRow) : null;
+  async update(id: string, input: { userName: string; accountName?: string; email: string | null; phone?: string | null; role: UserRole; status: UserStatus; passwordHash?: string }): Promise<UserRow | null> {
+    const userId = Number(id);
+    const updatedId = await db.transaction(async (tx) => {
+      const values = {
+        userName: input.userName,
+        ...(input.accountName !== undefined ? { namaAkun: input.accountName } : {}),
+        email: input.email,
+        noTelp: input.phone ?? null,
+        role: input.role,
+        status: input.status,
+        ...(input.passwordHash ? { passwordHash: input.passwordHash } : {}),
+        updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+      };
+      const result = await tx
+        .update(users)
+        .set(values)
+        .where(eq(users.id, userId))
+        .returning({ id: users.id });
+      if (!result[0]) return null;
+      if (input.phone || input.accountName !== undefined) {
+        await tx
+          .update(peserta)
+          .set({
+            ...(input.accountName !== undefined ? { namaLengkap: input.accountName } : {}),
+            ...(input.phone ? { noTelp: input.phone } : {}),
+            updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+          })
+          .where(eq(peserta.userId, userId));
+      }
+      return result[0].id;
+    });
+    if (!updatedId) return null;
+    return this.findByIdIncludingDeleted(String(updatedId));
   },
 
   async delete(id: string): Promise<boolean> {
@@ -167,8 +210,9 @@ export const UserModel = {
       .update(users)
       .set({ deletedAt: null, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
       .where(and(eq(users.id, Number(id)), isNotNull(users.deletedAt), ne(users.role, 'super_admin')))
-      .returning(userAdminSelection);
-    return result[0] ? toUserRow(result[0] as UserQueryRow) : null;
+      .returning({ id: users.id });
+    if (!result[0]) return null;
+    return this.findByIdIncludingDeleted(id);
   },
 
   async permanentDelete(id: string): Promise<boolean> {

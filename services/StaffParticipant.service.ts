@@ -1,12 +1,8 @@
 import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { pesertaInSigmaPresensi as peserta, placementsInSigmaPresensi as placements, usersInSigmaPresensi as users } from '../db/schema/schema.js';
-import { verifyPassword } from './password.js';
-import { hashPassword } from './password.js';
-
-const defaultParticipantPassword = 'prakerin@vt.net';
-
-function jakartaToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()); }
+import { verifyPassword, hashPassword } from './password.js';
+import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday, type AccountQueryDb } from './accountCredentials.js';
 
 type ParticipantInput = {
   name: string;
@@ -35,11 +31,6 @@ type ParticipantRow = {
   password_hash: string | null;
   placement_status: string;
 };
-
-function usernameBase(name: string): string {
-  const base = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120);
-  return base || 'peserta';
-}
 
 function isDuplicateError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505';
@@ -70,7 +61,7 @@ const participantWhere = (placementId: string | null, staffUserId?: string | nul
   eq(users.role, 'peserta'),
 );
 
-type QueryDb = Pick<typeof db, 'select'>;
+type QueryDb = AccountQueryDb;
 
 const participantQuery = (queryDb: QueryDb, staffUserId: string | null, placementId: string | null) => queryDb
   .select(participantSelection)
@@ -84,7 +75,7 @@ const toParticipant = async (row: ParticipantRow) => ({
   participant_user_id: String(row.participant_user_id),
   user_name: row.user_name,
   email: row.email,
-  password_changed: row.password_hash ? !(await verifyPassword(row.password_hash, defaultParticipantPassword)) : false,
+  password_changed: row.password_hash ? !(await verifyPassword(row.password_hash, DEFAULT_ACCOUNT_PASSWORD)) : false,
   participant_name: row.participant_name,
   phone: row.phone,
   institution_type: row.institution_type,
@@ -94,20 +85,6 @@ const toParticipant = async (row: ParticipantRow) => ({
   end_date: row.end_date,
   placement_status: row.placement_status,
 });
-
-async function nextUsername(queryDb: QueryDb, name: string, startDate: string): Promise<string> {
-  const base = `${usernameBase(name)}_${startDate.replaceAll('-', '')}`;
-  for (let suffix = 0; suffix < 1000; suffix += 1) {
-    const candidate = suffix === 0 ? base : `${base}_${suffix + 1}`;
-    const result = await queryDb
-      .select({ id: users.id })
-      .from(users)
-      .where(sql`lower(${users.userName}) = lower(${candidate})`)
-      .limit(1);
-    if (!result[0]) return candidate;
-  }
-  throw new Error('PARTICIPANT_USERNAME_UNAVAILABLE');
-}
 
 export async function listStaffParticipants(_staffUserId: string) {
   const result = await participantQuery(db, null, null)
@@ -123,8 +100,8 @@ export async function findStaffParticipant(_staffUserId: string, placementId: st
 export async function createStaffParticipant(staffUserId: string, input: ParticipantInput) {
   try {
     const placementId = await db.transaction(async (tx) => {
-      const userName = await nextUsername(tx, input.name, input.startDate);
-      const passwordHash = await hashPassword(defaultParticipantPassword);
+      const userName = await generateUniqueUsername(tx, input.name, input.startDate, 'peserta');
+      const passwordHash = await hashPassword(DEFAULT_ACCOUNT_PASSWORD);
       const userResult = await tx
         .insert(users)
         .values({
@@ -247,7 +224,7 @@ export async function removeStaffParticipant(_staffUserId: string, placementId: 
   });
 }
 
-export { defaultParticipantPassword };
+export { DEFAULT_ACCOUNT_PASSWORD as defaultParticipantPassword };
 
 
 
