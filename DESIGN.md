@@ -9,6 +9,11 @@
 ## 0A. Aturan Penulisan Front-End
 
 - Penulisan kode Front-End, termasuk desain UI/UX, Components, Pages, Styles, state, event handler, dan form wajib mengikuti pola penulisan yang sudah ada di project SIGMA.
+- **WAJIB menerapkan Clean Code:** Setiap penulisan atau pembaruan kode Front-End (TSX/TypeScript, state, helper, dan CSS/CSS Modules) wajib rapi, terbaca, modular, dan mudah dirawat:
+  - **Satu tanggung jawab & struktur datar:** Pecah komponen, fungsi, dan event handler yang panjang menjadi bagian kecil yang fokus dengan alur kondisional dangkal (*early return*). Hindari menumpuk seluruh logika dan JSX panjang dalam satu baris atau satu blok monolitik.
+  - **Tanpa duplikasi (DRY) yang disengaja:** Jangan menduplikasi blok UI, logika validasi/format, maupun aturan style yang sama; manfaatkan atau ekstrak helper/komponen yang sesuai pola proyek tanpa membuat abstraksi prematur.
+  - **Penamaan jelas & *strict typing*:** Gunakan nama komponen, variabel, state, handler, props, dan class CSS yang deskriptif dan konsisten; hindari `any` dan penamaan ambigu.
+  - **Kebersihan & pemisahan styling:** Hindari inline style untuk tampilan statis (gunakan CSS Modules/token desain), serta pastikan tidak meninggalkan import, variabel, state, atau aturan CSS yang tidak terpakai pada file yang disentuh.
 - Pengambilan, pengiriman, transformasi, dan penampilan data yang berhubungan dengan Back-End atau database wajib mengikuti API client, fetch pattern, tipe data, response shape, error handling, dan flow yang sudah digunakan project.
 - Jangan membuat pola integrasi API, state management, struktur data, atau komponen baru jika pola yang sesuai sudah tersedia.
 - Jangan mengubah kontrak endpoint, nama field, format response, atau flow data existing tanpa instruksi eksplisit.

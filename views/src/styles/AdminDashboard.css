@@ -5559,53 +5559,58 @@ body::-webkit-scrollbar {
 .staff-dashboard-metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  gap: 14px;
+  min-width: 0;
 }
 
 .staff-dashboard-metric {
   display: flex;
-  min-height: 104px;
+  min-width: 0;
+  min-height: 96px;
   align-items: center;
   gap: 12px;
   padding: 18px;
-  border-radius: 8px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 10px;
   background: var(--sigma-card-background);
+}
+
+.staff-dashboard-metric>div {
+  min-width: 0;
 }
 
 .staff-dashboard-metric-icon {
   display: grid;
-  width: 46px;
-  height: 46px;
-  flex: 0 0 46px;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 11px;
   color: #fff;
 }
 
 .staff-dashboard-metric-icon .dashboard-icon {
-  width: 24px;
-  height: 24px;
+  width: 22px;
+  height: 22px;
 }
 
 .staff-dashboard-metric>div>span {
   display: block;
-  color: #777;
+  color: #71809a;
   font-size: .7rem;
   letter-spacing: .03em;
-  line-height: 1.35;
 }
 
 .staff-dashboard-metric strong {
   display: block;
   margin-top: 5px;
-  color: var(--sigma-text-card);
-  font-size: 1.35rem;
+  color: var(--sigma-navy);
+  font-size: 1.45rem;
   font-weight: 600;
-  line-height: 1;
 }
 
 .staff-dashboard-metric-navy .staff-dashboard-metric-icon {
-  background: var(--sigma-navy);
+  background: var(--sigma-purple);
 }
 
 .staff-dashboard-metric-teal .staff-dashboard-metric-icon {
@@ -5970,15 +5975,17 @@ body::-webkit-scrollbar {
 }
 
 .staff-dashboard-page {
-  gap: 12px;
+  gap: 18px;
+  min-width: 0;
 }
 
-.staff-dashboard-progress {
-  margin: 8px 0;
+.staff-dashboard-page .staff-dashboard-progress {
+  margin: 0;
 }
 
 .staff-dashboard-grid {
-  row-gap: 8px;
+  row-gap: 18px;
+  min-width: 0;
 }
 
 .staff-dashboard-table-wrap {
@@ -6002,6 +6009,7 @@ body::-webkit-scrollbar {
 }
 
 .staff-dashboard-card {
+  min-width: 0;
   min-height: 0;
 }
 
@@ -6734,7 +6742,7 @@ body::-webkit-scrollbar {
 }
 
 .staff-monitor-icon-navy {
-  background: var(--sigma-navy);
+  background: var(--sigma-purple);
 }
 
 .staff-monitor-icon-teal {
@@ -7076,7 +7084,7 @@ body::-webkit-scrollbar {
 }
 
 .staff-monitor-icon-navy {
-  background: var(--sigma-navy);
+  background: var(--sigma-purple);
 }
 
 .staff-monitor-icon-teal {
@@ -7402,7 +7410,7 @@ body::-webkit-scrollbar {
 }
 
 .staff-participants-metrics article:first-child .staff-participants-icon {
-  background: #67A0D5;
+  background: var(--sigma-purple);
 }
 
 .staff-participants-icon-active {
