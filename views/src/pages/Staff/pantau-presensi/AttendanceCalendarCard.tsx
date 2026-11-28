@@ -643,7 +643,7 @@ export default function AttendanceCalendarCard() {
                 {activeDay.checkout_outside_radius && (
                   <div className={styles.detailItem}>
                     <span>Lokasi pulang</span>
-                    <strong>Di luar area kantor (teknisi)</strong>
+                    <strong>Di luar area kantor</strong>
                   </div>
                 )}
                 {activeDay.leave_type && (

@@ -3,6 +3,7 @@ import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import '../../../styles/AdminDashboard.css';
 import LocationFeedback from '../../../components/LocationFeedback';
+import StaffScheduleLocationDetailPage from './jadwalLokasiDetailPage';
 import StaffScheduleLocationEditPage from './jadwalLokasiEditPage';
 import StaffScheduleLocationCreatePage, { formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
 import styles from '../../../styles/lokasiPage.module.css';
@@ -233,95 +234,7 @@ export default function StaffScheduleLocationPage() {
           </section>
         </div>
       )}
-      {detailShift && (
-        <div
-          className="user-create-modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget) setDetailShift(null);
-          }}
-        >
-          <BlueScrollArea className="staff-participant-modal-scroll">
-            <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="shift-detail-modal-title">
-              <div className="staff-participant-modal-heading">
-                <div>
-                  <span className="admin-kicker">DETAIL SHIFT</span>
-                  <h2 id="shift-detail-modal-title">{detailShift.nama_shift}</h2>
-                </div>
-                <button type="button" onClick={() => setDetailShift(null)} aria-label="Tutup">×</button>
-              </div>
-
-              <div className={extStyles.shiftDetailBody}>
-                <div className={extStyles.shiftDetailSummary}>
-                  <div className={extStyles.shiftDetailSummaryText}>
-                    <span>Nama shift</span>
-                    <strong>{detailShift.nama_shift}</strong>
-                  </div>
-                  <span className={`${styles.status} ${detailShift.shift_status === 'Aktif' ? styles.statusActive : styles.statusInactive}`}>
-                    {detailShift.shift_status}
-                  </span>
-                </div>
-
-                <div className={extStyles.shiftDetailGrid}>
-                  <div className={extStyles.shiftDetailItem}>
-                    <small>Hari berlaku</small>
-                    <strong>
-                      {formatShiftDaysSummary(detailShift.hari ?? [])} ({(detailShift.hari ?? []).length} hari)
-                    </strong>
-                  </div>
-                  <div className={extStyles.shiftDetailItem}>
-                    <small>Status shift</small>
-                    <strong>{detailShift.shift_status}</strong>
-                  </div>
-                  <div className={extStyles.shiftDetailItem}>
-                    <small>Jam masuk</small>
-                    <strong>{timeValue(detailShift.start_shift)} WIB</strong>
-                  </div>
-                  <div className={extStyles.shiftDetailItem}>
-                    <small>Jam pulang</small>
-                    <strong>{timeValue(detailShift.end_shift)} WIB</strong>
-                  </div>
-                  <div className={extStyles.shiftDetailItem}>
-                    <small>Toleransi telat</small>
-                    <strong>{detailShift.late_tolerance_minutes ?? 5} menit setelah jam masuk</strong>
-                  </div>
-                  <div className={extStyles.shiftDetailItem}>
-                    <small>Presensi pulang luar kantor</small>
-                    <strong>
-                      {detailShift.allow_checkout_outside_radius !== false
-                        ? 'Diizinkan (penempatan teknisi)'
-                        : 'Wajib di area kantor'}
-                    </strong>
-                  </div>
-                  <div className={`${extStyles.shiftDetailItem} ${extStyles.shiftDetailItemFull}`}>
-                    <small>Lokasi &amp; radius presensi</small>
-                    <strong>
-                      {detailShift.alamat} · Radius {Number(detailShift.radius_meters).toLocaleString('id-ID')} meter
-                    </strong>
-                  </div>
-                </div>
-
-                <div className={extStyles.shiftDetailActions}>
-                  <button type="button" className="secondary-action" onClick={() => setDetailShift(null)}>
-                    Tutup
-                  </button>
-                  <button
-                    type="button"
-                    className="primary-action"
-                    onClick={() => {
-                      const target = detailShift;
-                      setDetailShift(null);
-                      setEditShift(target);
-                    }}
-                  >
-                    Edit shift
-                  </button>
-                </div>
-              </div>
-            </section>
-          </BlueScrollArea>
-        </div>
-      )}
+      {detailShift && <StaffScheduleLocationDetailPage shift={detailShift} onClose={() => setDetailShift(null)} />}
       {editShift && <StaffScheduleLocationEditPage shift={editShift} locations={locations} onClose={() => setEditShift(null)} onSaved={saveEdit} />}
       {feedback && <LocationFeedback resource="shift" message={feedback.message} variant={feedback.variant} onClose={() => setFeedback(null)} />}
     </UsersPageShell>
