@@ -10,11 +10,15 @@ import {
   usersInSigmaPresensi as users,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
+import { StaffScheduleModel, type ActiveShiftInfo } from './StaffScheduleModel.js';
 
 export type StaffDashboardStats = {
   metrics: { participants: number; checkedIn: number; notPresent: number; pendingRequests: number };
   attendance: Array<{ name: string; institution_type: string; institution_name: string; program_type: string; phone: string }>;
   absentParticipants: Array<{ name: string; institution_name: string; program_type: string; phone: string }>;
+  activeShift: ActiveShiftInfo | null;
+  attendanceSystemActive: boolean;
+  attendanceOpenToday: boolean;
 };
 
 const today = sql`((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date)`;
@@ -39,7 +43,7 @@ const participantScope = () => db
 export const StaffDashboardModel = {
   async getStats(_staffUserId: string): Promise<StaffDashboardStats> {
     const scope = participantScope();
-    const [participantCount, checkedInCount, absenceCount, correctionCount, attendanceRows, absentRows] = await Promise.all([
+    const [participantCount, checkedInCount, absenceCount, correctionCount, attendanceRows, absentRows, activeShift] = await Promise.all([
       db.select({ total: countDistinct(peserta.userId).mapWith(Number) })
         .from(peserta)
         .innerJoin(users, eq(users.id, peserta.userId))
@@ -82,6 +86,7 @@ export const StaffDashboardModel = {
             .innerJoin(workSessions, eq(workSessions.id, attendanceRecords.workSessionId))
             .where(and(eq(workSessions.participantUserId, peserta.userId), eq(workSessions.workDate, today), eq(attendance.type, 'check_in')))),
         )).orderBy(asc(peserta.namaLengkap)),
+      StaffScheduleModel.findActiveShift(),
     ]);
 
     const participants = Number(participantCount[0]?.total ?? 0);
@@ -95,6 +100,9 @@ export const StaffDashboardModel = {
       },
       attendance: attendanceRows,
       absentParticipants: absentRows,
+      activeShift,
+      attendanceSystemActive: Boolean(activeShift),
+      attendanceOpenToday: Boolean(activeShift?.is_open_today),
     };
   },
 };

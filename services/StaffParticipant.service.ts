@@ -1,6 +1,12 @@
+import crypto from 'node:crypto';
 import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { pesertaInSigmaPresensi as peserta, placementsInSigmaPresensi as placements, usersInSigmaPresensi as users } from '../db/schema/schema.js';
+import {
+  auditEventsInSigmaPresensi as auditEvents,
+  pesertaInSigmaPresensi as peserta,
+  placementsInSigmaPresensi as placements,
+  usersInSigmaPresensi as users,
+} from '../db/schema/schema.js';
 import { verifyPassword, hashPassword } from './password.js';
 import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday, type AccountQueryDb } from './accountCredentials.js';
 import { normalizeIndonesianMobilePhone } from './phone.js';
@@ -153,7 +159,13 @@ export async function createStaffParticipant(staffUserId: string, input: Partici
   }
 }
 
-export async function updateStaffParticipant(_staffUserId: string, placementId: string, input: ParticipantUpdateInput) {
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return date.toISOString().slice(0, 10);
+}
+
+export async function updateStaffParticipant(staffUserId: string, placementId: string, input: ParticipantUpdateInput) {
   const normalizedPhone = input.phone !== undefined ? requireNormalizedIndonesianMobile(input.phone) : undefined;
   try {
     const userId = await db.transaction(async (tx) => {
@@ -162,6 +174,7 @@ export async function updateStaffParticipant(_staffUserId: string, placementId: 
           userId: peserta.userId,
           startDate: peserta.mulaiPrakerin,
           endDate: peserta.selesaiPrakerin,
+          placementStatus: placements.status,
         })
         .from(placements)
         .innerJoin(peserta, eq(peserta.userId, placements.participantUserId))
@@ -195,6 +208,8 @@ export async function updateStaffParticipant(_staffUserId: string, placementId: 
       }
       const nextStartDate = input.startDate ?? row.startDate;
       const nextEndDate = input.endDate ?? row.endDate;
+      const today = jakartaToday();
+      const nextPlacementStatus: 'Aktif' | 'Selesai' = nextStartDate <= today && nextEndDate >= today ? 'Aktif' : 'Selesai';
       await tx
         .update(peserta)
         .set({
@@ -210,12 +225,32 @@ export async function updateStaffParticipant(_staffUserId: string, placementId: 
         .where(eq(peserta.userId, participantUserId));
       await tx
         .update(placements)
-        .set({ status: nextStartDate <= jakartaToday() && nextEndDate >= jakartaToday() ? 'Aktif' : 'Selesai', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+        .set({ status: nextPlacementStatus, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
         .where(eq(placements.id, BigInt(placementId)));
+
+      if ((row.endDate < today || row.placementStatus === 'Selesai') && nextPlacementStatus === 'Aktif' && row.endDate < nextEndDate) {
+        const inactiveFrom = shiftIsoDate(row.endDate, 1);
+        if (inactiveFrom < today) {
+          await tx.insert(auditEvents).values({
+            actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
+            authorityScope: 'staff_participants',
+            action: 'participant_period_reactivated',
+            entityType: 'participant_account',
+            entityId: String(participantUserId),
+            requestId: crypto.randomUUID(),
+            safeChanges: {
+              previousEndDate: row.endDate,
+              nextEndDate,
+              inactiveFrom,
+              reactivatedAt: today,
+            },
+          });
+        }
+      }
       return String(participantUserId);
     });
     if (!userId) return null;
-    return findStaffParticipant(_staffUserId, placementId);
+    return findStaffParticipant(staffUserId, placementId);
   } catch (error) {
     if (isDuplicateError(error)) throw Object.assign(new Error('PARTICIPANT_EMAIL_EXISTS'), { code: 'PARTICIPANT_EMAIL_EXISTS' });
     throw error;

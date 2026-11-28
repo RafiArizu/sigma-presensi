@@ -103,6 +103,7 @@ const update: RequestHandler = async (request, response, next) => {
       role: input.data.role,
       status: input.data.status,
       passwordHash: input.data.password ? await hashPassword(input.data.password) : undefined,
+      actorUserId: request.session.userId,
     });
     if (!user) { response.status(404).json({ code: 'USER_NOT_FOUND', message: 'User tidak ditemukan' }); return; }
     response.json({ user: publicUser(user) });

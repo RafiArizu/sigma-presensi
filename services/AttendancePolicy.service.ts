@@ -1,0 +1,188 @@
+import type { ActiveShiftInfo } from '../models/StaffScheduleModel.js';
+
+export type AttendanceAction = 'check_in' | 'check_out';
+export type VerificationLocationPolicy = 'strict_radius' | 'outside_allowed';
+
+export type CheckInLatenessResult = {
+  isLate: boolean;
+  lateMinutes: number;
+  deadlineAtIso: string;
+};
+
+export type VerificationLocationEvaluation = {
+  allowed: boolean;
+  withinRadius: boolean | null;
+  locationPolicy: VerificationLocationPolicy;
+  checkoutOutsideRadius: boolean;
+  code: 'LOCATION_VALID' | 'OUTSIDE_OFFICE_RADIUS' | 'LOCATION_COORDINATES_REQUIRED' | 'CHECKOUT_OUTSIDE_OFFICE_ALLOWED';
+  message: string;
+};
+
+const EARTH_RADIUS_METERS = 6_371_000;
+
+export function calculateDistanceMeters(
+  origin: { latitude: number; longitude: number },
+  target: { latitude: number; longitude: number },
+): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(target.latitude - origin.latitude);
+  const dLon = toRad(target.longitude - origin.longitude);
+  const lat1 = toRad(origin.latitude);
+  const lat2 = toRad(target.latitude);
+
+  const haversine =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  const centralAngle = 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+  return Math.round(EARTH_RADIUS_METERS * centralAngle * 100) / 100;
+}
+
+export function evaluateCheckInLateness(input: {
+  checkInAt: Date | string;
+  workDate: string;
+  startShift: string;
+  lateToleranceMinutes?: number;
+}): CheckInLatenessResult {
+  const tolerance = Math.max(0, Math.trunc(input.lateToleranceMinutes ?? 5));
+  const normalizedStart = input.startShift.length === 5 ? `${input.startShift}:00` : input.startShift.slice(0, 8);
+  const shiftStart = new Date(`${input.workDate}T${normalizedStart}+07:00`);
+  const deadlineMs = shiftStart.getTime() + tolerance * 60_000;
+  const checkInDate = input.checkInAt instanceof Date ? input.checkInAt : new Date(input.checkInAt);
+  const checkInMs = checkInDate.getTime();
+
+  if (Number.isNaN(shiftStart.getTime()) || Number.isNaN(checkInMs)) {
+    throw new Error('INVALID_CHECKIN_TIMESTAMP');
+  }
+
+  const isLate = checkInMs > deadlineMs;
+  const lateMinutes = isLate
+    ? Math.max(1, Math.floor((checkInMs - shiftStart.getTime()) / 60_000))
+    : 0;
+
+  return {
+    isLate,
+    lateMinutes,
+    deadlineAtIso: new Date(deadlineMs).toISOString(),
+  };
+}
+
+export function validateLateCheckInReason(
+  isLate: boolean,
+  reason?: string | null,
+): { valid: true; normalizedReason: string | null } | { valid: false; code: 'LATE_REASON_REQUIRED'; message: string } {
+  const normalized = typeof reason === 'string' ? reason.trim() : '';
+  if (!isLate) {
+    return { valid: true, normalizedReason: normalized || null };
+  }
+  if (!normalized) {
+    return {
+      valid: false,
+      code: 'LATE_REASON_REQUIRED',
+      message: 'Keterangan keterlambatan wajib diisi karena presensi masuk melewati batas toleransi.',
+    };
+  }
+  return { valid: true, normalizedReason: normalized };
+}
+
+export function evaluateVerificationLocation(input: {
+  action: AttendanceAction;
+  distanceMeters: number | null;
+  radiusMeters: number;
+  allowCheckoutOutsideRadius?: boolean;
+}): VerificationLocationEvaluation {
+  const withinRadius = input.distanceMeters !== null ? input.distanceMeters <= input.radiusMeters : null;
+
+  if (input.action === 'check_in') {
+    if (withinRadius === null) {
+      return {
+        allowed: false,
+        withinRadius: null,
+        locationPolicy: 'strict_radius',
+        checkoutOutsideRadius: false,
+        code: 'LOCATION_COORDINATES_REQUIRED',
+        message: 'Lokasi GPS wajib aktif di dalam radius kantor untuk presensi masuk.',
+      };
+    }
+    if (!withinRadius) {
+      return {
+        allowed: false,
+        withinRadius: false,
+        locationPolicy: 'strict_radius',
+        checkoutOutsideRadius: false,
+        code: 'OUTSIDE_OFFICE_RADIUS',
+        message: 'Presensi masuk hanya dapat dilakukan di dalam radius lokasi kantor.',
+      };
+    }
+    return {
+      allowed: true,
+      withinRadius: true,
+      locationPolicy: 'strict_radius',
+      checkoutOutsideRadius: false,
+      code: 'LOCATION_VALID',
+      message: 'Lokasi presensi masuk valid di dalam radius kantor.',
+    };
+  }
+
+  const allowOutside = input.allowCheckoutOutsideRadius ?? true;
+  if (allowOutside) {
+    const outsideOffice = withinRadius === false;
+    return {
+      allowed: true,
+      withinRadius,
+      locationPolicy: 'outside_allowed',
+      checkoutOutsideRadius: outsideOffice,
+      code: outsideOffice ? 'CHECKOUT_OUTSIDE_OFFICE_ALLOWED' : 'LOCATION_VALID',
+      message: outsideOffice
+        ? 'Presensi pulang dari luar area kantor diizinkan dan jarak tercatat.'
+        : 'Lokasi presensi pulang valid.',
+    };
+  }
+
+  if (withinRadius === null) {
+    return {
+      allowed: false,
+      withinRadius: null,
+      locationPolicy: 'strict_radius',
+      checkoutOutsideRadius: false,
+      code: 'LOCATION_COORDINATES_REQUIRED',
+      message: 'Lokasi GPS wajib aktif di dalam radius kantor untuk presensi pulang.',
+    };
+  }
+  if (!withinRadius) {
+    return {
+      allowed: false,
+      withinRadius: false,
+      locationPolicy: 'strict_radius',
+      checkoutOutsideRadius: false,
+      code: 'OUTSIDE_OFFICE_RADIUS',
+      message: 'Presensi pulang wajib berada di dalam radius lokasi kantor.',
+    };
+  }
+
+  return {
+    allowed: true,
+    withinRadius: true,
+    locationPolicy: 'strict_radius',
+    checkoutOutsideRadius: false,
+    code: 'LOCATION_VALID',
+    message: 'Lokasi presensi pulang valid di dalam radius kantor.',
+  };
+}
+
+export function buildShiftPolicySnapshot(shift: Pick<
+  ActiveShiftInfo,
+  'shift_id' | 'nama_shift' | 'start_shift' | 'end_shift' | 'hari' | 'late_tolerance_minutes' | 'allow_checkout_outside_radius' | 'location_id' | 'radius_meters'
+>) {
+  return {
+    source: 'shifts',
+    shift_id: shift.shift_id,
+    nama_shift: shift.nama_shift,
+    start_shift: shift.start_shift,
+    end_shift: shift.end_shift,
+    hari: shift.hari,
+    late_tolerance_minutes: shift.late_tolerance_minutes,
+    allow_checkout_outside_radius: shift.allow_checkout_outside_radius,
+    location_id: shift.location_id,
+    radius_meters: Number(shift.radius_meters),
+  };
+}

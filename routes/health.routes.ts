@@ -8,7 +8,6 @@ import { staffDashboardStatsController } from '../controllers/admin/StaffDashboa
 import { staffAttendanceCalendarController } from '../controllers/admin/StaffAttendanceCalendar.controller.js';
 import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
 import { staffScheduleCreateController, staffScheduleDeleteController, staffScheduleUpdateController, staffSchedulesController } from '../controllers/admin/StaffSchedule.controller.js';
-import { staffPeriodRecapController } from '../controllers/admin/StaffPeriodRecap.controller.js';
 import { locationController } from '../controllers/admin/Location.controller.js';
 import { staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
 
@@ -33,8 +32,6 @@ healthRouter.put('/staff/participants/:id', ...staffOnly, staffParticipantUpdate
 healthRouter.patch('/staff/participants/:id', ...staffOnly, staffParticipantPatchController);
 healthRouter.delete('/staff/participants/:id', ...staffOnly, staffParticipantDeleteController);
 healthRouter.get('/staff/schedules', ...staffOnly, staffSchedulesController);
-healthRouter.get('/staff/period-recap', ...staffOnly, staffPeriodRecapController);
-healthRouter.get('/staff/attendance-recap', ...staffOnly, staffPeriodRecapController);
 healthRouter.post('/staff/schedules', ...staffOnly, staffScheduleCreateController);
 healthRouter.put('/staff/schedules/:id', ...staffOnly, staffScheduleUpdateController);
 healthRouter.delete('/staff/schedules/:id', ...staffOnly, staffScheduleDeleteController);

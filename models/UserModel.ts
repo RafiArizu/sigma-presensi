@@ -1,7 +1,9 @@
+import crypto from 'node:crypto';
 import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   accountTokensInSigmaPresensi as accountTokens,
+  auditEventsInSigmaPresensi as auditEvents,
   consentRecordsInSigmaPresensi as consentRecords,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -162,9 +164,17 @@ export const UserModel = {
     return user;
   },
 
-  async update(id: string, input: { userName: string; accountName?: string; email: string | null; phone?: string | null; role: UserRole; status: UserStatus; passwordHash?: string }): Promise<UserRow | null> {
+  async update(id: string, input: { userName: string; accountName?: string; email: string | null; phone?: string | null; role: UserRole; status: UserStatus; passwordHash?: string; actorUserId?: string }): Promise<UserRow | null> {
     const userId = Number(id);
     const updatedId = await db.transaction(async (tx) => {
+      const currentRows = await tx
+        .select({ role: users.role, status: users.status })
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      const current = currentRows[0];
+      if (!current) return null;
+
       const values = {
         userName: input.userName,
         ...(input.accountName !== undefined ? { namaAkun: input.accountName } : {}),
@@ -190,6 +200,21 @@ export const UserModel = {
             updatedAt: sql`CURRENT_TIMESTAMP(6)`,
           })
           .where(eq(peserta.userId, userId));
+      }
+      if ((current.role === 'peserta' || input.role === 'peserta') && current.status !== input.status) {
+        await tx.insert(auditEvents).values({
+          actorUserId: input.actorUserId ? Number(input.actorUserId) : null,
+          authorityScope: 'admin_users',
+          action: 'participant_account_status_changed',
+          entityType: 'participant_account',
+          entityId: String(userId),
+          requestId: crypto.randomUUID(),
+          safeChanges: {
+            previousStatus: current.status,
+            nextStatus: input.status,
+            effectiveDate: jakartaToday(),
+          },
+        });
       }
       return result[0].id;
     });
@@ -218,6 +243,8 @@ export const UserModel = {
   async permanentDelete(id: string): Promise<boolean> {
     const userId = Number(id);
     return db.transaction(async (tx) => {
+      await tx.update(auditEvents).set({ actorUserId: null }).where(eq(auditEvents.actorUserId, userId));
+      await tx.delete(auditEvents).where(and(eq(auditEvents.entityType, 'participant_account'), eq(auditEvents.entityId, String(userId))));
       await tx.delete(sessions).where(eq(sessions.userId, userId));
       await tx.delete(accountTokens).where(eq(accountTokens.userId, userId));
       await tx.delete(consentRecords).where(eq(consentRecords.userId, userId));

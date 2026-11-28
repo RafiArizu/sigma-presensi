@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
-import styles from './AttendanceCalendarCard.module.css';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import styles from '../../../styles/AttendanceCalendarCard.module.css';
 
-type CalendarDayStatus = 'Hadir' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi' | 'Tidak Ada Jadwal';
+type CalendarDayStatus = 'Hadir' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi' | 'Non Aktif' | 'Tidak Ada Jadwal';
 
 type CalendarParticipantOption = {
   participant_user_id: string;
@@ -12,6 +12,9 @@ type CalendarParticipantOption = {
   program_type: string;
   start_date: string;
   end_date: string;
+  account_status: 'Aktif' | 'Non Aktif';
+  inactive_reason: string | null;
+  inactive_since: string | null;
 };
 
 type CalendarDayRecord = {
@@ -20,6 +23,10 @@ type CalendarDayRecord = {
   status: CalendarDayStatus;
   check_in_at: string | null;
   check_out_at: string | null;
+  is_late?: boolean;
+  late_minutes?: number;
+  late_reason?: string | null;
+  checkout_outside_radius?: boolean;
   leave_type: string | null;
   leave_reason: string | null;
 };
@@ -52,7 +59,8 @@ const STATUS_STYLE_MAP: Record<CalendarDayStatus, StatusMeta> = {
   'Izin': { cellClass: styles.cellLeave, badgeClass: styles.badgeLeave, label: 'Izin' },
   'Tidak Hadir': { cellClass: styles.cellAbsent, badgeClass: styles.badgeAbsent, label: 'Tidak Hadir' },
   'Belum Presensi': { cellClass: styles.cellPending, badgeClass: styles.badgePending, label: 'Belum' },
-  'Tidak Ada Jadwal': { cellClass: styles.cellEmpty, badgeClass: styles.badgeEmpty, label: '—' },
+  'Non Aktif': { cellClass: styles.cellInactive, badgeClass: styles.badgeInactive, label: 'Non Aktif' },
+  'Tidak Ada Jadwal': { cellClass: styles.cellEmpty, badgeClass: '', label: '' },
 };
 
 function getCurrentJakartaMonth(): string {
@@ -62,15 +70,24 @@ function getCurrentJakartaMonth(): string {
 function shiftMonth(month: string, delta: number): string {
   const [yearStr, monthStr] = month.split('-');
   const date = new Date(Date.UTC(Number(yearStr), Number(monthStr) - 1 + delta, 1));
-  const nextYear = date.getUTCFullYear();
-  const nextMonth = String(date.getUTCMonth() + 1).padStart(2, '0');
-  return `${nextYear}-${nextMonth}`;
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
 function formatMonthTitle(month: string): string {
   const date = new Date(`${month}-01T00:00:00+07:00`);
   if (Number.isNaN(date.getTime())) return month;
   return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
+}
+
+function formatShortDate(value: string): string {
+  const date = new Date(`${value}T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(date);
 }
 
 function formatFullDate(value: string): string {
@@ -96,6 +113,13 @@ function formatTime(value: string | null): string {
   }).format(date);
 }
 
+function getInitials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'P';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
 function buildCalendarSlots(month: string, days: CalendarDayRecord[]): Array<CalendarDayRecord | null> {
   if (!days.length) return [];
   const firstDate = new Date(`${month}-01T00:00:00Z`);
@@ -104,6 +128,195 @@ function buildCalendarSlots(month: string, days: CalendarDayRecord[]): Array<Cal
   for (const day of days) slots.push(day);
   while (slots.length % 7 !== 0) slots.push(null);
   return slots;
+}
+
+type ParticipantComboboxProps = {
+  participants: CalendarParticipantOption[];
+  selectedId: string;
+  selectedName: string;
+  disabled: boolean;
+  onSelect: (id: string) => void;
+};
+
+function ParticipantSearchDropdown({
+  participants,
+  selectedId,
+  selectedName,
+  disabled,
+  onSelect,
+}: ParticipantComboboxProps) {
+  const [searchText, setSearchText] = useState<string>(selectedName);
+  const [isOpen, setIsOpen] = useState<boolean>(false);
+  const [highlightedIndex, setHighlightedIndex] = useState<number>(0);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    setSearchText(selectedName);
+  }, [selectedName]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    function handleOutsideMouseDown(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+        setSearchText(selectedName);
+      }
+    }
+    document.addEventListener('mousedown', handleOutsideMouseDown);
+    return () => document.removeEventListener('mousedown', handleOutsideMouseDown);
+  }, [isOpen, selectedName]);
+
+  const filteredParticipants = useMemo(() => {
+    const query = searchText.trim().toLowerCase();
+    if (!query || (isOpen && searchText === selectedName)) return participants;
+    return participants.filter((item) => (
+      `${item.name} ${item.user_name} ${item.institution_name} ${item.program_type} ${item.account_status}`
+        .toLowerCase()
+        .includes(query)
+    ));
+  }, [isOpen, participants, searchText, selectedName]);
+
+  function chooseParticipant(option: CalendarParticipantOption) {
+    setIsOpen(false);
+    setSearchText(option.name);
+    onSelect(option.participant_user_id);
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!isOpen) setIsOpen(true);
+      setHighlightedIndex((current) => (
+        filteredParticipants.length ? (current + 1) % filteredParticipants.length : 0
+      ));
+      return;
+    }
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!isOpen) setIsOpen(true);
+      setHighlightedIndex((current) => (
+        filteredParticipants.length ? (current - 1 + filteredParticipants.length) % filteredParticipants.length : 0
+      ));
+      return;
+    }
+    if (event.key === 'Enter' && isOpen && filteredParticipants[highlightedIndex]) {
+      event.preventDefault();
+      chooseParticipant(filteredParticipants[highlightedIndex]);
+      return;
+    }
+    if (event.key === 'Escape') {
+      setIsOpen(false);
+      setSearchText(selectedName);
+    }
+  }
+
+  return (
+    <div className={styles.controlField}>
+      <label htmlFor="calendar-participant-search">CARI PESERTA</label>
+      <div className={styles.combobox} ref={containerRef}>
+        <div className={styles.searchShell}>
+          <svg className={styles.searchIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            id="calendar-participant-search"
+            type="text"
+            role="combobox"
+            aria-expanded={isOpen}
+            aria-controls="calendar-participant-listbox"
+            aria-autocomplete="list"
+            className={styles.searchInput}
+            value={searchText}
+            disabled={disabled}
+            placeholder={participants.length ? 'Ketik nama peserta...' : 'Belum ada peserta'}
+            onFocus={() => {
+              if (!participants.length) return;
+              setIsOpen(true);
+              setSearchText('');
+              setHighlightedIndex(0);
+            }}
+            onChange={(event) => {
+              setSearchText(event.target.value);
+              setIsOpen(true);
+              setHighlightedIndex(0);
+            }}
+            onKeyDown={handleKeyDown}
+          />
+          <button
+            type="button"
+            className={styles.toggleButton}
+            aria-label={isOpen ? 'Tutup daftar peserta' : 'Buka daftar peserta'}
+            disabled={disabled || !participants.length}
+            onClick={() => {
+              if (isOpen) {
+                setIsOpen(false);
+                setSearchText(selectedName);
+              } else {
+                setIsOpen(true);
+                setSearchText('');
+                setHighlightedIndex(0);
+              }
+            }}
+          >
+            <svg
+              className={`${styles.toggleGlyph} ${isOpen ? styles.toggleGlyphOpen : ''}`}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        </div>
+
+        {isOpen && (
+          <ul
+            id="calendar-participant-listbox"
+            role="listbox"
+            aria-label="Daftar peserta"
+            className={styles.dropdownMenu}
+          >
+            {filteredParticipants.length === 0 ? (
+              <li className={styles.dropdownEmpty}>Peserta tidak ditemukan</li>
+            ) : (
+              filteredParticipants.map((option, index) => {
+                const isSelected = option.participant_user_id === selectedId;
+                const isHighlighted = index === highlightedIndex;
+                return (
+                  <li key={option.participant_user_id} role="option" aria-selected={isSelected}>
+                    <button
+                      type="button"
+                      className={`${styles.dropdownOption} ${isSelected ? styles.dropdownOptionSelected : ''} ${isHighlighted ? styles.dropdownOptionHighlighted : ''}`}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        chooseParticipant(option);
+                      }}
+                    >
+                      <span className={styles.dropdownOptionText}>
+                        <span className={styles.dropdownOptionTitleRow}>
+                          <strong>{option.name}</strong>
+                          {option.account_status === 'Non Aktif' && (
+                            <span className={styles.optionInactiveBadge}>Non Aktif</span>
+                          )}
+                        </span>
+                        <small>{option.institution_name} · {option.program_type}</small>
+                      </span>
+                      {isSelected && <span className={styles.dropdownCheck} aria-hidden="true">✓</span>}
+                    </button>
+                  </li>
+                );
+              })
+            )}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export default function AttendanceCalendarCard() {
@@ -165,40 +378,58 @@ export default function AttendanceCalendarCard() {
   );
 
   const selectedParticipant = data?.selectedParticipant ?? null;
+  const hasInactiveDaysInMonth = useMemo(
+    () => Boolean(data?.days.some((item) => item.status === 'Non Aktif')),
+    [data],
+  );
 
   return (
     <section className={styles.card} aria-labelledby="attendance-calendar-title">
       <div className={styles.header}>
-        <div className={styles.titleBlock}>
+        <div className={styles.titleHeader}>
           <span className={styles.kicker}>REKAP BULANAN PESERTA</span>
           <h2 id="attendance-calendar-title" className={styles.title}>
             Kalender rekap presensi peserta
           </h2>
-          <p className={styles.subtitle}>
-            {selectedParticipant
-              ? `${selectedParticipant.name} · ${selectedParticipant.institution_name} · ${selectedParticipant.program_type}`
-              : 'Pilih peserta dan bulan untuk melihat rincian presensi harian.'}
-          </p>
         </div>
 
-        <div className={styles.controls}>
-          <label className={styles.controlField} htmlFor="calendar-participant-select">
-            <span>Peserta</span>
-            <select
-              id="calendar-participant-select"
-              className={styles.participantSelect}
-              value={participantId}
-              disabled={loading || !data?.participants.length}
-              onChange={(event) => setParticipantId(event.target.value)}
-            >
-              {!data?.participants.length && <option value="">Belum ada peserta</option>}
-              {data?.participants.map((item) => (
-                <option key={item.participant_user_id} value={item.participant_user_id}>
-                  {item.name}
-                </option>
-              ))}
-            </select>
-          </label>
+        <div className={styles.toolbarRow}>
+          {selectedParticipant && (
+            <div className={styles.participantBanner}>
+              <span className={styles.avatarBadge} aria-hidden="true">
+                {getInitials(selectedParticipant.name)}
+              </span>
+              <div className={styles.participantMeta}>
+                <div className={styles.participantNameRow}>
+                  <strong>{selectedParticipant.name}</strong>
+                  <span
+                    className={`${styles.accountBadge} ${
+                      selectedParticipant.account_status === 'Aktif'
+                        ? styles.accountBadgeActive
+                        : styles.accountBadgeInactive
+                    }`}
+                  >
+                    {selectedParticipant.account_status}
+                  </span>
+                </div>
+                <span>
+                  {selectedParticipant.institution_name} · {selectedParticipant.program_type}
+                  {selectedParticipant.account_status === 'Non Aktif' && selectedParticipant.inactive_reason
+                    ? ` · ${selectedParticipant.inactive_reason}`
+                    : ''}
+                </span>
+              </div>
+            </div>
+          )}
+
+          <div className={styles.controls}>
+          <ParticipantSearchDropdown
+            participants={data?.participants ?? []}
+            selectedId={participantId}
+            selectedName={selectedParticipant?.name ?? ''}
+            disabled={loading && !data}
+            onSelect={setParticipantId}
+          />
 
           <div className={styles.controlField}>
             <span>Bulan</span>
@@ -234,16 +465,42 @@ export default function AttendanceCalendarCard() {
             </div>
           </div>
         </div>
+        </div>
       </div>
 
       {data && selectedParticipant && (
-        <div className={styles.summaryBar} aria-label="Ringkasan status bulan ini">
-          <span className={styles.monthLabel}>{formatMonthTitle(data.month)}</span>
-          <div className={styles.legendList}>
-            <span className={`${styles.legendChip} ${styles.chipPresent}`}>Hadir: {data.summary.hadir}</span>
-            <span className={`${styles.legendChip} ${styles.chipLeave}`}>Izin: {data.summary.izin}</span>
-            <span className={`${styles.legendChip} ${styles.chipAbsent}`}>Tidak Hadir: {data.summary.tidakHadir}</span>
-            <span className={`${styles.legendChip} ${styles.chipPending}`}>Belum Presensi: {data.summary.belumPresensi}</span>
+        <div className={styles.overviewGrid} aria-label="Ringkasan status bulan ini">
+          <div className={styles.monthBadgeCard}>
+            <span>Periode</span>
+            <strong>{formatMonthTitle(data.month)}</strong>
+          </div>
+          <div className={styles.statTile}>
+            <span className={styles.statLabelGroup}>
+              <span className={`${styles.statDot} ${styles.dotPresent}`} aria-hidden="true" />
+              <span className={styles.statLabel}>Hadir</span>
+            </span>
+            <strong className={styles.statCount}>{data.summary.hadir}</strong>
+          </div>
+          <div className={styles.statTile}>
+            <span className={styles.statLabelGroup}>
+              <span className={`${styles.statDot} ${styles.dotLeave}`} aria-hidden="true" />
+              <span className={styles.statLabel}>Izin</span>
+            </span>
+            <strong className={styles.statCount}>{data.summary.izin}</strong>
+          </div>
+          <div className={styles.statTile}>
+            <span className={styles.statLabelGroup}>
+              <span className={`${styles.statDot} ${styles.dotAbsent}`} aria-hidden="true" />
+              <span className={styles.statLabel}>Tidak Hadir</span>
+            </span>
+            <strong className={styles.statCount}>{data.summary.tidakHadir}</strong>
+          </div>
+          <div className={styles.statTile}>
+            <span className={styles.statLabelGroup}>
+              <span className={`${styles.statDot} ${styles.dotPending}`} aria-hidden="true" />
+              <span className={styles.statLabel}>Belum Presensi</span>
+            </span>
+            <strong className={styles.statCount}>{data.summary.belumPresensi}</strong>
           </div>
         </div>
       )}
@@ -271,67 +528,103 @@ export default function AttendanceCalendarCard() {
 
       {!loading && !error && data && !selectedParticipant && (
         <div className={styles.stateBox}>
-          <strong>Belum ada peserta aktif</strong>
+          <strong>Belum ada peserta dalam penempatan</strong>
           <span>Tambahkan peserta pada menu Peserta dan Penempatan untuk melihat rekap kalender bulanan.</span>
         </div>
       )}
 
       {!loading && !error && data && selectedParticipant && (
         <>
-          <div className={styles.calendarScroll}>
-            <div className={styles.calendarGrid} role="grid" aria-label={`Kalender presensi ${formatMonthTitle(data.month)}`}>
-              <div className={styles.weekdayRow} role="row">
-                {WEEKDAY_LABELS.map((weekday) => (
-                  <div key={weekday} className={styles.weekdayCell} role="columnheader">
-                    {weekday}
-                  </div>
-                ))}
-              </div>
+          {(selectedParticipant.account_status === 'Non Aktif' || hasInactiveDaysInMonth) && (
+            <aside className={styles.inactiveNotice} role="note">
+              <span className={styles.inactiveNoticeMark} aria-hidden="true">i</span>
+              <p>
+                {selectedParticipant.account_status === 'Non Aktif' ? (
+                  <>
+                    Status akun peserta <strong>Non Aktif</strong>
+                    {selectedParticipant.inactive_reason ? ` (${selectedParticipant.inactive_reason})` : ''}
+                    {selectedParticipant.inactive_since ? ` sejak ${formatShortDate(selectedParticipant.inactive_since)}` : ''}. History presensi berhenti saat status Non Aktif dan hari yang terlewat tidak terhitung Tidak Hadir.
+                  </>
+                ) : (
+                  <>
+                    Terdapat hari berstatus <strong>Non Aktif</strong> pada bulan ini saat akun peserta dinonaktifkan. Hari yang terlewat tidak terhitung Tidak Hadir.
+                  </>
+                )}
+              </p>
+            </aside>
+          )}
 
-              <div className={styles.daysGrid}>
-                {calendarSlots.map((slot, index) => {
-                  if (!slot) {
-                    return <div key={`empty-${index}`} className={styles.emptySlot} aria-hidden="true" />;
-                  }
-                  const meta = STATUS_STYLE_MAP[slot.status];
-                  const isToday = slot.date === data.today;
-                  const isSelected = activeDay?.date === slot.date;
-                  return (
-                    <button
-                      key={slot.date}
-                      type="button"
-                      className={`${styles.dayCell} ${meta.cellClass} ${isSelected ? styles.dayCellSelected : ''}`}
-                      aria-pressed={isSelected}
-                      aria-label={`${formatFullDate(slot.date)}, status ${slot.status}`}
-                      onClick={() => setSelectedDate(slot.date)}
+          <div className={styles.calendarFrame}>
+            <div className={styles.calendarScroll}>
+              <div className={styles.calendarGrid} role="grid" aria-label={`Kalender presensi ${formatMonthTitle(data.month)}`}>
+                <div className={styles.weekdayRow} role="row">
+                  {WEEKDAY_LABELS.map((weekday, idx) => (
+                    <div
+                      key={weekday}
+                      className={`${styles.weekdayCell} ${idx >= 5 ? styles.weekdayWeekend : ''}`}
+                      role="columnheader"
                     >
-                      <div className={styles.dayTop}>
-                        <span className={styles.dayNumber}>{slot.day}</span>
-                        {isToday && <span className={styles.todayTag}>Hari ini</span>}
-                      </div>
-                      <div className={styles.dayBody}>
-                        <span className={`${styles.statusPill} ${meta.badgeClass}`}>{meta.label}</span>
-                        {slot.check_in_at && (
-                          <span className={styles.dayTime}>{formatTime(slot.check_in_at)}</span>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+                      {weekday}
+                    </div>
+                  ))}
+                </div>
+
+                <div className={styles.daysGrid}>
+                  {calendarSlots.map((slot, index) => {
+                    if (!slot) {
+                      return <div key={`empty-${index}`} className={styles.emptySlot} aria-hidden="true" />;
+                    }
+                    const meta = STATUS_STYLE_MAP[slot.status];
+                    const isToday = slot.date === data.today;
+                    const isSelected = activeDay?.date === slot.date;
+                    return (
+                      <button
+                        key={slot.date}
+                        type="button"
+                        className={`${styles.dayCell} ${meta.cellClass} ${isSelected ? styles.dayCellSelected : ''}`}
+                        aria-pressed={isSelected}
+                        aria-label={`${formatFullDate(slot.date)}, status ${slot.status}`}
+                        onClick={() => setSelectedDate(slot.date)}
+                      >
+                        <div className={styles.dayTop}>
+                          <span className={`${styles.dayNumber} ${isToday ? styles.dayNumberToday : ''}`}>
+                            {slot.day}
+                          </span>
+                          {isToday && <span className={styles.todayDot}>Hari ini</span>}
+                        </div>
+                        <div className={styles.dayBody}>
+                          {meta.label ? (
+                            <span className={`${styles.statusPill} ${meta.badgeClass}`}>{meta.label}</span>
+                          ) : (
+                            <span className={styles.dayRestMark} aria-hidden="true">·</span>
+                          )}
+                          {slot.check_in_at && (
+                            <span className={styles.dayTime}>{formatTime(slot.check_in_at)}</span>
+                          )}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>
 
           {activeDay && (
             <div className={styles.detailBar} aria-live="polite">
-              <div className={styles.detailDateGroup}>
-                <small>Detail tanggal terpilih</small>
-                <strong>{formatFullDate(activeDay.date)}</strong>
+              <div className={styles.detailDateBox}>
+                <span className={styles.detailDayNum} aria-hidden="true">{activeDay.day}</span>
+                <div className={styles.detailDateGroup}>
+                  <small>Detail tanggal terpilih</small>
+                  <strong>{formatFullDate(activeDay.date)}</strong>
+                </div>
               </div>
               <div className={styles.detailMetrics}>
                 <div className={styles.detailItem}>
                   <span>Status</span>
-                  <strong>{activeDay.status}</strong>
+                  <span className={`${styles.statusPill} ${STATUS_STYLE_MAP[activeDay.status].badgeClass || styles.badgeEmpty}`}>
+                    {activeDay.status}
+                  </span>
                 </div>
                 <div className={styles.detailItem}>
                   <span>Jam masuk</span>
@@ -341,6 +634,18 @@ export default function AttendanceCalendarCard() {
                   <span>Jam pulang</span>
                   <strong>{formatTime(activeDay.check_out_at)}</strong>
                 </div>
+                {activeDay.is_late && (
+                  <div className={styles.detailItem}>
+                    <span>Keterangan telat ({activeDay.late_minutes ?? 0} mnt)</span>
+                    <strong>{activeDay.late_reason || '-'}</strong>
+                  </div>
+                )}
+                {activeDay.checkout_outside_radius && (
+                  <div className={styles.detailItem}>
+                    <span>Lokasi pulang</span>
+                    <strong>Di luar area kantor (teknisi)</strong>
+                  </div>
+                )}
                 {activeDay.leave_type && (
                   <div className={styles.detailItem}>
                     <span>Keterangan izin</span>
@@ -348,6 +653,12 @@ export default function AttendanceCalendarCard() {
                       {activeDay.leave_type}
                       {activeDay.leave_reason ? ` — ${activeDay.leave_reason}` : ''}
                     </strong>
+                  </div>
+                )}
+                {activeDay.status === 'Non Aktif' && (
+                  <div className={styles.detailItem}>
+                    <span>Keterangan</span>
+                    <strong>Akun Non Aktif (tidak terhitung Tidak Hadir)</strong>
                   </div>
                 )}
               </div>
