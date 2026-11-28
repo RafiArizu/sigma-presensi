@@ -39,6 +39,7 @@ type ParticipantRow = {
   end_date: string;
   password_hash: string | null;
   placement_status: string;
+  created_at: string;
 };
 
 function isDuplicateError(error: unknown): boolean {
@@ -59,6 +60,7 @@ const participantSelection = {
   start_date: peserta.mulaiPrakerin,
   end_date: peserta.selesaiPrakerin,
   placement_status: sql<'Aktif' | 'Selesai'>`CASE WHEN ${placements.status} = 'Aktif' AND ${peserta.mulaiPrakerin} <= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) AND ${peserta.selesaiPrakerin} >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) THEN 'Aktif' ELSE 'Selesai' END`,
+  created_at: placements.createdAt,
 };
 
 const participantWhere = (placementId: string | null, staffUserId?: string | null) => and(
@@ -93,6 +95,7 @@ const toParticipant = async (row: ParticipantRow) => ({
   start_date: row.start_date,
   end_date: row.end_date,
   placement_status: row.placement_status,
+  created_at: row.created_at,
 });
 
 export async function listStaffParticipants(_staffUserId: string) {

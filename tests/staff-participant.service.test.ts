@@ -56,6 +56,8 @@ describe('staff participant service smoke tests', () => {
       });
       expect(created).not.toBeNull();
       expect(created?.phone).toBe('+62858823450921');
+      expect(typeof created?.created_at).toBe('string');
+      expect(Number.isNaN(Date.parse(created!.created_at))).toBe(false);
       createdPlacementId = created!.placement_id;
       createdUserId = Number(created!.participant_user_id);
 

@@ -1,18 +1,21 @@
-.page { display: grid; gap: 14px; }
-.heroCard, .filterCard, .tableCard { border: 1px solid var(--sigma-border-sub); border-radius: 10px; background: var(--sigma-card-background); box-shadow: 0 8px 20px rgba(36, 78, 150, .05); }
-.heroCard { display: flex; align-items: center; justify-content: space-between; gap: 24px; padding: 26px 28px; }
-.kicker { color: var(--sigma-sub-navy); font-size: .64rem; font-weight: 700; letter-spacing: .13em; }
-.heroCard h1 { margin: 8px 0 6px; color: var(--sigma-navy); font-size: clamp(1.25rem, 2vw, 1.65rem); font-weight: 600; letter-spacing: .04em; }
-.heroCard p { margin: 0; color: var(--sigma-text-card); font-size: .76rem; letter-spacing: .04em; }
-.primaryButton { display: inline-flex; min-height: 40px; align-items: center; gap: 8px; padding: 10px 14px; border: 0; border-radius: 7px; background: var(--sigma-navy); color: #fff; font-size: .72rem; font-weight: 700; letter-spacing: .03em; text-decoration: none; white-space: nowrap; }
+.page { display: grid; gap: 18px; }
+.filterCard, .tableCard { border: 1px solid var(--sigma-border-sub); border-radius: 10px; background: var(--sigma-card-background); box-shadow: 0 8px 20px rgba(36, 78, 150, .05); }
+.heroCard { display: flex; align-items: center; justify-content: space-between; gap: 24px; min-width: 0; padding: 28px 36px; border: 1px solid var(--sigma-border-sub); border-radius: 12px; background: var(--sigma-card-background); box-shadow: 0 10px 24px rgba(36, 78, 150, .06); }
+.heroCard > div { min-width: 0; }
+.kicker { display: block; color: var(--sigma-navy); font-size: .66rem; font-weight: 700; letter-spacing: .12em; }
+.heroCard h1 { margin: 14px 0 0; color: var(--sigma-navy); font-size: clamp(1.55rem, 2.5vw, 2.1rem); font-weight: 600; letter-spacing: .04em; line-height: 1.15; }
+.heroCard p { margin: 12px 0 0; color: var(--sigma-text-card); font-size: .8rem; letter-spacing: .04em; }
+.heroCard .primaryButton { flex: 0 0 auto; }
+.primaryButton { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; padding: 10px 16px; border: 0; border-radius: 7px; background: var(--sigma-navy); color: #fff; font-size: .74rem; font-weight: 700; letter-spacing: .04em; text-decoration: none; white-space: nowrap; cursor: pointer; }
 .primaryButton:hover { background: var(--sigma-sub-navy); }
 .primaryButton:focus-visible, .secondaryButton:focus-visible, .search:focus-visible, .select:focus-visible { outline: 3px solid rgba(44, 88, 162, .28); outline-offset: 2px; }
 .metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
-.metricCard { display: flex; align-items: center; gap: 14px; min-height: 92px; padding: 18px 20px; border: 1px solid var(--sigma-border-sub); border-radius: 10px; background: var(--sigma-card-background); }
-.metricIcon { display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; border-radius: 10px; background: var(--sigma-navy); color: #fff; }
+.metricCard { display: flex; align-items: center; gap: 12px; min-width: 0; min-height: 96px; padding: 18px; border: 1px solid var(--sigma-border-sub); border-radius: 10px; background: var(--sigma-card-background); }
+.metricCard > div { min-width: 0; }
+.metricIcon { display: grid; width: 42px; height: 42px; flex: 0 0 42px; place-items: center; border-radius: 11px; background: var(--sigma-navy); color: #fff; }
 .metricIcon svg { width: 22px; height: 22px; }
-.metricCard span:not(.metricIcon) { display: block; color: var(--sigma-text-card); font-size: .68rem; letter-spacing: .04em; }
-.metricCard strong { display: block; margin-top: 4px; color: var(--sigma-navy); font-size: 1.25rem; font-weight: 600; }
+.metricCard span:not(.metricIcon) { display: block; color: #71809a; font-size: .7rem; letter-spacing: .03em; }
+.metricCard strong { display: block; margin-top: 5px; color: var(--sigma-navy); font-size: 1.45rem; font-weight: 600; }
 .metricSchool .metricIcon { background: #67a0d5; }
 .metricCollege .metricIcon { background: #5f9a7c; }
 .filterCard { padding: 20px 24px; }
@@ -40,7 +43,8 @@
 .emptyState { padding: 44px 18px !important; text-align: center; }
 .emptyState strong { display: block; color: var(--sigma-navy); font-size: .82rem; font-weight: 600; }
 .emptyState span { display: block; margin-top: 7px; color: #7b899e; font-size: .7rem; }
-@media (max-width: 800px) { .heroCard { align-items: flex-start; flex-direction: column; padding: 22px; } .primaryButton { width: 100%; justify-content: center; } .metrics { grid-template-columns: 1fr; } .filterGrid { grid-template-columns: 1fr; } .filterCard, .tableCard { padding-inline: 18px; } .tableHeading { align-items: flex-start; flex-direction: column; gap: 6px; } }
+@media (max-width: 800px) { .heroCard { align-items: flex-start; flex-direction: column; padding: 24px; } .primaryButton { width: 100%; justify-content: center; } .filterGrid { grid-template-columns: 1fr; } .filterCard, .tableCard { padding-inline: 18px; } .tableHeading { align-items: flex-start; flex-direction: column; gap: 6px; } }
+@media (max-width: 700px) { .metrics { grid-template-columns: 1fr; } }
 
 .verticalFormGrid { grid-template-columns: 1fr; }
 
