@@ -13,7 +13,7 @@ import { normalizeIndonesianMobilePhone } from './phone.js';
 
 type ParticipantInput = {
   name: string;
-  email?: string | null;
+  email: string;
   phone: string;
   institutionType: 'Sekolah' | 'Perguruan Tinggi';
   institutionName: string;
@@ -25,6 +25,12 @@ type ParticipantInput = {
 
 type ParticipantUpdateInput = Partial<ParticipantInput>;
 
+function requireValidParticipantEmail(email: string): string {
+  const normalized = email.trim();
+  if (!normalized) throw Object.assign(new Error('INVALID_PARTICIPANT_EMAIL'), { code: 'INVALID_PARTICIPANT_EMAIL' });
+  return normalized;
+}
+
 function requireNormalizedIndonesianMobile(phone: string): string {
   const normalized = normalizeIndonesianMobilePhone(phone);
   if (!normalized) throw Object.assign(new Error('INVALID_PHONE_NUMBER'), { code: 'INVALID_PHONE_NUMBER' });
@@ -35,7 +41,7 @@ type ParticipantRow = {
   placement_id: bigint;
   participant_user_id: number;
   user_name: string;
-  email: string | null;
+  email: string;
   participant_name: string;
   phone: string;
   institution_type: string;
@@ -116,16 +122,17 @@ export async function findStaffParticipant(_staffUserId: string, placementId: st
 }
 
 export async function createStaffParticipant(staffUserId: string, input: ParticipantInput) {
+  const normalizedEmail = requireValidParticipantEmail(input.email);
   const normalizedPhone = requireNormalizedIndonesianMobile(input.phone);
   try {
     const placementId = await db.transaction(async (tx) => {
-      const userName = await generateUniqueUsername(tx, input.name, input.startDate, 'peserta');
+      const userName = await generateUniqueUsername(tx, input.name, jakartaToday(), 'peserta');
       const passwordHash = await hashPassword(DEFAULT_ACCOUNT_PASSWORD);
       const userResult = await tx
         .insert(users)
         .values({
           userName,
-          email: input.email === '' ? null : input.email ?? null,
+          email: normalizedEmail,
           passwordHash,
           role: 'peserta',
           status: 'active',
@@ -166,6 +173,7 @@ function shiftIsoDate(isoDate: string, deltaDays: number): string {
 }
 
 export async function updateStaffParticipant(staffUserId: string, placementId: string, input: ParticipantUpdateInput) {
+  const normalizedEmail = input.email !== undefined ? requireValidParticipantEmail(input.email) : undefined;
   const normalizedPhone = input.phone !== undefined ? requireNormalizedIndonesianMobile(input.phone) : undefined;
   try {
     const userId = await db.transaction(async (tx) => {
@@ -196,12 +204,12 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
           .limit(1);
         if (usernameExists[0]) throw Object.assign(new Error('PARTICIPANT_USERNAME_EXISTS'), { code: 'PARTICIPANT_USERNAME_EXISTS' });
       }
-      if (input.userName !== undefined || input.email !== undefined) {
+      if (input.userName !== undefined || normalizedEmail !== undefined) {
         await tx
           .update(users)
           .set({
             ...(input.userName !== undefined ? { userName: input.userName } : {}),
-            ...(input.email !== undefined ? { email: input.email === '' ? null : input.email ?? null } : {}),
+            ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
             updatedAt: sql`CURRENT_TIMESTAMP(6)`,
           })
           .where(eq(users.id, participantUserId));

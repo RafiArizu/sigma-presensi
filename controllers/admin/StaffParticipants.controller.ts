@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { normalizeIndonesianMobilePhone } from '../../services/phone.js';
+import { runDailyAttendanceCycle } from '../../services/DailyWorkSession.service.js';
 import { createStaffParticipant, findStaffParticipant, listStaffParticipants, removeStaffParticipant, updateStaffParticipant } from '../../services/StaffParticipant.service.js';
 
 const PHONE_VALIDATION_MESSAGE = 'Nomor telepon seluler Indonesia harus valid (contoh: 0858823450921 atau +62858823450921).';
@@ -17,7 +18,7 @@ const indonesianMobileSchema = z.string().trim().min(6, PHONE_VALIDATION_MESSAGE
 const idSchema = z.string().regex(/^\d+$/, 'ID penempatan tidak valid');
 const participantBaseSchema = z.object({
   name: z.string().trim().min(2).max(150),
-  email: z.string().trim().email().max(254).optional().or(z.literal('')),
+  email: z.string().trim().min(1, 'Email peserta wajib diisi').email('Format email peserta tidak valid').max(254, 'Email maksimal 254 karakter'),
   phone: indonesianMobileSchema,
   institutionType: z.enum(['Sekolah', 'Perguruan Tinggi']),
   institutionName: z.string().trim().min(2).max(200),
@@ -41,12 +42,14 @@ export const participantPatchSchema = participantBaseSchema.partial().superRefin
 
 function firstValidationMessage(error: z.ZodError): string {
   const flattened = error.flatten().fieldErrors as Record<string, string[] | undefined>;
+  if (flattened.email?.[0]) return flattened.email[0];
   if (flattened.phone?.[0]) return flattened.phone[0];
   return 'Data peserta tidak valid';
 }
 
 function mapError(error: unknown, response: Parameters<RequestHandler>[1]): boolean {
   const code = typeof error === 'object' && error !== null && 'code' in error ? (error as { code?: string }).code : undefined;
+  if (code === 'INVALID_PARTICIPANT_EMAIL') { response.status(400).json({ code, message: 'Email peserta wajib diisi' }); return true; }
   if (code === 'INVALID_PHONE_NUMBER') { response.status(400).json({ code, message: PHONE_VALIDATION_MESSAGE }); return true; }
   if (code === 'PARTICIPANT_EMAIL_EXISTS') { response.status(409).json({ code, message: 'Email peserta sudah digunakan' }); return true; }
   if (code === 'PARTICIPANT_USERNAME_EXISTS') { response.status(409).json({ code, message: 'Username peserta sudah digunakan' }); return true; }
@@ -75,6 +78,7 @@ export const staffParticipantCreateController: RequestHandler = async (request, 
     const input = participantSchema.safeParse(request.body);
     if (!input.success) { response.status(400).json({ code: 'INVALID_PARTICIPANT_INPUT', message: firstValidationMessage(input.error), details: input.error.flatten().fieldErrors }); return; }
     const participant = await createStaffParticipant(request.session.userId!, input.data);
+    await runDailyAttendanceCycle();
     response.status(201).json({ participant, account: { username: participant?.user_name } });
   } catch (error) { if (!mapError(error, response)) next(error); }
 };
@@ -87,6 +91,7 @@ export const staffParticipantUpdateController: RequestHandler = async (request, 
     if (!input.success) { response.status(400).json({ code: 'INVALID_PARTICIPANT_INPUT', message: firstValidationMessage(input.error), details: input.error.flatten().fieldErrors }); return; }
     const participant = await updateStaffParticipant(request.session.userId!, id.data, input.data);
     if (!participant) { response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Peserta tidak ditemukan' }); return; }
+    await runDailyAttendanceCycle();
     response.json({ participant });
   } catch (error) { if (!mapError(error, response)) next(error); }
 };
@@ -99,6 +104,7 @@ export const staffParticipantPatchController: RequestHandler = async (request, r
     if (!input.success) { response.status(400).json({ code: 'INVALID_PARTICIPANT_INPUT', message: firstValidationMessage(input.error), details: input.error.flatten().fieldErrors }); return; }
     const participant = await updateStaffParticipant(request.session.userId!, id.data, input.data);
     if (!participant) { response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Peserta tidak ditemukan' }); return; }
+    await runDailyAttendanceCycle();
     response.json({ participant });
   } catch (error) { if (!mapError(error, response)) next(error); }
 };

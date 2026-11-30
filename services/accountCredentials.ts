@@ -6,18 +6,27 @@ export const DEFAULT_ACCOUNT_PASSWORD = 'prakerin@vt.net';
 
 export type AccountQueryDb = Pick<typeof db, 'select'>;
 
-export function jakartaToday(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+export function jakartaToday(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date);
 }
 
 export function normalizeUsernameBase(name: string, fallback = 'user'): string {
-  const base = name
+  const words = name
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '_')
-    .replace(/^_+|_+$/g, '')
-    .slice(0, 120);
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (words.length === 0) return fallback;
+
+  const first = words[0];
+  const last = words[words.length - 1];
+  const base = (words.length === 1 ? first : `${first}_${last}`)
+    .slice(0, 120)
+    .replace(/_+$/g, '');
   return base || fallback;
 }
 

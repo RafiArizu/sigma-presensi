@@ -15,6 +15,7 @@ import {
   buildParticipantActivityProfile,
   findMatchingInactiveInterval,
   getMonthDateRange,
+  jakartaTodayDate,
   resolveCalendarDayStatus,
   StaffAttendanceCalendarModel,
 } from '../models/StaffAttendanceCalendarModel.js';
@@ -146,20 +147,24 @@ describe('Staff attendance monthly calendar model & controller', () => {
     if (!staffRow[0]) return;
 
     const staffId = String(staffRow[0].id);
+    const today = jakartaTodayDate();
+    const currentMonth = today.slice(0, 7);
+    const { startDate, endDate } = getMonthDateRange(currentMonth);
     let createdPlacementId: string | null = null;
     let createdUserId: number | null = null;
     const createdSessionIds: number[] = [];
 
     try {
+      const testEmail = `rekap.nonaktif.${Date.now()}@example.com`;
       const created = await createStaffParticipant(staffId, {
         name: 'Rekap Non Aktif Test',
-        email: '',
+        email: testEmail,
         phone: '081234567891',
         institutionType: 'Sekolah',
         institutionName: 'SMK Test Recap',
         programType: 'PKL',
-        startDate: '2026-11-01',
-        endDate: '2026-11-30',
+        startDate,
+        endDate,
       });
       expect(created).not.toBeNull();
       createdPlacementId = created!.placement_id;
@@ -169,18 +174,18 @@ describe('Staff attendance monthly calendar model & controller', () => {
       await UserModel.update(String(createdUserId), {
         userName: created!.user_name,
         accountName: created!.participant_name,
-        email: null,
+        email: testEmail,
         phone: created!.phone,
         role: 'peserta',
         status: 'inactive',
         actorUserId: staffId,
       });
 
-      const inactiveRecap = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, '2026-11');
+      const inactiveRecap = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, currentMonth);
       expect(inactiveRecap?.selectedParticipant?.account_status).toBe('Non Aktif');
       expect(inactiveRecap?.summary.tidakHadir).toBe(0);
 
-      // Simulate an absent record created during the inactive window, then reactivate on 2026-11-28.
+      // Simulate an absent record created during the inactive window, then verify status remains Non Aktif.
       if (shiftRow[0]) {
         const [session] = await db
           .insert(workSessions)
@@ -189,9 +194,9 @@ describe('Staff attendance monthly calendar model & controller', () => {
             participantUserId: createdUserId,
             policySnapshot: { source: 'test' },
             locationId: shiftRow[0].locationId,
-            workDate: '2026-11-28',
-            startAtUtc: '2026-11-28T01:00:00Z',
-            endAtUtc: '2026-11-28T10:00:00Z',
+            workDate: today,
+            startAtUtc: `${today}T01:00:00Z`,
+            endAtUtc: `${today}T10:00:00Z`,
             timezone: 'Asia/Jakarta',
             status: 'planned',
           })
@@ -202,9 +207,9 @@ describe('Staff attendance monthly calendar model & controller', () => {
             workSessionId: session.id,
             status: 'absent',
           });
-          const whileInactive = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, '2026-11');
-          const day28WhileInactive = whileInactive?.days.find((d) => d.date === '2026-11-28');
-          expect(day28WhileInactive?.status).toBe('Non Aktif');
+          const whileInactive = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, currentMonth);
+          const todayWhileInactive = whileInactive?.days.find((d) => d.date === today);
+          expect(todayWhileInactive?.status).toBe('Non Aktif');
           expect(whileInactive?.summary.tidakHadir).toBe(0);
         }
       }
@@ -213,14 +218,14 @@ describe('Staff attendance monthly calendar model & controller', () => {
       await UserModel.update(String(createdUserId), {
         userName: created!.user_name,
         accountName: created!.participant_name,
-        email: null,
+        email: testEmail,
         phone: created!.phone,
         role: 'peserta',
         status: 'active',
         actorUserId: staffId,
       });
 
-      const reactivatedRecap = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, '2026-11');
+      const reactivatedRecap = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, currentMonth);
       expect(reactivatedRecap?.selectedParticipant?.account_status).toBe('Aktif');
     } finally {
       for (const sessionId of createdSessionIds) {

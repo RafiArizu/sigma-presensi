@@ -79,7 +79,7 @@ export const usersInSigmaPresensi = sigmaPresensi.table("users", {
 	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.users_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
 	userName: varchar("user_name", { length: 150 }).notNull(),
 	namaAkun: varchar("nama_akun", { length: 150 }).default(sql`NULL`),
-	email: varchar({ length: 254 }).default(sql`NULL`),
+	email: varchar({ length: 254 }).notNull(),
 	noTelp: varchar("no_telp", { length: 32 }).default(sql`NULL`),
 	passwordHash: varchar("password_hash", { length: 255 }).default(sql`NULL`),
 	role: varchar({ length: 32 }).notNull(),
@@ -89,11 +89,12 @@ export const usersInSigmaPresensi = sigmaPresensi.table("users", {
 	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }),
 }, (table) => [
 	index("idx_users_deleted_at").using("btree", table.deletedAt.asc().nullsLast().op("timestamptz_ops")),
-	uniqueIndex("uq_users_email_lower").using("btree", sql`lower((email)::text)`).where(sql`(email IS NOT NULL)`),
+	uniqueIndex("uq_users_email_lower").using("btree", sql`lower((email)::text)`),
 	uniqueIndex("uq_users_user_name_lower").using("btree", sql`lower((user_name)::text)`),
 	unique("uq_users_email").on(table.email),
 	check("users_role_check", sql`(role)::text = ANY ((ARRAY['peserta'::character varying, 'staff_presensi'::character varying, 'super_admin'::character varying])::text[])`),
 	check("users_status_check", sql`(status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'inactive'::character varying])::text[])`),
+	check("users_email_non_empty_check", sql`length(btrim((email)::text)) > 0`),
 ]);
 
 export const consentRecordsInSigmaPresensi = sigmaPresensi.table("consent_records", {

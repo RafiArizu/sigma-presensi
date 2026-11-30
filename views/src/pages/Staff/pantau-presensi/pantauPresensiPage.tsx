@@ -1,10 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import LocationFeedback from '../../../components/LocationFeedback';
 import AttendanceCalendarCard from './AttendanceCalendarCard';
 import { formatShiftDaysSummary, type ShiftDay } from '../jadwal-lokasi/jadwalLokasiCreatePage';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import '../../../styles/AdminDashboard.css';
+
+type TodayParticipantStatus = 'Hadir' | 'Hadir (Telat)' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi';
+type AttendanceModeValue = 'check_in' | 'check_out';
+type UpdateStatusValue = 'hadir' | 'hadir_telat' | 'izin' | 'tidak_hadir';
+type LeaveTypeOption = 'Izin' | 'Sakit' | 'Cuti';
+type CheckoutLocationOption = 'in_office' | 'outside_office';
+
+type TodayParticipant = {
+  participant_user_id: string;
+  name: string;
+  user_name: string;
+  institution_type: string;
+  institution_name: string;
+  program_type: string;
+  phone: string;
+  status: TodayParticipantStatus;
+  is_late: boolean;
+  late_minutes: number;
+  late_reason: string | null;
+  leave_type: string | null;
+  leave_reason: string | null;
+  check_in_at: string | null;
+  check_out_at: string | null;
+  checkout_outside_radius: boolean;
+};
 
 type Attendance = { name: string; institution_type: string; institution_name: string; program_type: string; phone: string };
 type AbsentParticipant = { name: string; institution_name: string; program_type: string; phone: string };
@@ -14,19 +40,31 @@ type ActiveShift = {
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
+  late_tolerance_minutes?: number;
   alamat: string;
   is_open_today: boolean;
   today_day: string;
 };
+
 type StaffStats = {
   participants: number;
   checkedIn: number;
   notPresent: number;
   attendance: Attendance[];
   absentParticipants: AbsentParticipant[];
+  todayParticipants: TodayParticipant[];
   activeShift: ActiveShift | null;
   attendanceSystemActive: boolean;
   attendanceOpenToday: boolean;
+};
+
+type UpdateFormState = {
+  attendanceMode: AttendanceModeValue;
+  status: UpdateStatusValue;
+  lateMinutes: number;
+  reason: string;
+  leaveType: LeaveTypeOption;
+  checkoutLocation: CheckoutLocationOption;
 };
 
 function MonitorIcon({ type }: { type: 'users' | 'check' | 'clock' }) {
@@ -38,33 +76,221 @@ function MonitorIcon({ type }: { type: 'users' | 'check' | 'clock' }) {
   return <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[type]} /></svg>;
 }
 
+function formatClock(value: string | null): string {
+  if (!value) return '-';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '-';
+  return new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Jakarta',
+  }).format(parsed);
+}
+
+function statusPillClass(status: TodayParticipantStatus): string {
+  if (status === 'Hadir') return 'staff-monitor-status staff-monitor-status-present';
+  if (status === 'Hadir (Telat)') return 'staff-monitor-status staff-monitor-status-late';
+  if (status === 'Izin') return 'staff-monitor-status staff-monitor-status-leave';
+  if (status === 'Tidak Hadir') return 'staff-monitor-status staff-monitor-status-absent';
+  return 'staff-monitor-status staff-monitor-status-pending';
+}
+
+function formatStatusLabel(participant: TodayParticipant): string {
+  if (participant.status === 'Hadir (Telat)') {
+    return `Hadir (Telat ${participant.late_minutes} mnt)`;
+  }
+  if (participant.status === 'Izin' && participant.leave_type) {
+    return `Izin · ${participant.leave_type}`;
+  }
+  return participant.status;
+}
+
+function initialUpdateForm(participant: TodayParticipant, defaultTolerance: number): UpdateFormState {
+  const checkoutLocation: CheckoutLocationOption = participant.checkout_outside_radius ? 'outside_office' : 'in_office';
+  if (participant.status === 'Hadir (Telat)') {
+    return {
+      attendanceMode: 'check_in',
+      status: 'hadir_telat',
+      lateMinutes: Math.max(1, participant.late_minutes || defaultTolerance || 5),
+      reason: participant.late_reason ?? '',
+      leaveType: 'Izin',
+      checkoutLocation,
+    };
+  }
+  if (participant.status === 'Izin') {
+    const leaveType: LeaveTypeOption = participant.leave_type === 'Sakit'
+      ? 'Sakit'
+      : participant.leave_type === 'Cuti'
+        ? 'Cuti'
+        : 'Izin';
+    return {
+      attendanceMode: 'check_in',
+      status: 'izin',
+      lateMinutes: Math.max(1, defaultTolerance || 5),
+      reason: participant.leave_reason ?? '',
+      leaveType,
+      checkoutLocation,
+    };
+  }
+  if (participant.status === 'Tidak Hadir') {
+    return {
+      attendanceMode: 'check_in',
+      status: 'tidak_hadir',
+      lateMinutes: Math.max(1, defaultTolerance || 5),
+      reason: '',
+      leaveType: 'Izin',
+      checkoutLocation,
+    };
+  }
+  return {
+    attendanceMode: 'check_in',
+    status: 'hadir',
+    lateMinutes: Math.max(1, defaultTolerance || 5),
+    reason: '',
+    leaveType: 'Izin',
+    checkoutLocation,
+  };
+}
+
 export default function StaffAttendanceMonitorPage() {
   const [stats, setStats] = useState<StaffStats | null>(null);
   const [error, setError] = useState('');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | TodayParticipantStatus>('all');
+  const [viewParticipant, setViewParticipant] = useState<TodayParticipant | null>(null);
+  const [editParticipant, setEditParticipant] = useState<TodayParticipant | null>(null);
+  const [form, setForm] = useState<UpdateFormState>({
+    attendanceMode: 'check_in',
+    status: 'hadir',
+    lateMinutes: 5,
+    reason: '',
+    leaveType: 'Izin',
+    checkoutLocation: 'in_office',
+  });
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
+  const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
+  const [calendarRefreshTrigger, setCalendarRefreshTrigger] = useState(0);
+
+  const loadStats = useCallback(async () => {
+    try {
+      setError('');
+      const response = await fetch('/api/staff/dashboard/stats', { credentials: 'include', cache: 'no-store' });
+      if (!response.ok) throw new Error('Data presensi gagal dimuat');
+      const payload = await response.json() as {
+        metrics: Omit<StaffStats, 'attendance' | 'absentParticipants' | 'todayParticipants' | 'activeShift' | 'attendanceSystemActive' | 'attendanceOpenToday'>;
+        attendance: Attendance[];
+        absentParticipants: AbsentParticipant[];
+        todayParticipants?: TodayParticipant[];
+        activeShift: ActiveShift | null;
+        attendanceSystemActive: boolean;
+        attendanceOpenToday: boolean;
+      };
+      setStats({
+        ...payload.metrics,
+        attendance: payload.attendance,
+        absentParticipants: payload.absentParticipants,
+        todayParticipants: payload.todayParticipants ?? [],
+        activeShift: payload.activeShift,
+        attendanceSystemActive: payload.attendanceSystemActive,
+        attendanceOpenToday: payload.attendanceOpenToday,
+      });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Data presensi gagal dimuat');
+    }
+  }, []);
 
   useEffect(() => {
-    fetch('/api/staff/dashboard/stats', { credentials: 'include', cache: 'no-store' })
-      .then(async (response) => {
-        if (!response.ok) throw new Error('Data presensi gagal dimuat');
-        return response.json() as Promise<{
-          metrics: Omit<StaffStats, 'attendance' | 'absentParticipants' | 'activeShift' | 'attendanceSystemActive' | 'attendanceOpenToday'>;
-          attendance: Attendance[];
-          absentParticipants: AbsentParticipant[];
-          activeShift: ActiveShift | null;
-          attendanceSystemActive: boolean;
-          attendanceOpenToday: boolean;
-        }>;
-      })
-      .then(({ metrics, attendance, absentParticipants, activeShift, attendanceSystemActive, attendanceOpenToday }) => (
-        setStats({ ...metrics, attendance, absentParticipants, activeShift, attendanceSystemActive, attendanceOpenToday })
-      ))
-      .catch((reason: Error) => setError(reason.message));
-  }, []);
+    void loadStats();
+  }, [loadStats]);
+
+  useEffect(() => {
+    if (!viewParticipant && !editParticipant) return undefined;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== 'Escape') return;
+      if (editParticipant && !saving) setEditParticipant(null);
+      if (viewParticipant) setViewParticipant(null);
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [editParticipant, saving, viewParticipant]);
+
+  const activeShift = stats?.activeShift ?? null;
+
+  function openUpdateModal(participant: TodayParticipant) {
+    setViewParticipant(null);
+    setSaveError('');
+    setForm(initialUpdateForm(participant, activeShift?.late_tolerance_minutes ?? 5));
+    setEditParticipant(participant);
+  }
+
+  async function submitUpdate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editParticipant) return;
+    if (form.attendanceMode === 'check_in' && form.status === 'hadir_telat') {
+      if (!form.lateMinutes || form.lateMinutes < 1) {
+        setSaveError('Menit keterlambatan wajib diisi (minimal 1 menit).');
+        return;
+      }
+      if (!form.reason.trim()) {
+        setSaveError('Keterangan keterlambatan wajib diisi saat status Hadir (Telat).');
+        return;
+      }
+    }
+
+    setSaving(true);
+    setSaveError('');
+    try {
+      const requestBody = form.attendanceMode === 'check_out'
+        ? {
+            attendanceMode: 'check_out',
+            checkoutLocation: form.checkoutLocation,
+          }
+        : {
+            attendanceMode: 'check_in',
+            status: form.status,
+            ...(form.status === 'hadir_telat' ? { lateMinutes: form.lateMinutes } : {}),
+            ...(form.status === 'izin' ? { leaveType: form.leaveType } : {}),
+            ...(form.reason.trim() ? { reason: form.reason.trim() } : {}),
+          };
+
+      const response = await fetch(`/api/staff/attendance-today/${editParticipant.participant_user_id}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(requestBody),
+      });
+      const data = await response.json().catch(() => ({})) as { message?: string };
+      if (!response.ok) {
+        throw new Error(typeof data.message === 'string' ? data.message : 'Status presensi gagal diperbarui');
+      }
+
+      const targetName = editParticipant.name;
+      setEditParticipant(null);
+      await loadStats();
+      setCalendarRefreshTrigger((count) => count + 1);
+      setFeedback({ message: `Status presensi ${targetName} hari ini diperbarui.`, variant: 'success' });
+    } catch (reason) {
+      setSaveError(reason instanceof Error ? reason.message : 'Status presensi gagal diperbarui');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const visibleParticipants = useMemo(() => {
+    const query = searchQuery.trim().toLowerCase();
+    return (stats?.todayParticipants ?? []).filter((participant) => {
+      const matchesStatus = statusFilter === 'all' || participant.status === statusFilter;
+      const matchesSearch = !query || `${participant.name} ${participant.user_name} ${participant.institution_name} ${participant.program_type} ${participant.phone}`
+        .toLowerCase()
+        .includes(query);
+      return matchesStatus && matchesSearch;
+    });
+  }, [searchQuery, stats?.todayParticipants, statusFilter]);
 
   const checkedIn = stats?.checkedIn ?? 0;
   const participants = stats?.participants ?? 0;
   const progress = participants ? Math.min(100, Math.round((checkedIn / participants) * 100)) : 0;
-  const activeShift = stats?.activeShift ?? null;
 
   return (
     <UsersPageShell role="staff_presensi" eyebrow="STAFF PRESENSI / PANTAU PRESENSI" title="Pantau Presensi" description="Pantau status kehadiran peserta pada hari berjalan.">
@@ -92,7 +318,7 @@ export default function StaffAttendanceMonitorPage() {
           )}
         </section>
 
-        {error && <p className="dashboard-stats-note">{error}. Coba muat ulang halaman.</p>}
+        {error && <p className="dashboard-stats-note" role="alert">{error}. Coba muat ulang halaman.</p>}
 
         <section className="staff-monitor-metrics" aria-label="Ringkasan presensi">
           <article><span className="staff-monitor-icon staff-monitor-icon-navy"><MonitorIcon type="users" /></span><div><span>Peserta aktif</span><strong>{participants}</strong></div></article>
@@ -118,29 +344,80 @@ export default function StaffAttendanceMonitorPage() {
         <section className="staff-monitor-layout">
           <article className="staff-monitor-table-card">
             <div className="staff-monitor-card-heading">
-              <div><span className="admin-kicker">SUDAH HADIR</span><h2>Peserta sudah presensi</h2></div>
-              <span className="staff-dashboard-count"><MonitorIcon type="users" /> {stats?.attendance.length ?? 0} peserta</span>
+              <div>
+                <span className="admin-kicker">KELOLA PRESENSI HARI INI</span>
+                <h2>Kelola Presensi Peserta Hari ini</h2>
+              </div>
+              <span className="staff-dashboard-count"><MonitorIcon type="users" /> {visibleParticipants.length} peserta</span>
             </div>
-            {stats?.attendance.length ? (
+
+            <div className="staff-monitor-toolbar">
+              <input
+                type="search"
+                aria-label="Cari peserta hari ini"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+                placeholder="Cari nama peserta atau institusi..."
+              />
+              <select
+                aria-label="Filter status hari ini"
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value as 'all' | TodayParticipantStatus)}
+              >
+                <option value="all">Semua status</option>
+                <option value="Hadir">Hadir</option>
+                <option value="Hadir (Telat)">Hadir (Telat)</option>
+                <option value="Izin">Izin</option>
+                <option value="Tidak Hadir">Tidak Hadir</option>
+                <option value="Belum Presensi">Belum Presensi</option>
+              </select>
+            </div>
+
+            {visibleParticipants.length ? (
               <BlueScrollArea className="staff-monitor-table-wrap">
-                <table className="staff-monitor-table">
+                <table className="staff-monitor-table staff-monitor-manage-table">
                   <thead>
                     <tr>
-                      <th>Nama</th>
-                      <th>Jenis Institut Pendidikan</th>
-                      <th>Nama Sekolah/Perguruan Tinggi</th>
-                      <th>Jenis Prakerin</th>
-                      <th>No Telp</th>
+                      <th>Peserta</th>
+                      <th>Institusi</th>
+                      <th>Status</th>
+                      <th>Masuk / Pulang</th>
+                      <th>Aksi</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {stats.attendance.map((participant) => (
-                      <tr key={`${participant.name}-${participant.phone}`}>
-                        <td>{participant.name}</td>
-                        <td>{participant.institution_type}</td>
-                        <td>{participant.institution_name}</td>
-                        <td>{participant.program_type}</td>
-                        <td>{participant.phone}</td>
+                    {visibleParticipants.map((participant) => (
+                      <tr key={participant.participant_user_id}>
+                        <td>
+                          <strong>{participant.name}</strong>
+                        </td>
+                        <td>
+                          <strong>{participant.institution_name}</strong>
+                          <small>{participant.program_type}</small>
+                        </td>
+                        <td>
+                          <span className={statusPillClass(participant.status)}>
+                            {formatStatusLabel(participant)}
+                          </span>
+                        </td>
+                        <td>
+                          <strong>Masuk {formatClock(participant.check_in_at)}</strong>
+                          <small>Pulang {formatClock(participant.check_out_at)}</small>
+                        </td>
+                        <td>
+                          <div className="staff-monitor-actions">
+                            <button type="button" onClick={() => setViewParticipant(participant)}>
+                              View
+                            </button>
+                            <button
+                              type="button"
+                              className="staff-monitor-action-primary"
+                              onClick={() => openUpdateModal(participant)}
+                            >
+                              Update
+                            </button>
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -149,8 +426,12 @@ export default function StaffAttendanceMonitorPage() {
             ) : (
               <div className="staff-monitor-empty">
                 <MonitorIcon type="check" />
-                <strong>Belum ada presensi masuk hari ini</strong>
-                <span>Peserta yang berhasil check-in akan tampil di sini.</span>
+                <strong>{stats?.todayParticipants.length ? 'Peserta tidak ditemukan' : 'Belum ada peserta aktif hari ini'}</strong>
+                <span>
+                  {stats?.todayParticipants.length
+                    ? 'Coba ubah kata kunci pencarian atau filter status.'
+                    : 'Peserta dengan penempatan aktif akan tampil di tabel ini.'}
+                </span>
               </div>
             )}
           </article>
@@ -175,14 +456,303 @@ export default function StaffAttendanceMonitorPage() {
             ) : (
               <div className="staff-monitor-empty">
                 <MonitorIcon type="check" />
-                <strong>Semua peserta sudah presensi</strong>
+                <strong>Semua peserta sudah tercatat</strong>
               </div>
             )}
           </aside>
         </section>
 
-        <AttendanceCalendarCard />
+        <AttendanceCalendarCard refreshTrigger={calendarRefreshTrigger} />
       </div>
+
+      {viewParticipant && (
+        <div
+          className="user-create-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setViewParticipant(null);
+          }}
+        >
+          <BlueScrollArea className="staff-participant-modal-scroll">
+            <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="today-status-view-title">
+              <div className="staff-participant-modal-heading">
+                <div>
+                  <span className="admin-kicker">STATUS PRESENSI HARI INI</span>
+                  <h2 id="today-status-view-title">{viewParticipant.name}</h2>
+                </div>
+                <button type="button" onClick={() => setViewParticipant(null)} aria-label="Tutup">×</button>
+              </div>
+
+              <div className="staff-participant-detail-profile">
+                <span className="staff-participant-profile-icon">
+                  <MonitorIcon type="users" />
+                </span>
+                <div>
+                  <span>Peserta aktif</span>
+                  <strong>{viewParticipant.name}</strong>
+                </div>
+              </div>
+
+              <aside className="staff-participant-note staff-participant-password-note" role="note">
+                <span className="staff-participant-note-mark" aria-hidden="true">i</span>
+                <p>
+                  Status hari ini : <strong>{formatStatusLabel(viewParticipant)}</strong>
+                </p>
+              </aside>
+
+              <div className="staff-participant-detail-grid">
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Status hari ini</small>
+                    <strong>{formatStatusLabel(viewParticipant)}</strong>
+                  </div>
+                </span>
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Institusi pendidikan</small>
+                    <strong>{viewParticipant.institution_name}</strong>
+                  </div>
+                </span>
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Program &amp; No. Telp</small>
+                    <strong>{viewParticipant.program_type} · {viewParticipant.phone}</strong>
+                  </div>
+                </span>
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Keterlambatan</small>
+                    <strong>
+                      {viewParticipant.is_late ? `${viewParticipant.late_minutes} menit` : 'Tidak telat'}
+                    </strong>
+                  </div>
+                </span>
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Keterangan</small>
+                    <strong>
+                      {viewParticipant.late_reason || viewParticipant.leave_reason || (viewParticipant.checkout_outside_radius ? 'Pulang di luar area kantor' : '-')}
+                    </strong>
+                  </div>
+                </span>
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Username</small>
+                    <strong>{viewParticipant.user_name}</strong>
+                  </div>
+                </span>
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Jam masuk</small>
+                    <strong>{formatClock(viewParticipant.check_in_at)}</strong>
+                  </div>
+                </span>
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Jam pulang</small>
+                    <strong>{formatClock(viewParticipant.check_out_at)}</strong>
+                  </div>
+                </span>
+              </div>
+
+              <div className="staff-monitor-modal-actions">
+                <button type="button" className="secondary-action" onClick={() => setViewParticipant(null)}>
+                  Tutup
+                </button>
+                <button type="button" className="primary-action" onClick={() => openUpdateModal(viewParticipant)}>
+                  Update status
+                </button>
+              </div>
+            </section>
+          </BlueScrollArea>
+        </div>
+      )}
+
+      {editParticipant && (
+        <div
+          className="user-create-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !saving) setEditParticipant(null);
+          }}
+        >
+          <BlueScrollArea className="staff-participant-modal-scroll">
+            <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="today-status-edit-title">
+              <div className="staff-participant-modal-heading">
+                <div>
+                  <span className="admin-kicker">KELOLA PRESENSI HARI INI</span>
+                  <h2 id="today-status-edit-title">Update status presensi</h2>
+                </div>
+                <button type="button" onClick={() => { if (!saving) setEditParticipant(null); }} aria-label="Tutup">×</button>
+              </div>
+
+              <form className="user-form staff-participant-form staff-institution-form" onSubmit={submitUpdate}>
+                <div>
+                  <aside className="staff-participant-note" role="note">
+                    <span className="staff-participant-note-mark" aria-hidden="true">i</span>
+                    <p>
+                      Peserta : <strong>{editParticipant.name}</strong> ({editParticipant.institution_name})
+                    </p>
+                  </aside>
+
+                  <label htmlFor="today-attendance-mode">
+                    <span className="staff-form-label-row">
+                      Pilih Presensi<span className="staff-required-mark" aria-hidden="true">*</span>
+                    </span>
+                    <select
+                      id="today-attendance-mode"
+                      value={form.attendanceMode}
+                      onChange={(event) => {
+                        setSaveError('');
+                        setForm((current) => ({ ...current, attendanceMode: event.target.value as AttendanceModeValue }));
+                      }}
+                    >
+                      <option value="check_in">Presensi Masuk</option>
+                      <option value="check_out">Presensi Pulang</option>
+                    </select>
+                  </label>
+
+                  {form.attendanceMode === 'check_in' ? (
+                    <>
+                      <label htmlFor="today-status-select">
+                        <span className="staff-form-label-row">
+                          Status presensi hari ini<span className="staff-required-mark" aria-hidden="true">*</span>
+                        </span>
+                        <select
+                          id="today-status-select"
+                          value={form.status}
+                          onChange={(event) => {
+                            setSaveError('');
+                            setForm((current) => ({ ...current, status: event.target.value as UpdateStatusValue }));
+                          }}
+                        >
+                          <option value="hadir">Hadir</option>
+                          <option value="hadir_telat">Hadir (Telat)</option>
+                          <option value="izin">Izin</option>
+                          <option value="tidak_hadir">Tidak Hadir</option>
+                        </select>
+                      </label>
+
+                      {form.status === 'hadir_telat' && (
+                        <>
+                          <label htmlFor="today-late-minutes">
+                            <span className="staff-form-label-row">
+                              Durasi telat (menit)<span className="staff-required-mark" aria-hidden="true">*</span>
+                            </span>
+                            <input
+                              id="today-late-minutes"
+                              required
+                              type="number"
+                              min={1}
+                              max={720}
+                              value={form.lateMinutes}
+                              onChange={(event) => {
+                                setSaveError('');
+                                setForm((current) => ({
+                                  ...current,
+                                  lateMinutes: Math.max(1, Math.min(720, Number(event.target.value) || 1)),
+                                }));
+                              }}
+                            />
+                          </label>
+                          <label htmlFor="today-late-reason">
+                            <span className="staff-form-label-row">
+                              Keterangan keterlambatan<span className="staff-required-mark" aria-hidden="true">*</span>
+                            </span>
+                            <input
+                              id="today-late-reason"
+                              required
+                              maxLength={300}
+                              value={form.reason}
+                              onChange={(event) => {
+                                setSaveError('');
+                                setForm((current) => ({ ...current, reason: event.target.value }));
+                              }}
+                              placeholder="Contoh: Kendala perjalanan / macet"
+                            />
+                          </label>
+                        </>
+                      )}
+
+                      {form.status === 'izin' && (
+                        <>
+                          <label htmlFor="today-leave-type">
+                            <span className="staff-form-label-row">
+                              Jenis izin<span className="staff-required-mark" aria-hidden="true">*</span>
+                            </span>
+                            <select
+                              id="today-leave-type"
+                              value={form.leaveType}
+                              onChange={(event) => {
+                                setSaveError('');
+                                setForm((current) => ({ ...current, leaveType: event.target.value as LeaveTypeOption }));
+                              }}
+                            >
+                              <option value="Izin">Izin</option>
+                              <option value="Sakit">Sakit</option>
+                              <option value="Cuti">Cuti</option>
+                            </select>
+                          </label>
+                          <label htmlFor="today-leave-reason">
+                            <span className="staff-form-label-row">Keterangan izin</span>
+                            <input
+                              id="today-leave-reason"
+                              maxLength={300}
+                              value={form.reason}
+                              onChange={(event) => {
+                                setSaveError('');
+                                setForm((current) => ({ ...current, reason: event.target.value }));
+                              }}
+                              placeholder="Contoh: Keperluan keluarga / sakit"
+                            />
+                          </label>
+                        </>
+                      )}
+                    </>
+                  ) : (
+                    <label htmlFor="today-checkout-location">
+                      <span className="staff-form-label-row">
+                        Lokasi absen<span className="staff-required-mark" aria-hidden="true">*</span>
+                      </span>
+                      <select
+                        id="today-checkout-location"
+                        value={form.checkoutLocation}
+                        onChange={(event) => {
+                          setSaveError('');
+                          setForm((current) => ({ ...current, checkoutLocation: event.target.value as CheckoutLocationOption }));
+                        }}
+                      >
+                        <option value="in_office">Di Kantor</option>
+                        <option value="outside_office">Di Luar Kantor</option>
+                      </select>
+                    </label>
+                  )}
+
+                  {saveError && <p className="dashboard-stats-note" role="alert">{saveError}</p>}
+                </div>
+
+                <div className="staff-participant-form-actions">
+                  <button type="button" className="secondary-action" disabled={saving} onClick={() => setEditParticipant(null)}>
+                    Batal
+                  </button>
+                  <button type="submit" className="primary-action" disabled={saving}>
+                    {saving ? 'Menyimpan...' : 'Simpan status'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </BlueScrollArea>
+        </div>
+      )}
+
+      {feedback && (
+        <LocationFeedback
+          resource="participant"
+          message={feedback.message}
+          variant={feedback.variant}
+          onClose={() => setFeedback(null)}
+        />
+      )}
     </UsersPageShell>
   );
 }

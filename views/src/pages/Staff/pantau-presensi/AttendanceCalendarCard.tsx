@@ -319,7 +319,7 @@ function ParticipantSearchDropdown({
   );
 }
 
-export default function AttendanceCalendarCard() {
+export default function AttendanceCalendarCard({ refreshTrigger = 0 }: { refreshTrigger?: number }) {
   const [month, setMonth] = useState<string>(getCurrentJakartaMonth);
   const [participantId, setParticipantId] = useState<string>('');
   const [data, setData] = useState<CalendarResponse | null>(null);
@@ -365,7 +365,7 @@ export default function AttendanceCalendarCard() {
       });
 
     return () => controller.abort();
-  }, [month, participantId, reloadTick]);
+  }, [month, participantId, reloadTick, refreshTrigger]);
 
   const calendarSlots = useMemo(
     () => (data ? buildCalendarSlots(data.month, data.days) : []),

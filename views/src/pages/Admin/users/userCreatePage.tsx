@@ -56,8 +56,8 @@ export function UserCreateForm({ onSuccess, onCancel }: UserCreateFormProps) {
             <input type="tel" name="phone" maxLength={32} placeholder="Contoh: 081234567890" />
           </label>
           <label>
-            <span className="staff-form-label-row">Email <small className="staff-field-helper">(Opsional)</small></span>
-            <input type="email" name="email" placeholder="nama@sigma.local" />
+            <span className="staff-form-label-row">Email<span className="staff-required-mark" aria-hidden="true">*</span></span>
+            <input required type="email" name="email" placeholder="nama@sigma.local" />
           </label>
           <label>
             <span className="staff-form-label-row">Role<span className="staff-required-mark" aria-hidden="true">*</span></span>

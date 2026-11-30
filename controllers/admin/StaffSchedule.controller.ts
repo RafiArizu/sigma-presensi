@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { ALLOWED_SHIFT_DAYS, DEFAULT_SHIFT_DAYS, StaffScheduleModel } from '../../models/StaffScheduleModel.js';
+import { runDailyAttendanceCycle } from '../../services/DailyWorkSession.service.js';
 
 const idSchema = z.string().regex(/^\d+$/, 'ID tidak valid');
 const shiftSchema = z.object({
@@ -49,6 +50,7 @@ export const staffScheduleCreateController: RequestHandler = async (request, res
   try {
     const shiftId = await StaffScheduleModel.create({ ...input.data, staffUserId: String(request.session.userId) });
     if (!shiftId) { response.status(400).json({ code: 'INVALID_SHIFT_LOCATION', message: 'Lokasi aktif tidak tersedia' }); return; }
+    await runDailyAttendanceCycle();
     response.status(201).json({ shift_id: shiftId });
   } catch (error) {
     next(error);
@@ -64,6 +66,7 @@ export const staffScheduleUpdateController: RequestHandler = async (request, res
     const updated = await StaffScheduleModel.update(id.data, { ...input.data, staffUserId: String(request.session.userId) });
     if (updated === null) { response.status(400).json({ code: 'INVALID_SHIFT_LOCATION', message: 'Lokasi aktif tidak tersedia' }); return; }
     if (!updated) { response.status(404).json({ code: 'SHIFT_NOT_FOUND', message: 'Shift tidak ditemukan' }); return; }
+    await runDailyAttendanceCycle();
     response.json({ shift_id: id.data });
   } catch (error) {
     next(error);

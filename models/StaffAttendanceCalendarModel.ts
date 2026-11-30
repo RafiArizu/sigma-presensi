@@ -387,8 +387,8 @@ export const StaffAttendanceCalendarModel = {
           lateMinutes: attendanceRecords.lateMinutes,
           lateReason: attendanceRecords.lateReason,
           checkoutOutsideRadius: attendanceRecords.checkoutOutsideRadius,
-          checkInAt: sql<string | null>`max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in')`,
-          checkOutAt: sql<string | null>`max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_out')`,
+          checkInAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in'), ${attendanceRecords.effectiveCheckInAt})`,
+          checkOutAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_out'), ${attendanceRecords.effectiveCheckOutAt})`,
         })
         .from(workSessions)
         .leftJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
@@ -405,6 +405,8 @@ export const StaffAttendanceCalendarModel = {
           attendanceRecords.lateMinutes,
           attendanceRecords.lateReason,
           attendanceRecords.checkoutOutsideRadius,
+          attendanceRecords.effectiveCheckInAt,
+          attendanceRecords.effectiveCheckOutAt,
         ),
       db
         .select({

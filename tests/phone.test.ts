@@ -83,7 +83,7 @@ describe('Indonesian mobile phone normalization (backend & frontend)', () => {
   it('validates and transforms phone in participant Zod schemas including PATCH', () => {
     const basePayload = {
       name: 'Budi Santoso',
-      email: '',
+      email: 'budi.santoso@example.com',
       phone: '0858-8234-50921',
       institutionType: 'Sekolah' as const,
       institutionName: 'SMK Negeri 1',

@@ -4,7 +4,7 @@ import { loginController } from '../controllers/auth/Login.controller.js';
 import { logoutController } from '../controllers/auth/Logout.controller.js';
 import { userController } from '../controllers/admin/User.controller.js';
 import { dashboardStatsController } from '../controllers/admin/Dashboard.controller.js';
-import { staffDashboardStatsController } from '../controllers/admin/StaffDashboard.controller.js';
+import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/admin/StaffDashboard.controller.js';
 import { staffAttendanceCalendarController } from '../controllers/admin/StaffAttendanceCalendar.controller.js';
 import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
 import { staffScheduleCreateController, staffScheduleDeleteController, staffScheduleUpdateController, staffSchedulesController } from '../controllers/admin/StaffSchedule.controller.js';
@@ -24,6 +24,7 @@ healthRouter.get('/auth/currentUser', requireAuthentication, currentUserControll
 healthRouter.post('/auth/logout', requireAuthentication, logoutController.logout);
 healthRouter.get('/admin/dashboard/stats', ...superAdminOnly, dashboardStatsController);
 healthRouter.get('/staff/dashboard/stats', ...staffOnly, staffDashboardStatsController);
+healthRouter.put('/staff/attendance-today/:participantUserId', ...staffOnly, staffTodayAttendanceUpdateController);
 healthRouter.get('/staff/attendance-calendar', ...staffOnly, staffAttendanceCalendarController);
 healthRouter.get('/staff/participants', ...staffOnly, staffParticipantsController);
 healthRouter.get('/staff/participants/:id', ...staffOnly, staffParticipantDetailController);

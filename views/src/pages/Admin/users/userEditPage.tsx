@@ -72,8 +72,8 @@ export function UserEditForm({ userId, onSuccess, onCancel }: UserEditFormProps)
             <input defaultValue={user.phone || ''} type="tel" maxLength={32} name="phone" placeholder="Contoh: 081234567890" />
           </label>
           <label>
-            <span className="staff-form-label-row">Email <small className="staff-field-helper">(Opsional)</small></span>
-            <input defaultValue={user.email || ''} type="email" name="email" />
+            <span className="staff-form-label-row">Email<span className="staff-required-mark" aria-hidden="true">*</span></span>
+            <input required defaultValue={user.email || ''} type="email" name="email" />
           </label>
           <label>
             <span className="staff-form-label-row">Password baru <small className="staff-field-helper">(Opsional)</small></span>

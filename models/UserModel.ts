@@ -21,7 +21,7 @@ export interface UserRow {
   id: string;
   user_name: string;
   account_name?: string;
-  email: string | null;
+  email: string;
   phone?: string | null;
   password_hash: string | null;
   role: UserRole;
@@ -53,13 +53,19 @@ type UserQueryRow = {
     : SelectedUser[key] extends typeof users.userName
       ? string
       : SelectedUser[key] extends typeof users.email
-        ? string | null
+        ? string
         : SelectedUser[key] extends typeof users.passwordHash
           ? string | null
           : SelectedUser[key] extends typeof users.role
             ? string
             : string;
 } & { account_name?: string; phone?: string | null; deleted_at?: string | null };
+
+function requireEmail(email: string): string {
+  const normalized = email.trim();
+  if (!normalized) throw Object.assign(new Error('INVALID_USER_EMAIL'), { code: 'INVALID_USER_EMAIL' });
+  return normalized;
+}
 
 const toUserRow = (user: UserQueryRow): UserRow => ({
   id: String(user.id),
@@ -134,7 +140,8 @@ export const UserModel = {
     return result[0] ? toUserRow(result[0] as UserQueryRow) : null;
   },
 
-  async create(input: { accountName: string; email: string | null; phone?: string | null; role: UserRole; status: UserStatus }): Promise<UserRow> {
+  async create(input: { accountName: string; email: string; phone?: string | null; role: UserRole; status: UserStatus }): Promise<UserRow> {
+    const email = requireEmail(input.email);
     const createdId = await db.transaction(async (tx) => {
       const userName = await generateUniqueUsername(
         tx,
@@ -148,7 +155,7 @@ export const UserModel = {
         .values({
           userName,
           namaAkun: input.accountName,
-          email: input.email,
+          email,
           noTelp: input.phone ?? null,
           passwordHash,
           role: input.role,
@@ -164,7 +171,8 @@ export const UserModel = {
     return user;
   },
 
-  async update(id: string, input: { userName: string; accountName?: string; email: string | null; phone?: string | null; role: UserRole; status: UserStatus; passwordHash?: string; actorUserId?: string }): Promise<UserRow | null> {
+  async update(id: string, input: { userName: string; accountName?: string; email: string; phone?: string | null; role: UserRole; status: UserStatus; passwordHash?: string; actorUserId?: string }): Promise<UserRow | null> {
+    const email = requireEmail(input.email);
     const userId = Number(id);
     const updatedId = await db.transaction(async (tx) => {
       const currentRows = await tx
@@ -178,7 +186,7 @@ export const UserModel = {
       const values = {
         userName: input.userName,
         ...(input.accountName !== undefined ? { namaAkun: input.accountName } : {}),
-        email: input.email,
+        email,
         noTelp: input.phone ?? null,
         role: input.role,
         status: input.status,
