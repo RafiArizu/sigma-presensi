@@ -1,4 +1,4 @@
-import { pgTable, pgSchema, index, uniqueIndex, foreignKey, check, bigint, json, date, timestamp, varchar, unique, integer, text, numeric, char, smallint, time, primaryKey } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, index, uniqueIndex, foreignKey, check, bigint, boolean, json, date, timestamp, varchar, unique, integer, text, numeric, char, smallint, time, primaryKey } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const sigmaPresensi = pgSchema("sigma_presensi");
@@ -30,20 +30,20 @@ export const workSessionsInSigmaPresensi = sigmaPresensi.table("work_sessions", 
 	index("idx_work_sessions_participant_date").using("btree", table.participantUserId.asc().nullsLast().op("date_ops"), table.workDate.asc().nullsLast().op("date_ops")),
 	uniqueIndex("uq_work_sessions_participant_date").using("btree", table.participantUserId.asc().nullsLast().op("int8_ops"), table.workDate.asc().nullsLast().op("int8_ops")),
 	foreignKey({
-			columns: [table.locationId],
-			foreignColumns: [locationInSigmaPresensi.id],
-			name: "fk_work_location"
-		}),
+		columns: [table.locationId],
+		foreignColumns: [locationInSigmaPresensi.id],
+		name: "fk_work_location"
+	}),
 	foreignKey({
-			columns: [table.shiftId],
-			foreignColumns: [shiftsInSigmaPresensi.id],
-			name: "fk_work_shift"
-		}),
+		columns: [table.shiftId],
+		foreignColumns: [shiftsInSigmaPresensi.id],
+		name: "fk_work_shift"
+	}),
 	foreignKey({
-			columns: [table.participantUserId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_work_participant"
-		}),
+		columns: [table.participantUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_work_participant"
+	}),
 	check("work_sessions_status_check", sql`(status)::text = ANY ((ARRAY['planned'::character varying, 'in_progress'::character varying, 'completed'::character varying, 'cancelled'::character varying])::text[])`),
 ]);
 
@@ -55,24 +55,32 @@ export const attendanceRecordsInSigmaPresensi = sigmaPresensi.table("attendance_
 	effectiveCheckInAt: timestamp("effective_check_in_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
 	effectiveCheckOutAt: timestamp("effective_check_out_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
 	status: varchar({ length: 32 }).default('not_started').notNull(),
+	isLate: boolean("is_late").default(false).notNull(),
+	lateMinutes: integer("late_minutes").default(0).notNull(),
+	lateReason: text("late_reason").default(sql`NULL`),
+	checkoutOutsideRadius: boolean("checkout_outside_radius").default(false).notNull(),
 	version: integer().default(1).notNull(),
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 	updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.workSessionId],
-			foreignColumns: [workSessionsInSigmaPresensi.id],
-			name: "fk_attendance_work"
-		}),
+		columns: [table.workSessionId],
+		foreignColumns: [workSessionsInSigmaPresensi.id],
+		name: "fk_attendance_work"
+	}),
 	unique("uq_attendance_work_session").on(table.workSessionId),
 	check("attendance_records_status_check", sql`(status)::text = ANY ((ARRAY['not_started'::character varying, 'in_progress'::character varying, 'completed'::character varying, 'absent'::character varying])::text[])`),
+	check("attendance_records_late_minutes_check", sql`late_minutes >= 0`),
+	check("attendance_records_late_reason_required_check", sql`(NOT is_late) OR (length(btrim(COALESCE(late_reason, ''::text))) > 0)`),
 ]);
 
 export const usersInSigmaPresensi = sigmaPresensi.table("users", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.users_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
 	userName: varchar("user_name", { length: 150 }).notNull(),
-	email: varchar({ length: 254 }).default(sql`NULL`),
+	namaAkun: varchar("nama_akun", { length: 150 }).default(sql`NULL`),
+	email: varchar({ length: 254 }).notNull(),
+	noTelp: varchar("no_telp", { length: 32 }).default(sql`NULL`),
 	passwordHash: varchar("password_hash", { length: 255 }).default(sql`NULL`),
 	role: varchar({ length: 32 }).notNull(),
 	status: varchar({ length: 32 }).default('invited').notNull(),
@@ -81,11 +89,12 @@ export const usersInSigmaPresensi = sigmaPresensi.table("users", {
 	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }),
 }, (table) => [
 	index("idx_users_deleted_at").using("btree", table.deletedAt.asc().nullsLast().op("timestamptz_ops")),
-	uniqueIndex("uq_users_email_lower").using("btree", sql`lower((email)::text)`).where(sql`(email IS NOT NULL)`),
+	uniqueIndex("uq_users_email_lower").using("btree", sql`lower((email)::text)`),
 	uniqueIndex("uq_users_user_name_lower").using("btree", sql`lower((user_name)::text)`),
 	unique("uq_users_email").on(table.email),
 	check("users_role_check", sql`(role)::text = ANY ((ARRAY['peserta'::character varying, 'staff_presensi'::character varying, 'super_admin'::character varying])::text[])`),
 	check("users_status_check", sql`(status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'inactive'::character varying])::text[])`),
+	check("users_email_non_empty_check", sql`length(btrim((email)::text)) > 0`),
 ]);
 
 export const consentRecordsInSigmaPresensi = sigmaPresensi.table("consent_records", {
@@ -101,10 +110,10 @@ export const consentRecordsInSigmaPresensi = sigmaPresensi.table("consent_record
 	recordedAt: timestamp("recorded_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_consent_user"
-		}),
+		columns: [table.userId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_consent_user"
+	}),
 ]);
 
 export const placementsInSigmaPresensi = sigmaPresensi.table("placements", {
@@ -123,24 +132,24 @@ export const placementsInSigmaPresensi = sigmaPresensi.table("placements", {
 	index("idx_placements_staff_active").using("btree", table.staffUserId.asc().nullsLast().op("enum_ops"), table.deletedAt.asc().nullsLast().op("enum_ops"), table.status.asc().nullsLast().op("timestamptz_ops")),
 	uniqueIndex("uq_active_placement_participant_staff").using("btree", table.participantUserId.asc().nullsLast().op("int8_ops"), table.staffUserId.asc().nullsLast().op("int8_ops")).where(sql`((deleted_at IS NULL) AND (status = 'Aktif'::sigma_presensi.placement_status))`),
 	foreignKey({
-			columns: [table.participantUserId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_placements_participant"
-		}),
+		columns: [table.participantUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_placements_participant"
+	}),
 	foreignKey({
-			columns: [table.staffUserId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_placements_staff"
-		}),
+		columns: [table.staffUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_placements_staff"
+	}),
 ]);
 
 export const locationInSigmaPresensi = sigmaPresensi.table("location", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.location_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
 	alamat: varchar({ length: 150 }).notNull(),
-	latitude: numeric({ precision: 10, scale:  7 }).notNull(),
-	longitude: numeric({ precision: 10, scale:  7 }).notNull(),
-	radiusMeters: numeric("radius_meters", { precision: 10, scale:  2 }).notNull(),
+	latitude: numeric({ precision: 10, scale: 7 }).notNull(),
+	longitude: numeric({ precision: 10, scale: 7 }).notNull(),
+	radiusMeters: numeric("radius_meters", { precision: 10, scale: 2 }).notNull(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	createdBy: bigint("created_by", { mode: "number" }).notNull(),
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
@@ -149,10 +158,10 @@ export const locationInSigmaPresensi = sigmaPresensi.table("location", {
 }, (table) => [
 	index("idx_location_deleted_at").using("btree", table.deletedAt.asc().nullsLast().op("timestamptz_ops")),
 	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_location_creator"
-		}),
+		columns: [table.createdBy],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_location_creator"
+	}),
 ]);
 
 export const institutPendidikanInSigmaPresensiTable = sigmaPresensi.table("institut_pendidikan", {
@@ -169,10 +178,10 @@ export const institutPendidikanInSigmaPresensiTable = sigmaPresensi.table("insti
 	index("idx_institut_pendidikan_owner").using("btree", table.createdBy.asc().nullsLast().op("int8_ops")),
 	uniqueIndex("uq_institut_pendidikan_owner_active").using("btree", table.createdBy.asc().nullsLast().op("int8_ops"), table.jenisInstitut.asc().nullsLast().op("enum_ops"), table.namaInstitut.asc().nullsLast().op("varchar_ops")).where(sql`deleted_at IS NULL`),
 	foreignKey({
-			columns: [table.createdBy],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_institut_pendidikan_creator"
-		}),
+		columns: [table.createdBy],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_institut_pendidikan_creator"
+	}),
 ]);
 export const idempotencyRecordsInSigmaPresensi = sigmaPresensi.table("idempotency_records", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
@@ -190,10 +199,10 @@ export const idempotencyRecordsInSigmaPresensi = sigmaPresensi.table("idempotenc
 	updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.challengeId],
-			foreignColumns: [verificationInSigmaPresensi.id],
-			name: "fk_idempotency_challenge"
-		}),
+		columns: [table.challengeId],
+		foreignColumns: [verificationInSigmaPresensi.id],
+		name: "fk_idempotency_challenge"
+	}),
 	unique("uq_idempotency_scope_key").on(table.authorityScope, table.idempotencyKey),
 ]);
 
@@ -210,15 +219,15 @@ export const attendanceInSigmaPresensi = sigmaPresensi.table("attendance", {
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.attendanceRecordId],
-			foreignColumns: [attendanceRecordsInSigmaPresensi.id],
-			name: "fk_event_record"
-		}),
+		columns: [table.attendanceRecordId],
+		foreignColumns: [attendanceRecordsInSigmaPresensi.id],
+		name: "fk_event_record"
+	}),
 	foreignKey({
-			columns: [table.verificationId],
-			foreignColumns: [verificationInSigmaPresensi.id],
-			name: "fk_event_verification"
-		}),
+		columns: [table.verificationId],
+		foreignColumns: [verificationInSigmaPresensi.id],
+		name: "fk_event_verification"
+	}),
 	unique("uq_event_record_type").on(table.attendanceRecordId, table.type),
 	unique("uq_event_verification").on(table.verificationId),
 ]);
@@ -236,15 +245,15 @@ export const absenseDecisionsInSigmaPresensi = sigmaPresensi.table("absense_deci
 	decidedAt: timestamp("decided_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.absenseRequestId],
-			foreignColumns: [absenseRequestInSigmaPresensi.id],
-			name: "fk_leave_decision_request"
-		}),
+		columns: [table.absenseRequestId],
+		foreignColumns: [absenseRequestInSigmaPresensi.id],
+		name: "fk_leave_decision_request"
+	}),
 	foreignKey({
-			columns: [table.decidedBy],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_leave_decision_staff"
-		}),
+		columns: [table.decidedBy],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_leave_decision_staff"
+	}),
 	unique("uq_leave_decision_version").on(table.absenseRequestId, table.requestVersion),
 ]);
 
@@ -265,15 +274,15 @@ export const absenseRequestInSigmaPresensi = sigmaPresensi.table("absense_reques
 	participantUserId: bigint("participant_user_id", { mode: "number" }).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.requestedBy],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_leave_requester"
-		}),
+		columns: [table.requestedBy],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_leave_requester"
+	}),
 	foreignKey({
-			columns: [table.participantUserId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_leave_participant"
-		}),
+		columns: [table.participantUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_leave_participant"
+	}),
 	check("absense_request_status_check", sql`(status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[])`),
 ]);
 
@@ -286,10 +295,10 @@ export const sessionsInSigmaPresensi = sigmaPresensi.table("sessions", {
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_session_user"
-		}),
+		columns: [table.userId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_session_user"
+	}),
 ]);
 
 export const auditEventsInSigmaPresensi = sigmaPresensi.table("audit_events", {
@@ -306,10 +315,10 @@ export const auditEventsInSigmaPresensi = sigmaPresensi.table("audit_events", {
 	occurredAt: timestamp("occurred_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.actorUserId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_audit_actor"
-		}),
+		columns: [table.actorUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_audit_actor"
+	}),
 ]);
 
 export const accountTokensInSigmaPresensi = sigmaPresensi.table("account_tokens", {
@@ -327,15 +336,15 @@ export const accountTokensInSigmaPresensi = sigmaPresensi.table("account_tokens"
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_account_token_user"
-		}),
+		columns: [table.userId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_account_token_user"
+	}),
 	foreignKey({
-			columns: [table.issuedBy],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_account_token_issuer"
-		}),
+		columns: [table.issuedBy],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_account_token_issuer"
+	}),
 	unique("uq_account_token_hash").on(table.tokenHash),
 ]);
 
@@ -352,24 +361,27 @@ export const verificationInSigmaPresensi = sigmaPresensi.table("verification", {
 	expiresAt: timestamp("expires_at", { precision: 6, withTimezone: true, mode: 'string' }).notNull(),
 	consumedAt: timestamp("consumed_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
-	latitude: numeric({ precision: 10, scale:  7 }),
-	longitude: numeric({ precision: 10, scale:  7 }),
-	accuracyMeters: numeric("accuracy_meters", { precision: 10, scale:  2 }),
+	latitude: numeric({ precision: 10, scale: 7 }),
+	longitude: numeric({ precision: 10, scale: 7 }),
+	accuracyMeters: numeric("accuracy_meters", { precision: 10, scale: 2 }),
 	locationCapturedAt: timestamp("location_captured_at", { precision: 6, withTimezone: true, mode: 'string' }),
-	distanceMeters: numeric("distance_meters", { precision: 10, scale:  2 }),
+	distanceMeters: numeric("distance_meters", { precision: 10, scale: 2 }),
 	locationValidatedAt: timestamp("location_validated_at", { precision: 6, withTimezone: true, mode: 'string' }),
+	withinRadius: boolean("within_radius"),
+	locationPolicy: varchar("location_policy", { length: 32 }).default('strict_radius').notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_challenge_user"
-		}),
+		columns: [table.userId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_challenge_user"
+	}),
 	foreignKey({
-			columns: [table.workSessionId],
-			foreignColumns: [workSessionsInSigmaPresensi.id],
-			name: "fk_challenge_work"
-		}),
+		columns: [table.workSessionId],
+		foreignColumns: [workSessionsInSigmaPresensi.id],
+		name: "fk_challenge_work"
+	}),
 	unique("uq_challenge_token").on(table.tokenHash),
+	check("verification_location_policy_check", sql`(location_policy)::text = ANY ((ARRAY['strict_radius'::character varying, 'outside_allowed'::character varying])::text[])`),
 ]);
 
 export const attendanceDocumentInSigmaPresensi = sigmaPresensi.table("attendance_document", {
@@ -389,20 +401,20 @@ export const attendanceDocumentInSigmaPresensi = sigmaPresensi.table("attendance
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.ownerUserId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_attachment_owner"
-		}),
+		columns: [table.ownerUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_attachment_owner"
+	}),
 	foreignKey({
-			columns: [table.absenseRequestId],
-			foreignColumns: [absenseRequestInSigmaPresensi.id],
-			name: "fk_attachment_leave"
-		}),
+		columns: [table.absenseRequestId],
+		foreignColumns: [absenseRequestInSigmaPresensi.id],
+		name: "fk_attachment_leave"
+	}),
 	foreignKey({
-			columns: [table.correctionRequestId],
-			foreignColumns: [correctionRequestInSigmaPresensi.id],
-			name: "fk_attachment_correction"
-		}),
+		columns: [table.correctionRequestId],
+		foreignColumns: [correctionRequestInSigmaPresensi.id],
+		name: "fk_attachment_correction"
+	}),
 	unique("uq_attachment_storage").on(table.privateStorageKey),
 ]);
 
@@ -425,15 +437,15 @@ export const attendancePhotosInSigmaPresensi = sigmaPresensi.table("attendance_p
 	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }),
 }, (table) => [
 	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_attendance_photo_user"
-		}),
+		columns: [table.userId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_attendance_photo_user"
+	}),
 	foreignKey({
-			columns: [table.verificationId],
-			foreignColumns: [verificationInSigmaPresensi.id],
-			name: "fk_attendance_photo_verification"
-		}),
+		columns: [table.verificationId],
+		foreignColumns: [verificationInSigmaPresensi.id],
+		name: "fk_attendance_photo_verification"
+	}),
 	unique("uq_attendance_photo_verification").on(table.verificationId),
 	unique("uq_attendance_photo_storage").on(table.privateStorageKey),
 	check("attendance_photos_status_check", sql`(status)::text = ANY ((ARRAY['temporary'::character varying, 'available'::character varying, 'deleted'::character varying])::text[])`),
@@ -463,20 +475,20 @@ export const correctionRequestInSigmaPresensi = sigmaPresensi.table("correction_
 	updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 }, (table) => [
 	foreignKey({
-			columns: [table.workSessionId],
-			foreignColumns: [workSessionsInSigmaPresensi.id],
-			name: "fk_correction_work"
-		}),
+		columns: [table.workSessionId],
+		foreignColumns: [workSessionsInSigmaPresensi.id],
+		name: "fk_correction_work"
+	}),
 	foreignKey({
-			columns: [table.requestedBy],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_correction_requester"
-		}),
+		columns: [table.requestedBy],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_correction_requester"
+	}),
 	foreignKey({
-			columns: [table.decidedBy],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_correction_decider"
-		}),
+		columns: [table.decidedBy],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_correction_decider"
+	}),
 	check("correction_request_status_check", sql`(status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[])`),
 ]);
 
@@ -500,15 +512,15 @@ export const pesertaInSigmaPresensi = sigmaPresensi.table("peserta", {
 	index("idx_peserta_deleted_at").using("btree", table.deletedAt.asc().nullsLast().op("timestamptz_ops")),
 	index("idx_peserta_institut_pendidikan").using("btree", table.institutPendidikanId.asc().nullsLast().op("int8_ops")),
 	foreignKey({
-			columns: [table.institutPendidikanId],
-			foreignColumns: [institutPendidikanInSigmaPresensiTable.id],
-			name: "fk_peserta_institut_pendidikan"
-		}),
+		columns: [table.institutPendidikanId],
+		foreignColumns: [institutPendidikanInSigmaPresensiTable.id],
+		name: "fk_peserta_institut_pendidikan"
+	}),
 	foreignKey({
-			columns: [table.userId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_peserta_user"
-		}),
+		columns: [table.userId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_peserta_user"
+	}),
 	unique("uq_peserta_user_id").on(table.userId),
 	check("peserta_prakerin_dates_check", sql`selesai_prakerin >= mulai_prakerin`),
 	check("peserta_institut_prakerin_check", sql`((jenis_institut_pendidikan = 'Sekolah'::sigma_presensi.jenis_institut_pendidikan) AND (jenis_prakerin = 'PKL'::sigma_presensi.jenis_prakerin)) OR ((jenis_institut_pendidikan = 'Perguruan Tinggi'::sigma_presensi.jenis_institut_pendidikan) AND (jenis_prakerin = 'Magang/Kerja Praktik'::sigma_presensi.jenis_prakerin))`),
@@ -524,22 +536,28 @@ export const shiftsInSigmaPresensi = sigmaPresensi.table("shifts", {
 	locationId: bigint("location_id", { mode: "number" }).notNull(),
 	startShift: time("start_shift").notNull(),
 	endShift: time("end_shift").notNull(),
+	hari: text().array().notNull().default(sql`ARRAY['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']::text[]`),
+	lateToleranceMinutes: integer("late_tolerance_minutes").default(5).notNull(),
+	allowCheckoutOutsideRadius: boolean("allow_checkout_outside_radius").default(true).notNull(),
 	status: recordStatusInSigmaPresensi().default('Aktif').notNull(),
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 	updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }),
 }, (table) => [
+	uniqueIndex("uq_shifts_single_active").using("btree", sql`(1)`).where(sql`((deleted_at IS NULL) AND (status = 'Aktif'::sigma_presensi.record_status))`),
 	foreignKey({
-			columns: [table.staffUserId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_shifts_staff"
-		}),
+		columns: [table.staffUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_shifts_staff"
+	}),
 	foreignKey({
-			columns: [table.locationId],
-			foreignColumns: [locationInSigmaPresensi.id],
-			name: "fk_shifts_location"
-		}),
+		columns: [table.locationId],
+		foreignColumns: [locationInSigmaPresensi.id],
+		name: "fk_shifts_location"
+	}),
 	check("shifts_time_check", sql`end_shift > start_shift`),
+	check("shifts_hari_check", sql`((cardinality(hari) >= 1) AND (hari <@ ARRAY['Senin'::text, 'Selasa'::text, 'Rabu'::text, 'Kamis'::text, 'Jumat'::text, 'Sabtu'::text]))`),
+	check("shifts_late_tolerance_check", sql`(late_tolerance_minutes >= 0) AND (late_tolerance_minutes <= 180)`),
 ]);
 
 export const shiftParticipantsInSigmaPresensi = sigmaPresensi.table("shift_participants", {
@@ -551,14 +569,14 @@ export const shiftParticipantsInSigmaPresensi = sigmaPresensi.table("shift_parti
 }, (table) => [
 	index("idx_shift_participants_participant").using("btree", table.participantUserId.asc().nullsLast().op("int8_ops")),
 	foreignKey({
-			columns: [table.shiftId],
-			foreignColumns: [shiftsInSigmaPresensi.id],
-			name: "fk_shift_participants_shift"
-		}),
+		columns: [table.shiftId],
+		foreignColumns: [shiftsInSigmaPresensi.id],
+		name: "fk_shift_participants_shift"
+	}),
 	foreignKey({
-			columns: [table.participantUserId],
-			foreignColumns: [usersInSigmaPresensi.id],
-			name: "fk_shift_participants_user"
-		}),
-	primaryKey({ columns: [table.shiftId, table.participantUserId], name: "shift_participants_pkey"}),
+		columns: [table.participantUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_shift_participants_user"
+	}),
+	primaryKey({ columns: [table.shiftId, table.participantUserId], name: "shift_participants_pkey" }),
 ]);

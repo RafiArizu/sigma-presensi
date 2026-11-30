@@ -4,12 +4,13 @@ import { loginController } from '../controllers/auth/Login.controller.js';
 import { logoutController } from '../controllers/auth/Logout.controller.js';
 import { userController } from '../controllers/admin/User.controller.js';
 import { dashboardStatsController } from '../controllers/admin/Dashboard.controller.js';
-import { staffDashboardStatsController } from '../controllers/admin/StaffDashboard.controller.js';
-import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
+import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/admin/StaffDashboard.controller.js';
+import { staffAttendanceCalendarController } from '../controllers/admin/StaffAttendanceCalendar.controller.js';
+import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
 import { staffScheduleCreateController, staffScheduleDeleteController, staffScheduleUpdateController, staffSchedulesController } from '../controllers/admin/StaffSchedule.controller.js';
-import { staffPeriodRecapController } from '../controllers/admin/StaffPeriodRecap.controller.js';
 import { locationController } from '../controllers/admin/Location.controller.js';
 import { staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
+import { pesertaMissedCheckoutStatusController, pesertaMissedCheckoutSubmitController } from '../controllers/peserta/MissedCheckout.controller.js';
 
 import { healthController } from '../controllers/Health.controller.js';
 import { requireAuthentication, requireRole } from '../middlewares/auth.middleware.js';
@@ -17,6 +18,7 @@ import { requireAuthentication, requireRole } from '../middlewares/auth.middlewa
 export const healthRouter = Router();
 const superAdminOnly = [requireAuthentication, requireRole('super_admin')];
 const staffOnly = [requireAuthentication, requireRole('staff_presensi')];
+const pesertaOnly = [requireAuthentication, requireRole('peserta')];
 
 healthRouter.get('/health', healthController);
 healthRouter.post('/auth/login', loginController.login);
@@ -24,14 +26,15 @@ healthRouter.get('/auth/currentUser', requireAuthentication, currentUserControll
 healthRouter.post('/auth/logout', requireAuthentication, logoutController.logout);
 healthRouter.get('/admin/dashboard/stats', ...superAdminOnly, dashboardStatsController);
 healthRouter.get('/staff/dashboard/stats', ...staffOnly, staffDashboardStatsController);
+healthRouter.put('/staff/attendance-today/:participantUserId', ...staffOnly, staffTodayAttendanceUpdateController);
+healthRouter.get('/staff/attendance-calendar', ...staffOnly, staffAttendanceCalendarController);
 healthRouter.get('/staff/participants', ...staffOnly, staffParticipantsController);
 healthRouter.get('/staff/participants/:id', ...staffOnly, staffParticipantDetailController);
 healthRouter.post('/staff/participants', ...staffOnly, staffParticipantCreateController);
 healthRouter.put('/staff/participants/:id', ...staffOnly, staffParticipantUpdateController);
+healthRouter.patch('/staff/participants/:id', ...staffOnly, staffParticipantPatchController);
 healthRouter.delete('/staff/participants/:id', ...staffOnly, staffParticipantDeleteController);
 healthRouter.get('/staff/schedules', ...staffOnly, staffSchedulesController);
-healthRouter.get('/staff/period-recap', ...staffOnly, staffPeriodRecapController);
-healthRouter.get('/staff/attendance-recap', ...staffOnly, staffPeriodRecapController);
 healthRouter.post('/staff/schedules', ...staffOnly, staffScheduleCreateController);
 healthRouter.put('/staff/schedules/:id', ...staffOnly, staffScheduleUpdateController);
 healthRouter.delete('/staff/schedules/:id', ...staffOnly, staffScheduleDeleteController);
@@ -39,10 +42,14 @@ healthRouter.get('/staff/institutions', ...staffOnly, staffInstitutPendidikanCon
 healthRouter.post('/staff/institutions', ...staffOnly, staffInstitutPendidikanController.create);
 healthRouter.put('/staff/institutions/:id', ...staffOnly, staffInstitutPendidikanController.update);
 healthRouter.delete('/staff/institutions/:id', ...staffOnly, staffInstitutPendidikanController.remove);
+healthRouter.get('/peserta/missed-checkout', ...pesertaOnly, pesertaMissedCheckoutStatusController);
+healthRouter.post('/peserta/missed-checkout', ...pesertaOnly, pesertaMissedCheckoutSubmitController);
 healthRouter.get('/admin/users', ...superAdminOnly, userController.list);
 healthRouter.get('/admin/users/:id', ...superAdminOnly, userController.detail);
 healthRouter.post('/admin/users', ...superAdminOnly, userController.create);
 healthRouter.put('/admin/users/:id', ...superAdminOnly, userController.update);
+healthRouter.post('/admin/users/:id/restore', ...superAdminOnly, userController.restore);
+healthRouter.delete('/admin/users/:id/permanent', ...superAdminOnly, userController.permanentRemove);
 healthRouter.delete('/admin/users/:id', ...superAdminOnly, userController.remove);
 healthRouter.get('/admin/locations', ...superAdminOnly, locationController.list);
 healthRouter.get('/admin/locations/:id', ...superAdminOnly, locationController.detail);

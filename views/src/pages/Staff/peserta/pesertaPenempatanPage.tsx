@@ -1,11 +1,13 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type ClipboardEvent, type FormEvent } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import '../../../styles/AdminDashboard.css';
 import locationStyles from '../../../styles/lokasiPage.module.css';
 import LocationFeedback from '../../../components/LocationFeedback';
+import { formatIndonesianPhoneForSubmit, stripIndonesianPrefixForInput } from '../../../utils/phone';
 
-type Participant = { placement_id: string; participant_user_id: string; user_name: string; email: string | null; participant_name: string; phone: string; institution_type: 'Sekolah' | 'Perguruan Tinggi'; institution_name: string; program_type: 'PKL' | 'Magang/Kerja Praktik'; start_date: string; end_date: string; placement_status: 'Aktif' | 'Selesai'; password_changed: boolean }; 
+type Participant = { placement_id: string; participant_user_id: string; user_name: string; email: string; participant_name: string; phone: string; institution_type: 'Sekolah' | 'Perguruan Tinggi'; institution_name: string; program_type: 'PKL' | 'Magang/Kerja Praktik'; start_date: string; end_date: string; placement_status: 'Aktif' | 'Selesai'; password_changed: boolean; created_at?: string };
+type SortOrder = 'name_asc' | 'created_desc';
 type InstitutionOption = { id: string; name: string; type: Participant['institution_type']; status: 'Aktif' | 'Non Aktif' };
 type FormState = { userName: string; name: string; email: string; phone: string; institutionType: Participant['institution_type']; institutionName: string; programType: Participant['program_type']; startDate: string; endDate: string };
 const blankForm: FormState = { userName: '', name: '', email: '', phone: '', institutionType: 'Sekolah', institutionName: '', programType: 'PKL', startDate: '', endDate: '' };
@@ -19,14 +21,16 @@ async function readResponse(response: Response) { const text = await response.te
 
 export default function StaffParticipantsPage() {
   const [participants, setParticipants] = useState<Participant[]>([]);
-  const [institutionOptions, setInstitutionOptions] = useState<InstitutionOption[]>([]);
+  const [institutions, setInstitutions] = useState<InstitutionOption[]>([]);
   const [filter, setFilter] = useState('all');
   const [participantQuery, setParticipantQuery] = useState('');
   const [institutionQuery, setInstitutionQuery] = useState('');
   const [programFilter, setProgramFilter] = useState('all');
   const [startPeriod, setStartPeriod] = useState('');
   const [endPeriod, setEndPeriod] = useState('');
+  const [sortOrder, setSortOrder] = useState<SortOrder>('name_asc');
   const [error, setError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
   const [modal, setModal] = useState<'create' | 'edit' | 'detail' | null>(null);
   const [selected, setSelected] = useState<Participant | null>(null);
@@ -36,26 +40,113 @@ export default function StaffParticipantsPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   async function loadParticipants() { try { setError(''); const data = await readResponse(await fetch('/api/staff/participants', { credentials: 'include', cache: 'no-store' })); setParticipants(data.participants ?? []); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Data peserta gagal dimuat'); } }
-  async function loadInstitutions() { try { const response = await fetch('/api/staff/institutions', { credentials: 'include', cache: 'no-store' }); const data = await readResponse(response); setInstitutionOptions(data.institutions ?? []); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Data institut pendidikan gagal dimuat'); } }
+  async function loadInstitutions() { try { const response = await fetch('/api/staff/institutions', { credentials: 'include', cache: 'no-store' }); if (!response.ok) return; const data = await response.json() as { institutions?: InstitutionOption[] }; setInstitutions(data.institutions ?? []); } catch { /* keep cached institution options */ } }
   useEffect(() => { void loadParticipants(); void loadInstitutions(); }, []);
   useEffect(() => { if (!pendingDelete) return; const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !deletingId) setPendingDelete(null); }; window.addEventListener('keydown', onKeyDown); return () => window.removeEventListener('keydown', onKeyDown); }, [pendingDelete, deletingId]);
 
-  function openCreate() { setSelected(null); setForm(blankForm); setError(''); setModal('create'); }
-  function openEdit(participant: Participant) { setSelected(participant); setForm({ userName: participant.user_name, name: participant.participant_name, email: participant.email ?? '', phone: participant.phone, institutionType: participant.institution_type, institutionName: participant.institution_name, programType: programTypeForInstitution(participant.institution_type), startDate: toInputDate(participant.start_date), endDate: toInputDate(participant.end_date) }); setError(''); setModal('edit'); }
+  function openCreate() { setSelected(null); setForm(blankForm); setError(''); setPhoneError(''); setModal('create'); void loadInstitutions(); }
+  function openEdit(participant: Participant) { setSelected(participant); setForm({ userName: participant.user_name, name: participant.participant_name, email: participant.email ?? '', phone: stripIndonesianPrefixForInput(participant.phone), institutionType: participant.institution_type, institutionName: participant.institution_name, programType: programTypeForInstitution(participant.institution_type), startDate: toInputDate(participant.start_date), endDate: toInputDate(participant.end_date) }); setError(''); setPhoneError(''); setModal('edit'); void loadInstitutions(); }
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) { setForm((current) => ({ ...current, [key]: value })); }
-  function updateInstitution(value: string) { const institution = institutionOptions.find((item) => item.name === value); if (!institution) { updateField('institutionName', value); return; } setForm((current) => ({ ...current, institutionName: institution.name, institutionType: institution.type, programType: programTypeForInstitution(institution.type) })); }
+  function handlePhoneChange(value: string) {
+    setPhoneError('');
+    const compact = value.trim().replace(/[\s().-]+/g, '');
+    const nextValue = value.length - form.phone.length >= 6 && /^(?:\+62|62|0)8\d{7,}$/.test(compact)
+      ? stripIndonesianPrefixForInput(value)
+      : value;
+    updateField('phone', nextValue);
+  }
+  function handlePhonePaste(event: ClipboardEvent<HTMLInputElement>) {
+    const pasted = event.clipboardData.getData('text');
+    if (!pasted) return;
+    const input = event.currentTarget;
+    const start = input.selectionStart ?? 0;
+    const end = input.selectionEnd ?? form.phone.length;
+    const isFullReplace = form.phone.length === 0 || (start === 0 && end === form.phone.length);
+    const compact = pasted.trim().replace(/[\s().-]+/g, '');
+    const looksLikeFullPrefixedPhone = /^(?:\+62|62|0)8\d/.test(compact);
+    if (isFullReplace || looksLikeFullPrefixedPhone) {
+      event.preventDefault();
+      setPhoneError('');
+      updateField('phone', stripIndonesianPrefixForInput(pasted));
+    }
+  }
+  function updateInstitutionType(value: FormState['institutionType']) {
+    setForm((current) => {
+      const matchesCurrent = institutions.some((item) => item.status === 'Aktif' && item.type === value && item.name === current.institutionName);
+      return { ...current, institutionType: value, programType: programTypeForInstitution(value), institutionName: matchesCurrent ? current.institutionName : '' };
+    });
+  }
 
-  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); setSaving(true); setError(''); try { const endpoint = selected ? `/api/staff/participants/${selected.placement_id}` : '/api/staff/participants'; const response = await fetch(endpoint, { method: selected ? 'PUT' : 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(selected ? form : (({ userName: _userName, ...createForm }) => createForm)(form)) }); const data = await readResponse(response); await loadParticipants(); if (!selected && data.participant) { setSelected(data.participant); setModal('detail'); } else { setModal(null); } setFeedback({ message: selected ? 'Data Peserta Berhasil Diubah' : 'Peserta dan Akun Berhasil Ditambahkan', variant: 'success' }); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Data peserta gagal disimpan'); } finally { setSaving(false); } }
+  const availableInstitutions = useMemo(() => {
+    const matching = institutions.filter((item) => item.status === 'Aktif' && item.type === form.institutionType);
+    if (form.institutionName && !matching.some((item) => item.name === form.institutionName)) {
+      return [{ id: 'current-institution', name: form.institutionName, type: form.institutionType, status: 'Aktif' as const }, ...matching];
+    }
+    return matching;
+  }, [form.institutionName, form.institutionType, institutions]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError('');
+    setPhoneError('');
+    const normalizedEmail = form.email.trim();
+    if (!normalizedEmail) {
+      setError('Email peserta wajib diisi.');
+      return;
+    }
+    const normalizedPhone = formatIndonesianPhoneForSubmit(form.phone);
+    if (!normalizedPhone) {
+      setPhoneError('Masukkan nomor seluler Indonesia yang valid tanpa 0 di depan setelah +62 (contoh: 858823450921).');
+      return;
+    }
+    setSaving(true);
+    try {
+      const endpoint = selected ? `/api/staff/participants/${selected.placement_id}` : '/api/staff/participants';
+      const payload = selected
+        ? { ...form, email: normalizedEmail, phone: normalizedPhone }
+        : (({ userName: _userName, ...createForm }) => ({ ...createForm, email: normalizedEmail, phone: normalizedPhone }))(form);
+      const response = await fetch(endpoint, { method: selected ? 'PUT' : 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+      const data = await readResponse(response);
+      await loadParticipants();
+      if (!selected && data.participant) {
+        setSelected(data.participant);
+        setModal('detail');
+      } else {
+        setModal(null);
+      }
+      setFeedback({ message: selected ? 'Data Peserta Berhasil Diubah' : 'Peserta dan Akun Berhasil Ditambahkan', variant: 'success' });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Data peserta gagal disimpan');
+    } finally {
+      setSaving(false);
+    }
+  }
   async function remove() { if (!pendingDelete) return; const participant = pendingDelete; setDeletingId(participant.placement_id); setError(''); try { await readResponse(await fetch(`/api/staff/participants/${participant.placement_id}`, { method: 'DELETE', credentials: 'include' })); await loadParticipants(); setPendingDelete(null); setFeedback({ message: 'Peserta Berhasil Dihapus', variant: 'danger' }); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Peserta gagal dihapus'); } finally { setDeletingId(null); } }
 
-  const visibleParticipants = useMemo(() => participants.filter((participant) => {
-    const nameMatches = participant.participant_name.toLowerCase().includes(participantQuery.trim().toLowerCase());
-    const institutionMatches = participant.institution_name.toLowerCase().includes(institutionQuery.trim().toLowerCase());
-    const participantStart = participant.start_date.slice(0, 10);
-    const participantEnd = participant.end_date.slice(0, 10);
-    const periodMatches = (!startPeriod || participantStart === startPeriod) && (!endPeriod || participantEnd === endPeriod);
-    return nameMatches && institutionMatches && (programFilter === 'all' || participant.program_type === programFilter) && (filter === 'all' || participant.placement_status === filter) && periodMatches;
-  }), [endPeriod, filter, institutionQuery, participantQuery, participants, programFilter, startPeriod]);
+  const visibleParticipants = useMemo(() => {
+    const filtered = participants.filter((participant) => {
+      const nameMatches = participant.participant_name.toLowerCase().includes(participantQuery.trim().toLowerCase());
+      const institutionMatches = participant.institution_name.toLowerCase().includes(institutionQuery.trim().toLowerCase());
+      const participantStart = participant.start_date.slice(0, 10);
+      const participantEnd = participant.end_date.slice(0, 10);
+      const periodMatches = (!startPeriod || participantStart === startPeriod) && (!endPeriod || participantEnd === endPeriod);
+      return nameMatches && institutionMatches && (programFilter === 'all' || participant.program_type === programFilter) && (filter === 'all' || participant.placement_status === filter) && periodMatches;
+    });
+
+    return [...filtered].sort((a, b) => {
+      if (sortOrder === 'created_desc') {
+        const aTime = a.created_at ? Date.parse(a.created_at) : 0;
+        const bTime = b.created_at ? Date.parse(b.created_at) : 0;
+        if (Number.isFinite(aTime) && Number.isFinite(bTime) && bTime !== aTime) return bTime - aTime;
+        const aId = /^\d+$/.test(a.placement_id) ? BigInt(a.placement_id) : 0n;
+        const bId = /^\d+$/.test(b.placement_id) ? BigInt(b.placement_id) : 0n;
+        return bId > aId ? 1 : bId < aId ? -1 : 0;
+      }
+      const byName = a.participant_name.localeCompare(b.participant_name, 'id', { sensitivity: 'base' });
+      if (byName !== 0) return byName;
+      return a.placement_id.localeCompare(b.placement_id, undefined, { numeric: true });
+    });
+  }, [endPeriod, filter, institutionQuery, participantQuery, participants, programFilter, sortOrder, startPeriod]);
   const active = participants.filter((participant) => participant.placement_status === 'Aktif').length;
   const inactive = participants.length - active;
 
@@ -72,9 +163,11 @@ export default function StaffParticipantsPage() {
         <label><span>Sampai Periode</span><input type="date" value={endPeriod} min={startPeriod || undefined} onChange={(event) => setEndPeriod(event.target.value)} /></label>
         <label><span>Status Prakerin</span><select value={filter} onChange={(event) => setFilter(event.target.value)}><option value="all">Semua status</option><option value="Aktif">Aktif</option><option value="Selesai">Selesai</option></select></label>
       </section>
-      <section className="staff-participants-card"><div className="staff-participants-toolbar"><div><span className="admin-kicker">DAFTAR PESERTA</span><h2>Peserta dalam penempatan</h2></div></div><BlueScrollArea className="staff-participants-table-wrap"><table className="staff-participants-table"><thead><tr><th>Nama peserta</th><th>Institut pendidikan</th><th>Jenis prakerin</th><th>Periode</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{visibleParticipants.length ? visibleParticipants.map((participant) => <tr key={participant.placement_id}><td><strong>{participant.participant_name}</strong><small>{participant.user_name}</small></td><td><strong>{participant.institution_name}</strong><small>{participant.institution_type}</small></td><td>{participant.program_type}</td><td>{formatDate(participant.start_date)} – {formatDate(participant.end_date)}</td><td><span className={`staff-placement-status staff-placement-status-${participant.placement_status === 'Aktif' ? 'active' : 'completed'}`}>{participant.placement_status === 'Aktif' ? 'Aktif' : 'Selesai'}</span></td><td><div className="staff-participant-actions"><button type="button" onClick={() => { setSelected(participant); setModal('detail'); }}>Detail</button><button type="button" onClick={() => openEdit(participant)}>Edit</button><button type="button" onClick={() => setPendingDelete(participant)}>Hapus</button></div></td></tr>) : <tr><td className="staff-participants-empty" colSpan={6}>{participants.length ? 'Tidak ada peserta sesuai filter.' : 'Belum ada peserta dalam penempatan.'}</td></tr>}</tbody></table></BlueScrollArea></section>
+      <section className="staff-participants-card"><div className="staff-participants-toolbar"><div><span className="admin-kicker">DAFTAR PESERTA</span><h2>Peserta dalam penempatan</h2></div><label className="staff-participants-filter" htmlFor="staff-participant-sort"><span>Urutkan</span><select id="staff-participant-sort" value={sortOrder} onChange={(event) => setSortOrder(event.target.value as SortOrder)}><option value="name_asc">A-Z (Nama Peserta)</option><option value="created_desc">Terbaru (Tanggal Input)</option></select></label></div><BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap"><div className="staff-participants-hscroll"><table className="staff-participants-table"><thead><tr><th>Nama peserta</th><th>Institut pendidikan</th><th>Jenis prakerin</th><th>Periode</th><th>Status</th><th>Aksi</th></tr></thead><tbody>{visibleParticipants.length ? visibleParticipants.map((participant) => <tr key={participant.placement_id}><td><strong>{participant.participant_name}</strong><small>{participant.user_name}</small></td><td><strong>{participant.institution_name}</strong><small>{participant.institution_type}</small></td><td>{participant.program_type}</td><td>{formatDate(participant.start_date)} – {formatDate(participant.end_date)}</td><td><span className={`staff-placement-status staff-placement-status-${participant.placement_status === 'Aktif' ? 'active' : 'completed'}`}>{participant.placement_status === 'Aktif' ? 'Aktif' : 'Selesai'}</span></td><td><div className="staff-participant-actions"><button type="button" onClick={() => { setSelected(participant); setModal('detail'); }}>Detail</button><button type="button" onClick={() => openEdit(participant)}>Edit</button><button type="button" onClick={() => setPendingDelete(participant)}>Hapus</button></div></td></tr>) : <tr><td className="staff-participants-empty" colSpan={6}>{participants.length ? 'Tidak ada peserta sesuai filter.' : 'Belum ada peserta dalam penempatan.'}</td></tr>}</tbody></table></div></BlueScrollArea></section>
     </div>
-    {modal && <div className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}><BlueScrollArea className="staff-participant-modal-scroll"><section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="participant-modal-title"><div className="staff-participant-modal-heading"><div><span className="admin-kicker">{modal === 'detail' ? 'DETAIL PESERTA' : modal === 'edit' ? 'EDIT PESERTA' : 'PESERTA BARU'}</span><h2 id="participant-modal-title">{modal === 'detail' ? selected?.participant_name : modal === 'edit' ? 'Perbarui data peserta' : 'Tambah peserta dan akun'}</h2></div><button type="button" onClick={() => setModal(null)} aria-label="Tutup">×</button></div>{modal === 'detail' && selected ? <><div className="staff-participant-detail-profile"><span className="staff-participant-profile-icon"><UserIcon /></span><div><span>Profil peserta</span><strong>{selected.participant_name}</strong></div></div><aside className="staff-participant-note staff-participant-password-note" role="note"><span className="staff-participant-note-mark" aria-hidden="true">!</span><p>{selected.password_changed ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>}</p></aside><div className="staff-participant-detail-grid"><span className="staff-participant-detail-item"><div><small>Username</small><strong>{selected.user_name}</strong></div><DetailIcon type="user" /></span><span className="staff-participant-detail-item"><div><small>Email</small><strong>{selected.email || "-"}</strong></div><DetailIcon type="email" /></span><span className="staff-participant-detail-item"><div><small>No. telepon</small><strong>{selected.phone}</strong></div><DetailIcon type="phone" /></span><span className="staff-participant-detail-item"><div><small>Jenis institut</small><strong>{selected.institution_type}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Nama sekolah/perguruan tinggi</small><strong>{selected.institution_name}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Jenis prakerin</small><strong>{selected.program_type}</strong></div><DetailIcon type="program" /></span><span className="staff-participant-detail-item"><div><small>Mulai prakerin</small><strong>{formatDate(selected.start_date)}</strong></div><DetailIcon type="calendar" /></span><span className="staff-participant-detail-item"><div><small>Selesai prakerin</small><strong>{formatDate(selected.end_date)}</strong></div><DetailIcon type="calendar" /></span></div></> : <form className="user-form staff-participant-form" onSubmit={submit}><div><aside className="staff-participant-note" role="note"><span className="staff-participant-note-mark" aria-hidden="true">{modal === 'edit' ? '!' : 'i'}</span><p>{modal === 'edit' ? (selected?.password_changed ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>) : 'Note: Username dan password pengguna akan dibuat otomatis oleh sistem'}</p></aside>{modal === 'edit' && <label><span className="staff-form-label-row">USERNAME SAAT INI<span className="staff-required-mark" aria-hidden="true">*</span><small className="staff-field-helper">(Format Username : nama_YY-MM-DD waktu akun dibuat)</small></span><input required value={form.userName} onChange={(event) => updateField('userName', event.target.value)} /></label>}<label><span className="staff-form-label-row">Nama lengkap<span className="staff-required-mark" aria-hidden="true">*</span></span><input required value={form.name} onChange={(event) => updateField('name', event.target.value)} /></label><label><span className="staff-form-label-row">No. telepon<span className="staff-required-mark" aria-hidden="true">*</span></span><input required value={form.phone} onChange={(event) => updateField('phone', event.target.value)} /></label><label><span className="staff-form-label-row">EMAIL <small className="staff-field-helper">(Opsional)</small></span><input type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} /></label></div><div><label><span className="staff-form-label-row">Sekolah/perguruan tinggi<span className="staff-required-mark" aria-hidden="true">*</span></span><select required value={form.institutionName} onChange={(event) => updateInstitution(event.target.value)}><option value="">Pilih sekolah/perguruan tinggi</option>{institutionOptions.filter((institution) => institution.status === 'Aktif' || institution.name === form.institutionName).map((institution) => <option key={institution.id} value={institution.name}>{institution.name}</option>)}</select></label><label><span className="staff-form-label-row">Jenis prakerin (otomatis)<span className="staff-required-mark" aria-hidden="true">*</span></span><select className="staff-participant-program-type" value={form.programType} disabled aria-label="Jenis prakerin otomatis"><option>PKL</option><option>Magang/Kerja Praktik</option></select></label><div className="staff-participant-date-row"><label><span className="staff-form-label-row">Mulai<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="date" value={form.startDate} onChange={(event) => updateField('startDate', event.target.value)} /></label><label><span className="staff-form-label-row">Selesai<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="date" value={form.endDate} onChange={(event) => updateField('endDate', event.target.value)} /></label></div></div><div className="staff-participant-form-actions"><button type="button" className="secondary-action" onClick={() => setModal(null)}>Batal</button><button type="submit" className="primary-action" disabled={saving}>{saving ? 'Menyimpan...' : modal === 'edit' ? 'Simpan perubahan' : 'Buat peserta'}</button></div></form>}</section></BlueScrollArea></div>}
+    {modal && <div className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}><BlueScrollArea className="staff-participant-modal-scroll">
+      <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="participant-modal-title">
+        <div className="staff-participant-modal-heading"><div><span className="admin-kicker">{modal === 'detail' ? 'DETAIL PESERTA' : modal === 'edit' ? 'EDIT PESERTA' : 'PESERTA BARU'}</span><h2 id="participant-modal-title">{modal === 'detail' ? selected?.participant_name : modal === 'edit' ? 'Perbarui data peserta' : 'Tambah peserta dan akun'}</h2></div><button type="button" onClick={() => setModal(null)} aria-label="Tutup">×</button></div>{modal === 'detail' && selected ? <><div className="staff-participant-detail-profile"><span className="staff-participant-profile-icon"><UserIcon /></span><div><span>Profil peserta</span><strong>{selected.participant_name}</strong></div></div><aside className="staff-participant-note staff-participant-password-note" role="note"><span className="staff-participant-note-mark" aria-hidden="true">!</span><p>{selected.password_changed ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>}</p></aside><div className="staff-participant-detail-grid"><span className="staff-participant-detail-item"><div><small>Username</small><strong>{selected.user_name}</strong></div><DetailIcon type="user" /></span><span className="staff-participant-detail-item"><div><small>Email</small><strong>{selected.email || "-"}</strong></div><DetailIcon type="email" /></span><span className="staff-participant-detail-item"><div><small>No. telepon</small><strong>{selected.phone}</strong></div><DetailIcon type="phone" /></span><span className="staff-participant-detail-item"><div><small>Jenis institut</small><strong>{selected.institution_type}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Nama sekolah/perguruan tinggi</small><strong>{selected.institution_name}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Jenis prakerin</small><strong>{selected.program_type}</strong></div><DetailIcon type="program" /></span><span className="staff-participant-detail-item"><div><small>Mulai prakerin</small><strong>{formatDate(selected.start_date)}</strong></div><DetailIcon type="calendar" /></span><span className="staff-participant-detail-item"><div><small>Selesai prakerin</small><strong>{formatDate(selected.end_date)}</strong></div><DetailIcon type="calendar" /></span></div></> : <form className="user-form staff-participant-form" onSubmit={submit}><div><aside className="staff-participant-note" role="note"><span className="staff-participant-note-mark" aria-hidden="true">{modal === 'edit' ? '!' : 'i'}</span><p>{modal === 'edit' ? (selected?.password_changed ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>) : 'Note: Username dan password pengguna akan dibuat otomatis oleh sistem'}</p></aside>{modal === 'edit' && <label><span className="staff-form-label-row">USERNAME SAAT INI<span className="staff-required-mark" aria-hidden="true">*</span><small className="staff-field-helper">(Format Username : nama_YY-MM-DD waktu akun dibuat)</small></span><input required value={form.userName} onChange={(event) => updateField('userName', event.target.value)} /></label>}<label><span className="staff-form-label-row">Nama lengkap<span className="staff-required-mark" aria-hidden="true">*</span></span><input required value={form.name} onChange={(event) => updateField('name', event.target.value)} /></label><label htmlFor="participant-phone-input"><span className="staff-form-label-row">No. telepon<span className="staff-required-mark" aria-hidden="true">*</span><small className="staff-field-helper">(Tanpa 0 di depan)</small></span><div className={`staff-phone-input-group${phoneError ? ' staff-phone-input-error' : ''}`}><span className="staff-phone-prefix" aria-hidden="true">+62</span><input id="participant-phone-input" type="tel" inputMode="numeric" autoComplete="tel-national" required placeholder="858823450921" aria-invalid={Boolean(phoneError)} value={form.phone} onChange={(event) => handlePhoneChange(event.target.value)} onPaste={handlePhonePaste} /></div>{phoneError && <small className="staff-field-error" role="alert">{phoneError}</small>}</label><label><span className="staff-form-label-row">Email<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="email" value={form.email} onChange={(event) => updateField('email', event.target.value)} placeholder="nama@contoh.com" /></label></div><div><label><span className="staff-form-label-row">Jenis institut<span className="staff-required-mark" aria-hidden="true">*</span></span><select value={form.institutionType} onChange={(event) => updateInstitutionType(event.target.value as FormState['institutionType'])}><option>Sekolah</option><option>Perguruan Tinggi</option></select></label><label><span className="staff-form-label-row">Nama sekolah/perguruan tinggi<span className="staff-required-mark" aria-hidden="true">*</span></span><select required value={form.institutionName} onChange={(event) => updateField('institutionName', event.target.value)}><option value="">{availableInstitutions.length ? `Pilih ${form.institutionType === 'Sekolah' ? 'sekolah' : 'perguruan tinggi'}` : form.institutionType === 'Sekolah' ? '--- Tidak ada data sekolah ---' : '--- Tidak ada data perguruan tinggi ---'}</option>{availableInstitutions.map((item) => <option key={item.id} value={item.name}>{item.name}</option>)}</select></label><label><span className="staff-form-label-row">Jenis prakerin (otomatis)<span className="staff-required-mark" aria-hidden="true">*</span></span><select className="staff-participant-program-type" value={form.programType} disabled aria-label="Jenis prakerin otomatis"><option>PKL</option><option>Magang/Kerja Praktik</option></select></label><div className="staff-participant-date-row"><label><span className="staff-form-label-row">Mulai<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="date" value={form.startDate} onChange={(event) => updateField('startDate', event.target.value)} /></label><label><span className="staff-form-label-row">Selesai<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="date" value={form.endDate} onChange={(event) => updateField('endDate', event.target.value)} /></label></div></div>{error && <p className="dashboard-stats-note" role="alert" style={{ gridColumn: '1 / -1', margin: 0 }}>{error}</p>}<div className="staff-participant-form-actions"><button type="button" className="secondary-action" onClick={() => setModal(null)}>Batal</button><button type="submit" className="primary-action" disabled={saving}>{saving ? 'Menyimpan...' : modal === 'edit' ? 'Simpan perubahan' : 'Buat peserta'}</button></div></form>}</section></BlueScrollArea></div>}
     {feedback && <LocationFeedback message={feedback.message} variant={feedback.variant} resource="participant" onClose={() => setFeedback(null)} />}
     {pendingDelete && <div className={locationStyles.deleteModalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deletingId) setPendingDelete(null); }}><section className={locationStyles.deleteModal} role="dialog" aria-modal="true" aria-labelledby="delete-participant-title" aria-describedby="delete-participant-description"><div className={locationStyles.deleteModalIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2.8 20h18.4L12 3Z" /><path d="M12 9v4m0 4h.01" /></svg></div><div className={locationStyles.deleteModalContent}><span className={locationStyles.kicker}>KONFIRMASI TINDAKAN</span><h2 id="delete-participant-title">Hapus peserta?</h2><p id="delete-participant-description">Akun Peserta <strong>{pendingDelete.participant_name}</strong> akan dihapus dari daftar akun.</p></div><div className={locationStyles.deleteModalActions}><button className={locationStyles.deleteCancel} type="button" disabled={Boolean(deletingId)} onClick={() => setPendingDelete(null)}>Batal</button><button className={locationStyles.deleteConfirm} type="button" disabled={Boolean(deletingId)} onClick={() => void remove()}>{deletingId ? 'Menghapus...' : 'Hapus peserta'}</button></div></section></div>}
   </UsersPageShell>;

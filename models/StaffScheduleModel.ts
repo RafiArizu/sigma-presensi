@@ -1,18 +1,40 @@
-import { and, asc, desc, eq, isNull } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { locationInSigmaPresensi as locations, shiftsInSigmaPresensi as shifts } from '../db/schema/schema.js';
 
 export type ShiftStatus = 'Aktif' | 'Non Aktif';
+
+export const ALLOWED_SHIFT_DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
+export type ShiftDay = (typeof ALLOWED_SHIFT_DAYS)[number];
+export const DEFAULT_SHIFT_DAYS: ShiftDay[] = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+const JAKARTA_WEEKDAY_MAP: Record<string, string> = {
+  Monday: 'Senin',
+  Tuesday: 'Selasa',
+  Wednesday: 'Rabu',
+  Thursday: 'Kamis',
+  Friday: 'Jumat',
+  Saturday: 'Sabtu',
+  Sunday: 'Minggu',
+};
 
 export interface StaffScheduleRow {
   shift_id: string;
   nama_shift: string;
   start_shift: string;
   end_shift: string;
+  hari: ShiftDay[];
+  late_tolerance_minutes: number;
+  allow_checkout_outside_radius: boolean;
   shift_status: ShiftStatus;
   location_id: string;
   alamat: string;
   radius_meters: string;
+}
+
+export interface ActiveShiftInfo extends StaffScheduleRow {
+  is_open_today: boolean;
+  today_day: string;
 }
 
 export interface StaffLocationRow {
@@ -24,11 +46,35 @@ export interface StaffLocationRow {
   status: ShiftStatus;
 }
 
+export function normalizeShiftDays(days?: readonly string[] | null): ShiftDay[] {
+  if (!days || days.length === 0) return [...DEFAULT_SHIFT_DAYS];
+  const validSet = new Set(days);
+  const ordered = ALLOWED_SHIFT_DAYS.filter((day) => validSet.has(day));
+  return ordered.length ? ordered : [...DEFAULT_SHIFT_DAYS];
+}
+
+export function jakartaWeekdayName(dateString?: string): string {
+  const target = dateString ? new Date(`${dateString}T12:00:00+07:00`) : new Date();
+  const englishWeekday = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    timeZone: 'Asia/Jakarta',
+  }).format(target);
+  return JAKARTA_WEEKDAY_MAP[englishWeekday] ?? 'Senin';
+}
+
+export function isShiftOperatingOnDate(hari: readonly string[], dateString?: string): boolean {
+  const weekday = jakartaWeekdayName(dateString);
+  return hari.includes(weekday);
+}
+
 const scheduleSelection = {
   shift_id: shifts.id,
   nama_shift: shifts.namaShift,
   start_shift: shifts.startShift,
   end_shift: shifts.endShift,
+  hari: shifts.hari,
+  late_tolerance_minutes: shifts.lateToleranceMinutes,
+  allow_checkout_outside_radius: shifts.allowCheckoutOutsideRadius,
   shift_status: shifts.status,
   location_id: shifts.locationId,
   alamat: locations.alamat,
@@ -44,11 +90,14 @@ const locationSelection = {
   status: locations.status,
 };
 
-const toScheduleRow = (row: typeof scheduleSelection extends never ? never : {
+const toScheduleRow = (row: {
   shift_id: number;
   nama_shift: string;
   start_shift: string;
   end_shift: string;
+  hari: string[];
+  late_tolerance_minutes: number;
+  allow_checkout_outside_radius: boolean;
   shift_status: string;
   location_id: number;
   alamat: string;
@@ -58,6 +107,9 @@ const toScheduleRow = (row: typeof scheduleSelection extends never ? never : {
   nama_shift: row.nama_shift,
   start_shift: row.start_shift,
   end_shift: row.end_shift,
+  hari: normalizeShiftDays(row.hari),
+  late_tolerance_minutes: Number(row.late_tolerance_minutes ?? 5),
+  allow_checkout_outside_radius: Boolean(row.allow_checkout_outside_radius ?? true),
   shift_status: row.shift_status as ShiftStatus,
   location_id: String(row.location_id),
   alamat: row.alamat,
@@ -81,28 +133,68 @@ const toLocationRow = (row: {
 });
 
 export const StaffScheduleModel = {
-  async findAll(staffUserId: string): Promise<{ schedules: StaffScheduleRow[]; locations: StaffLocationRow[] }> {
-    const [scheduleRows, locationRows] = await Promise.all([
+  async findActiveShift(): Promise<ActiveShiftInfo | null> {
+    const rows = await db
+      .select(scheduleSelection)
+      .from(shifts)
+      .innerJoin(locations, eq(locations.id, shifts.locationId))
+      .where(and(
+        isNull(shifts.deletedAt),
+        eq(shifts.status, 'Aktif'),
+        isNull(locations.deletedAt),
+        eq(locations.status, 'Aktif'),
+      ))
+      .orderBy(desc(shifts.updatedAt), desc(shifts.id))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) return null;
+    const schedule = toScheduleRow(row as never);
+    const todayDay = jakartaWeekdayName();
+    return {
+      ...schedule,
+      today_day: todayDay,
+      is_open_today: schedule.hari.includes(todayDay as ShiftDay),
+    };
+  },
+
+  async findAll(_staffUserId: string): Promise<{ schedules: StaffScheduleRow[]; locations: StaffLocationRow[]; activeShift: ActiveShiftInfo | null }> {
+    const [scheduleRows, locationRows, activeShift] = await Promise.all([
       db
         .select(scheduleSelection)
         .from(shifts)
         .innerJoin(locations, eq(locations.id, shifts.locationId))
-        .where(and(eq(shifts.staffUserId, Number(staffUserId)), isNull(shifts.deletedAt)))
-        .orderBy(desc(shifts.createdAt), asc(shifts.namaShift)),
+        .where(isNull(shifts.deletedAt))
+        .orderBy(desc(shifts.status), desc(shifts.createdAt), asc(shifts.namaShift)),
       db
         .select(locationSelection)
         .from(locations)
         .where(and(isNull(locations.deletedAt), eq(locations.status, 'Aktif')))
         .orderBy(asc(locations.alamat)),
+      this.findActiveShift(),
     ]);
 
     return {
       schedules: scheduleRows.map((row) => toScheduleRow(row as never)),
       locations: locationRows.map((row) => toLocationRow(row as never)),
+      activeShift,
     };
   },
 
-  async create(input: { name: string; startTime: string; endTime: string; locationId: number; status: ShiftStatus; staffUserId: string }): Promise<string | null> {
+  async create(input: {
+    name: string;
+    startTime: string;
+    endTime: string;
+    days?: ShiftDay[];
+    lateToleranceMinutes?: number;
+    allowCheckoutOutsideRadius?: boolean;
+    locationId: number;
+    status: ShiftStatus;
+    staffUserId: string;
+  }): Promise<string | null> {
+    const normalizedDays = normalizeShiftDays(input.days);
+    const lateToleranceMinutes = input.lateToleranceMinutes ?? 5;
+    const allowCheckoutOutsideRadius = input.allowCheckoutOutsideRadius ?? true;
     return db.transaction(async (tx) => {
       const availableLocation = await tx
         .select({ id: locations.id })
@@ -110,6 +202,13 @@ export const StaffScheduleModel = {
         .where(and(eq(locations.id, input.locationId), isNull(locations.deletedAt), eq(locations.status, 'Aktif')))
         .limit(1);
       if (!availableLocation[0]) return null;
+
+      if (input.status === 'Aktif') {
+        await tx
+          .update(shifts)
+          .set({ status: 'Non Aktif', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+          .where(and(isNull(shifts.deletedAt), eq(shifts.status, 'Aktif')));
+      }
 
       const result = await tx
         .insert(shifts)
@@ -119,6 +218,9 @@ export const StaffScheduleModel = {
           locationId: input.locationId,
           startShift: input.startTime,
           endShift: input.endTime,
+          hari: normalizedDays,
+          lateToleranceMinutes,
+          allowCheckoutOutsideRadius,
           status: input.status,
         })
         .returning({ id: shifts.id });
@@ -126,7 +228,23 @@ export const StaffScheduleModel = {
     });
   },
 
-  async update(id: string, input: { name: string; startTime: string; endTime: string; locationId: number; status: ShiftStatus; staffUserId: string }): Promise<boolean | null> {
+  async update(
+    id: string,
+    input: {
+      name: string;
+      startTime: string;
+      endTime: string;
+      days?: ShiftDay[];
+      lateToleranceMinutes?: number;
+      allowCheckoutOutsideRadius?: boolean;
+      locationId: number;
+      status: ShiftStatus;
+      staffUserId: string;
+    },
+  ): Promise<boolean | null> {
+    const normalizedDays = normalizeShiftDays(input.days);
+    const lateToleranceMinutes = input.lateToleranceMinutes ?? 5;
+    const allowCheckoutOutsideRadius = input.allowCheckoutOutsideRadius ?? true;
     return db.transaction(async (tx) => {
       const availableLocation = await tx
         .select({ id: locations.id })
@@ -135,6 +253,13 @@ export const StaffScheduleModel = {
         .limit(1);
       if (!availableLocation[0]) return null;
 
+      if (input.status === 'Aktif') {
+        await tx
+          .update(shifts)
+          .set({ status: 'Non Aktif', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+          .where(and(isNull(shifts.deletedAt), eq(shifts.status, 'Aktif'), ne(shifts.id, Number(id))));
+      }
+
       const result = await tx
         .update(shifts)
         .set({
@@ -142,22 +267,24 @@ export const StaffScheduleModel = {
           locationId: input.locationId,
           startShift: input.startTime,
           endShift: input.endTime,
+          hari: normalizedDays,
+          lateToleranceMinutes,
+          allowCheckoutOutsideRadius,
           status: input.status,
-          updatedAt: 'CURRENT_TIMESTAMP(6)',
+          updatedAt: sql`CURRENT_TIMESTAMP(6)`,
         })
-        .where(and(eq(shifts.id, Number(id)), eq(shifts.staffUserId, Number(input.staffUserId)), isNull(shifts.deletedAt)))
+        .where(and(eq(shifts.id, Number(id)), isNull(shifts.deletedAt)))
         .returning({ id: shifts.id });
       return Boolean(result[0]);
     });
   },
 
-  async remove(id: string, staffUserId: string): Promise<boolean> {
+  async remove(id: string, _staffUserId: string): Promise<boolean> {
     const result = await db
       .update(shifts)
-      .set({ status: 'Non Aktif', deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
-      .where(and(eq(shifts.id, Number(id)), eq(shifts.staffUserId, Number(staffUserId)), isNull(shifts.deletedAt)))
+      .set({ status: 'Non Aktif', deletedAt: sql`CURRENT_TIMESTAMP(6)`, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+      .where(and(eq(shifts.id, Number(id)), isNull(shifts.deletedAt)))
       .returning({ id: shifts.id });
     return Boolean(result[0]);
   },
 };
-

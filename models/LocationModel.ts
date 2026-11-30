@@ -1,6 +1,6 @@
-import { and, countDistinct, desc, eq, isNull, sql } from 'drizzle-orm';
+import { and, countDistinct, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { locationInSigmaPresensi as locations, shiftParticipantsInSigmaPresensi as shiftParticipants, workSessionsInSigmaPresensi as workSessions } from '../db/schema/schema.js';
+import { locationInSigmaPresensi as locations, placementsInSigmaPresensi as placements, shiftsInSigmaPresensi as shifts } from '../db/schema/schema.js';
 
 export type LocationStatus = 'Non Aktif' | 'Aktif';
 
@@ -53,18 +53,26 @@ const locationSelection = {
   created_by: locations.createdBy,
   created_at: locations.createdAt,
   deleted_at: locations.deletedAt,
-  participants: countDistinct(shiftParticipants.participantUserId).mapWith(Number),
+  participants: countDistinct(placements.participantUserId).mapWith(Number),
 };
 
 const locationQuery = (condition = isNull(locations.deletedAt)) => db
   .select(locationSelection)
   .from(locations)
-  .leftJoin(workSessions, eq(workSessions.locationId, locations.id))
   .leftJoin(
-    shiftParticipants,
+    shifts,
     and(
-      eq(shiftParticipants.shiftId, workSessions.shiftId),
-      eq(shiftParticipants.participantUserId, workSessions.participantUserId),
+      eq(shifts.locationId, locations.id),
+      eq(shifts.status, 'Aktif'),
+      isNull(shifts.deletedAt),
+    ),
+  )
+  .leftJoin(
+    placements,
+    and(
+      isNotNull(shifts.id),
+      eq(placements.status, 'Aktif'),
+      isNull(placements.deletedAt),
     ),
   )
   .where(condition)

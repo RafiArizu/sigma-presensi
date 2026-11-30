@@ -1,23 +1,104 @@
 import { useEffect, useState } from 'react';
-import UsersPageShell from './usersPageShell';
 
-type UserRecord = { id: string; name: string; email: string | null; role: string; status: string };
+type UserRecord = { id: string; name: string; accountName?: string; email: string | null; phone?: string | null; role: string; status: string; passwordChanged?: boolean };
 type UserDetailCardProps = { userId: string; onClose?: () => void };
+type DetailIconType = 'user' | 'email' | 'phone' | 'program' | 'status';
 
-function initials(name: string) { return name.split(' ').map((part) => part[0]).slice(0, 2).join('').toUpperCase(); }
 function roleLabel(role: string) { return role === 'staff_presensi' ? 'Staff Presensi' : role === 'peserta' ? 'Peserta Prakerin' : role; }
 function statusLabel(status: string) { return status === 'active' ? 'Aktif' : status === 'inactive' ? 'Non Aktif' : status; }
+
+function UserIcon() {
+  return (
+    <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="8" r="3.5" />
+      <path d="M5 20a7 7 0 0 1 14 0" />
+    </svg>
+  );
+}
+
+function DetailIcon({ type }: { type: DetailIconType }) {
+  const paths: Record<DetailIconType, React.ReactNode> = {
+    user: <><circle cx="12" cy="8" r="3.5" /><path d="M5 20a7 7 0 0 1 14 0" /></>,
+    email: <><rect x="3" y="5" width="18" height="14" rx="2" /><path d="m4 7 8 6 8-6" /></>,
+    phone: <><path d="M7 3.5h3l1.2 4-2 1.5a14 14 0 0 0 5.3 5.3l1.5-2 4 1.2v3c0 1.1-.9 2-2 2C10.3 18.5 5.5 13.7 5.5 7c0-1.9.6-3.5 1.5-3.5Z" /></>,
+    program: <><path d="M4 7h16v13H4z" /><path d="M8 7V5h8v2M8 12h8" /></>,
+    status: <><circle cx="12" cy="12" r="9" /><path d="m9 12 2 2 4-4" /></>,
+  };
+  return <svg className="staff-participant-detail-icon-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths[type]}</svg>;
+}
 
 export function UserDetailCard({ userId, onClose }: UserDetailCardProps) {
   const [user, setUser] = useState<UserRecord | null>(null);
   const [error, setError] = useState('');
   useEffect(() => { fetch(`/api/admin/users/${encodeURIComponent(userId)}`, { credentials: 'include' }).then(async (response) => { if (!response.ok) throw new Error('User tidak ditemukan'); return response.json() as Promise<{ user: UserRecord }>; }).then(({ user: record }) => setUser(record)).catch((reason: Error) => setError(reason.message)); }, [userId]);
-  if (error) return <section className="user-detail-modal-card"><div className="user-create-form-heading"><div><span className="admin-kicker">AKUN PENGGUNA</span><h2>Detail user</h2><p className="form-error" role="alert">{error}</p></div></div><div className="form-actions"><button className="secondary-action" type="button" onClick={onClose}>Tutup</button></div></section>;
-  if (!user) return <section className="user-detail-modal-card"><div className="user-create-form-heading"><div><span className="admin-kicker">AKUN PENGGUNA</span><h2>Detail user</h2><p>Memuat data user...</p></div></div></section>;
-  return <section className="user-detail-modal-card"><div className="user-create-form-heading"><div><span className="admin-kicker">PROFIL PENGGUNA</span><h2>Detail akun</h2><p>Identitas dan kewenangan pengguna SIGMA.</p></div><span className={`status-pill status-${user.status}`}>{statusLabel(user.status)}</span></div><div className="user-detail-identity"><div className="user-avatar-large">{initials(user.name)}</div><div><h3>{user.name}</h3><p>{user.email || 'Email belum tersedia'}</p></div></div><div className="user-detail-info-grid"><div><span>Role</span><strong>{roleLabel(user.role)}</strong></div><div><span>Status akun</span><strong>{statusLabel(user.status)}</strong></div><div><span>Scope</span><strong>{user.role === 'super_admin' ? 'Seluruh sistem' : 'Sesuai role'}</strong></div><div><span>Pengelolaan</span><strong>Sesuai kewenangan role</strong></div></div><div className="form-actions"><button className="secondary-action" type="button" onClick={onClose}>Tutup</button><button className="primary-action" type="button" onClick={() => { window.history.pushState({}, '', `/super-admin/users/${user.id}/edit`); window.dispatchEvent(new PopStateEvent('popstate')); }}>Edit user <span aria-hidden="true">↗</span></button></div></section>;
-}
 
-export default function UserDetailPage() {
-  const userId = window.location.pathname.split('/').filter(Boolean).pop() || '';
-  return <UsersPageShell eyebrow="SUPER ADMIN / USERS / DETAIL" title="Detail akses pengguna." description="Periksa identitas, role, dan status akun sebelum melakukan perubahan."><UserDetailCard userId={userId} /></UsersPageShell>;
+  const closeAction = onClose ?? (() => window.history.back());
+  const displayName = user ? (user.accountName ?? user.name) : 'Detail akun';
+
+  if (error) {
+    return (
+      <>
+        <div className="staff-participant-modal-heading">
+          <div>
+            <span className="admin-kicker">DETAIL PENGGUNA</span>
+            <h2 id="detail-user-title">Detail akun</h2>
+          </div>
+          <button type="button" onClick={closeAction} aria-label="Tutup">×</button>
+        </div>
+        <div className="user-detail-body">
+          <p className="form-error" role="alert">{error}</p>
+        </div>
+      </>
+    );
+  }
+
+  if (!user) {
+    return (
+      <>
+        <div className="staff-participant-modal-heading">
+          <div>
+            <span className="admin-kicker">DETAIL PENGGUNA</span>
+            <h2 id="detail-user-title">Detail akun</h2>
+          </div>
+          <button type="button" onClick={closeAction} aria-label="Tutup">×</button>
+        </div>
+        <div className="user-detail-body">
+          <p className="user-detail-loading">Memuat data user...</p>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div className="staff-participant-modal-heading">
+        <div>
+          <span className="admin-kicker">DETAIL PENGGUNA</span>
+          <h2 id="detail-user-title">{displayName}</h2>
+        </div>
+        <button type="button" onClick={closeAction} aria-label="Tutup">×</button>
+      </div>
+      <div className="staff-participant-detail-profile">
+        <span className="staff-participant-profile-icon"><UserIcon /></span>
+        <div>
+          <span>Profil pengguna</span>
+          <strong>{displayName}</strong>
+        </div>
+      </div>
+      {user.passwordChanged !== undefined && (
+        <aside className="staff-participant-note staff-participant-password-note" role="note">
+          <span className="staff-participant-note-mark" aria-hidden="true">!</span>
+          <p>{user.passwordChanged ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>}</p>
+        </aside>
+      )}
+      <div className="staff-participant-detail-grid">
+        <span className="staff-participant-detail-item"><div><small>Nama akun</small><strong>{displayName}</strong></div><DetailIcon type="user" /></span>
+        <span className="staff-participant-detail-item"><div><small>Username</small><strong>{user.name}</strong></div><DetailIcon type="user" /></span>
+        <span className="staff-participant-detail-item"><div><small>Email</small><strong>{user.email || '-'}</strong></div><DetailIcon type="email" /></span>
+        <span className="staff-participant-detail-item"><div><small>No. telepon</small><strong>{user.phone || '-'}</strong></div><DetailIcon type="phone" /></span>
+        <span className="staff-participant-detail-item"><div><small>Role</small><strong>{roleLabel(user.role)}</strong></div><DetailIcon type="program" /></span>
+        <span className="staff-participant-detail-item"><div><small>Status akun</small><strong>{statusLabel(user.status)}</strong></div><DetailIcon type="status" /></span>
+      </div>
+    </>
+  );
 }

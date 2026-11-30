@@ -38,20 +38,6 @@ Root project wajib mengikuti konsep MVC. `views/` adalah aplikasi React/Vite; Mo
 
 Alur dependensi: View mengirim HTTP ke route; middleware memeriksa akses; Controller memanggil service; service menggunakan Model/adapter; Model mengakses PostgreSQL. Browser tidak pernah mengakses PostgreSQL langsung.
 
-## Palet Warna & Desain Antarmuka MVP
-
-Arah visual awal memakai gaya editorial hangat dan responsif, bukan dashboard generik:
-
-- **Canvas** (`#F5F1E8`): latar utama halaman.
-- **Ink** (`#17251F`): teks utama dan heading.
-- **Forest** (`#173D35`): navigasi, border, dan aksi utama.
-- **Terracotta** (`#BD5B37`): aksen status, label, dan perhatian.
-- **Paper** (`#FFFDF8`): kartu dan panel.
-- **Muted** (`#58635D`): teks sekunder dan metadata.
-- **Border** (`#C9C0AE`): garis pemisah dan kontrol form.
-
-UI wajib tetap dapat digunakan pada browser HP dan desktop. State loading, kosong, sukses, gagal, permission kamera/lokasi, sesi habis, dan retry timeout harus terlihat jelas.
-
 ## Prasyarat
 
 - Node.js 24.x dan npm.

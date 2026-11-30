@@ -1,16 +1,19 @@
+import crypto from 'node:crypto';
 import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { pesertaInSigmaPresensi as peserta, placementsInSigmaPresensi as placements, usersInSigmaPresensi as users } from '../db/schema/schema.js';
-import { verifyPassword } from './password.js';
-import { hashPassword } from './password.js';
-
-const defaultParticipantPassword = 'prakerin@vt.net';
-
-function jakartaToday() { return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()); }
+import {
+  auditEventsInSigmaPresensi as auditEvents,
+  pesertaInSigmaPresensi as peserta,
+  placementsInSigmaPresensi as placements,
+  usersInSigmaPresensi as users,
+} from '../db/schema/schema.js';
+import { verifyPassword, hashPassword } from './password.js';
+import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday, type AccountQueryDb } from './accountCredentials.js';
+import { normalizeIndonesianMobilePhone } from './phone.js';
 
 type ParticipantInput = {
   name: string;
-  email?: string | null;
+  email: string;
   phone: string;
   institutionType: 'Sekolah' | 'Perguruan Tinggi';
   institutionName: string;
@@ -20,11 +23,25 @@ type ParticipantInput = {
   userName?: string;
 };
 
+type ParticipantUpdateInput = Partial<ParticipantInput>;
+
+function requireValidParticipantEmail(email: string): string {
+  const normalized = email.trim();
+  if (!normalized) throw Object.assign(new Error('INVALID_PARTICIPANT_EMAIL'), { code: 'INVALID_PARTICIPANT_EMAIL' });
+  return normalized;
+}
+
+function requireNormalizedIndonesianMobile(phone: string): string {
+  const normalized = normalizeIndonesianMobilePhone(phone);
+  if (!normalized) throw Object.assign(new Error('INVALID_PHONE_NUMBER'), { code: 'INVALID_PHONE_NUMBER' });
+  return normalized;
+}
+
 type ParticipantRow = {
   placement_id: bigint;
   participant_user_id: number;
   user_name: string;
-  email: string | null;
+  email: string;
   participant_name: string;
   phone: string;
   institution_type: string;
@@ -34,12 +51,8 @@ type ParticipantRow = {
   end_date: string;
   password_hash: string | null;
   placement_status: string;
+  created_at: string;
 };
-
-function usernameBase(name: string): string {
-  const base = name.normalize('NFKD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 120);
-  return base || 'peserta';
-}
 
 function isDuplicateError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505';
@@ -59,20 +72,21 @@ const participantSelection = {
   start_date: peserta.mulaiPrakerin,
   end_date: peserta.selesaiPrakerin,
   placement_status: sql<'Aktif' | 'Selesai'>`CASE WHEN ${placements.status} = 'Aktif' AND ${peserta.mulaiPrakerin} <= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) AND ${peserta.selesaiPrakerin} >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) THEN 'Aktif' ELSE 'Selesai' END`,
+  created_at: placements.createdAt,
 };
 
-const participantWhere = (placementId: string | null, staffUserId: string) => and(
+const participantWhere = (placementId: string | null, staffUserId?: string | null) => and(
   placementId ? eq(placements.id, BigInt(placementId)) : undefined,
-  eq(placements.staffUserId, Number(staffUserId)),
+  staffUserId ? eq(placements.staffUserId, Number(staffUserId)) : undefined,
   isNull(placements.deletedAt),
   isNull(peserta.deletedAt),
   isNull(users.deletedAt),
   eq(users.role, 'peserta'),
 );
 
-type QueryDb = Pick<typeof db, 'select'>;
+type QueryDb = AccountQueryDb;
 
-const participantQuery = (queryDb: QueryDb, staffUserId: string, placementId: string | null) => queryDb
+const participantQuery = (queryDb: QueryDb, staffUserId: string | null, placementId: string | null) => queryDb
   .select(participantSelection)
   .from(placements)
   .innerJoin(peserta, eq(peserta.userId, placements.participantUserId))
@@ -84,7 +98,7 @@ const toParticipant = async (row: ParticipantRow) => ({
   participant_user_id: String(row.participant_user_id),
   user_name: row.user_name,
   email: row.email,
-  password_changed: row.password_hash ? !(await verifyPassword(row.password_hash, defaultParticipantPassword)) : false,
+  password_changed: row.password_hash ? !(await verifyPassword(row.password_hash, DEFAULT_ACCOUNT_PASSWORD)) : false,
   participant_name: row.participant_name,
   phone: row.phone,
   institution_type: row.institution_type,
@@ -93,43 +107,32 @@ const toParticipant = async (row: ParticipantRow) => ({
   start_date: row.start_date,
   end_date: row.end_date,
   placement_status: row.placement_status,
+  created_at: row.created_at,
 });
 
-async function nextUsername(queryDb: QueryDb, name: string, startDate: string): Promise<string> {
-  const base = `${usernameBase(name)}_${startDate.replaceAll('-', '')}`;
-  for (let suffix = 0; suffix < 1000; suffix += 1) {
-    const candidate = suffix === 0 ? base : `${base}_${suffix + 1}`;
-    const result = await queryDb
-      .select({ id: users.id })
-      .from(users)
-      .where(sql`lower(${users.userName}) = lower(${candidate})`)
-      .limit(1);
-    if (!result[0]) return candidate;
-  }
-  throw new Error('PARTICIPANT_USERNAME_UNAVAILABLE');
-}
-
-export async function listStaffParticipants(staffUserId: string) {
-  const result = await participantQuery(db, staffUserId, null)
+export async function listStaffParticipants(_staffUserId: string) {
+  const result = await participantQuery(db, null, null)
     .orderBy(sql`CASE WHEN ${placements.status} = 'Aktif' AND ${peserta.mulaiPrakerin} <= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) AND ${peserta.selesaiPrakerin} >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) THEN 0 ELSE 1 END`, asc(peserta.namaLengkap));
   return Promise.all(result.map((row) => toParticipant(row as ParticipantRow)));
 }
 
-export async function findStaffParticipant(staffUserId: string, placementId: string) {
-  const result = await participantQuery(db, staffUserId, placementId).limit(1);
+export async function findStaffParticipant(_staffUserId: string, placementId: string) {
+  const result = await participantQuery(db, null, placementId).limit(1);
   return result[0] ? await toParticipant(result[0] as ParticipantRow) : null;
 }
 
 export async function createStaffParticipant(staffUserId: string, input: ParticipantInput) {
+  const normalizedEmail = requireValidParticipantEmail(input.email);
+  const normalizedPhone = requireNormalizedIndonesianMobile(input.phone);
   try {
     const placementId = await db.transaction(async (tx) => {
-      const userName = await nextUsername(tx, input.name, input.startDate);
-      const passwordHash = await hashPassword(defaultParticipantPassword);
+      const userName = await generateUniqueUsername(tx, input.name, jakartaToday(), 'peserta');
+      const passwordHash = await hashPassword(DEFAULT_ACCOUNT_PASSWORD);
       const userResult = await tx
         .insert(users)
         .values({
           userName,
-          email: input.email === '' ? null : input.email ?? null,
+          email: normalizedEmail,
           passwordHash,
           role: 'peserta',
           status: 'active',
@@ -141,7 +144,7 @@ export async function createStaffParticipant(staffUserId: string, input: Partici
       await tx.insert(peserta).values({
         userId: user.id,
         namaLengkap: input.name,
-        noTelp: input.phone,
+        noTelp: normalizedPhone,
         jenisInstitutPendidikan: input.institutionType,
         namaInstitutPendidikan: input.institutionName,
         jenisPrakerin: input.programType,
@@ -163,16 +166,28 @@ export async function createStaffParticipant(staffUserId: string, input: Partici
   }
 }
 
-export async function updateStaffParticipant(staffUserId: string, placementId: string, input: ParticipantInput) {
+function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return date.toISOString().slice(0, 10);
+}
+
+export async function updateStaffParticipant(staffUserId: string, placementId: string, input: ParticipantUpdateInput) {
+  const normalizedEmail = input.email !== undefined ? requireValidParticipantEmail(input.email) : undefined;
+  const normalizedPhone = input.phone !== undefined ? requireNormalizedIndonesianMobile(input.phone) : undefined;
   try {
     const userId = await db.transaction(async (tx) => {
       const ownership = await tx
-        .select({ userId: peserta.userId })
+        .select({
+          userId: peserta.userId,
+          startDate: peserta.mulaiPrakerin,
+          endDate: peserta.selesaiPrakerin,
+          placementStatus: placements.status,
+        })
         .from(placements)
         .innerJoin(peserta, eq(peserta.userId, placements.participantUserId))
         .where(and(
           eq(placements.id, BigInt(placementId)),
-          eq(placements.staffUserId, Number(staffUserId)),
           isNull(placements.deletedAt),
           isNull(peserta.deletedAt),
         ))
@@ -189,27 +204,57 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
           .limit(1);
         if (usernameExists[0]) throw Object.assign(new Error('PARTICIPANT_USERNAME_EXISTS'), { code: 'PARTICIPANT_USERNAME_EXISTS' });
       }
-      await tx
-        .update(users)
-        .set({ ...(input.userName ? { userName: input.userName } : {}), email: input.email === '' ? null : input.email ?? null, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
-        .where(eq(users.id, participantUserId));
+      if (input.userName !== undefined || normalizedEmail !== undefined) {
+        await tx
+          .update(users)
+          .set({
+            ...(input.userName !== undefined ? { userName: input.userName } : {}),
+            ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+            updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+          })
+          .where(eq(users.id, participantUserId));
+      }
+      const nextStartDate = input.startDate ?? row.startDate;
+      const nextEndDate = input.endDate ?? row.endDate;
+      const today = jakartaToday();
+      const nextPlacementStatus: 'Aktif' | 'Selesai' = nextStartDate <= today && nextEndDate >= today ? 'Aktif' : 'Selesai';
       await tx
         .update(peserta)
         .set({
-          namaLengkap: input.name,
-          noTelp: input.phone,
-          jenisInstitutPendidikan: input.institutionType,
-          namaInstitutPendidikan: input.institutionName,
-          jenisPrakerin: input.programType,
-          mulaiPrakerin: input.startDate,
-          selesaiPrakerin: input.endDate,
+          ...(input.name !== undefined ? { namaLengkap: input.name } : {}),
+          ...(normalizedPhone !== undefined ? { noTelp: normalizedPhone } : {}),
+          ...(input.institutionType !== undefined ? { jenisInstitutPendidikan: input.institutionType } : {}),
+          ...(input.institutionName !== undefined ? { namaInstitutPendidikan: input.institutionName } : {}),
+          ...(input.programType !== undefined ? { jenisPrakerin: input.programType } : {}),
+          ...(input.startDate !== undefined ? { mulaiPrakerin: input.startDate } : {}),
+          ...(input.endDate !== undefined ? { selesaiPrakerin: input.endDate } : {}),
           updatedAt: sql`CURRENT_TIMESTAMP(6)`,
         })
         .where(eq(peserta.userId, participantUserId));
       await tx
         .update(placements)
-        .set({ status: input.startDate <= jakartaToday() && input.endDate >= jakartaToday() ? 'Aktif' : 'Selesai', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+        .set({ status: nextPlacementStatus, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
         .where(eq(placements.id, BigInt(placementId)));
+
+      if ((row.endDate < today || row.placementStatus === 'Selesai') && nextPlacementStatus === 'Aktif' && row.endDate < nextEndDate) {
+        const inactiveFrom = shiftIsoDate(row.endDate, 1);
+        if (inactiveFrom < today) {
+          await tx.insert(auditEvents).values({
+            actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
+            authorityScope: 'staff_participants',
+            action: 'participant_period_reactivated',
+            entityType: 'participant_account',
+            entityId: String(participantUserId),
+            requestId: crypto.randomUUID(),
+            safeChanges: {
+              previousEndDate: row.endDate,
+              nextEndDate,
+              inactiveFrom,
+              reactivatedAt: today,
+            },
+          });
+        }
+      }
       return String(participantUserId);
     });
     if (!userId) return null;
@@ -220,12 +265,12 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
   }
 }
 
-export async function removeStaffParticipant(staffUserId: string, placementId: string): Promise<boolean> {
+export async function removeStaffParticipant(_staffUserId: string, placementId: string): Promise<boolean> {
   return db.transaction(async (tx) => {
     const ownership = await tx
       .select({ userId: placements.participantUserId })
       .from(placements)
-      .where(and(eq(placements.id, BigInt(placementId)), eq(placements.staffUserId, Number(staffUserId)), isNull(placements.deletedAt)))
+      .where(and(eq(placements.id, BigInt(placementId)), isNull(placements.deletedAt)))
       .for('update')
       .limit(1);
     const userId = ownership[0]?.userId;
@@ -234,7 +279,7 @@ export async function removeStaffParticipant(staffUserId: string, placementId: s
     await tx
       .update(placements)
       .set({ deletedAt: sql`CURRENT_TIMESTAMP(6)`, status: 'Selesai', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
-      .where(and(eq(placements.id, BigInt(placementId)), eq(placements.staffUserId, Number(staffUserId))));
+      .where(eq(placements.id, BigInt(placementId)));
     const activePlacement = await tx
       .select({ id: placements.id })
       .from(placements)
@@ -248,7 +293,7 @@ export async function removeStaffParticipant(staffUserId: string, placementId: s
   });
 }
 
-export { defaultParticipantPassword };
+export { DEFAULT_ACCOUNT_PASSWORD as defaultParticipantPassword };
 
 
 

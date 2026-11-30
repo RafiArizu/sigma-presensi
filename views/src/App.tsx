@@ -5,11 +5,9 @@ import StaffAttendanceMonitorPage from './pages/Staff/pantau-presensi/pantauPres
 import StaffParticipantsPage from './pages/Staff/peserta/pesertaPenempatanPage';
 import PengajuanIzinPage from './pages/Staff/pengajuan-izin/pengajuanIzinPage';
 import StaffScheduleLocationPage from './pages/Staff/jadwal-lokasi/jadwalLokasiPage';
-import StaffPeriodRecapPage from './pages/Staff/rekap-periode/rekapPeriodePage';
 import DataGovernancePage from './pages/Admin/data-governance/dataGovernancePage';
 import UserListPage from './pages/Admin/users/userListPage';
 import UserCreatePage from './pages/Admin/users/userCreatePage';
-import UserDetailPage from './pages/Admin/users/userDetailPage';
 import UserEditPage from './pages/Admin/users/userEditPage';
 import SettingPage from './pages/Admin/settings/settingPage';
 import LokasiPage from './pages/Admin/lokasi/lokasiPage';
@@ -21,7 +19,7 @@ import ForgetPasswordPage from './pages/Auth/forget-password';
 import ResetPasswordPage from './pages/Auth/reset-password';
 import InstitutPendidikanPage from './pages/Staff/institut-pendidikan/institutPendidikanPage';
 
-type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-recap' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-detail' | 'user-edit' | 'settings' | 'not-found';
+type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'staff-leave' | 'staff-schedule-location' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-edit' | 'settings' | 'not-found';
 
 function getPage(pathname: string): Page {
   const path = pathname.toLowerCase();
@@ -35,7 +33,6 @@ function getPage(pathname: string): Page {
   if (path === '/staff/institut-pendidikan' || path === '/staff/institut-pendidikan/') return 'staff-institutions';
   if (path === '/staff/izin-kehadiran' || path === '/staff/izin-kehadiran/') return 'staff-leave';
   if (path === '/staff/jadwal-lokasi' || path === '/staff/jadwal-lokasi/') return 'staff-schedule-location';
-  if (path === '/staff/rekap-periode' || path === '/staff/rekap-periode/' || path === '/staff/rekap' || path === '/staff/rekap/') return 'staff-recap';
   if (path === '/super-admin/data-governance' || path === '/super-admin/data-governance/') return 'data-governance';
   if (path === '/super-admin/lokasi/create') return 'lokasi-create';
   if (/^\/super-admin\/lokasi\/[^/]+\/edit$/.test(path)) return 'lokasi-edit';
@@ -45,7 +42,6 @@ function getPage(pathname: string): Page {
   if (path === '/super-admin/users/create') return 'user-create';
   if (path === '/super-admin/settings' || path === '/admin/settings' || path === '/peserta/settings') return 'settings';
   if (/^\/super-admin\/users\/[^/]+\/edit$/.test(path)) return 'user-edit';
-  if (/^\/super-admin\/users\/[^/]+$/.test(path)) return 'user-detail';
   return 'not-found';
 }
 
@@ -87,7 +83,6 @@ export function App() {
   if (page === 'admin-institutions') return <InstitutPendidikanPage role='super_admin' />;
   if (page === 'staff-leave') return <PengajuanIzinPage />;
   if (page === 'staff-schedule-location') return <StaffScheduleLocationPage />;
-  if (page === 'staff-recap') return <StaffPeriodRecapPage />;
   if (page === 'data-governance') return <DataGovernancePage />;
   if (page === 'lokasi-create') return <LokasiCreatePage />;
   if (page === 'lokasi-detail') return <LokasiDetailPage />;
@@ -95,7 +90,6 @@ export function App() {
   if (page === 'lokasi') return <LokasiPage />;
   if (page === 'users') return <UserListPage />;
   if (page === 'user-create') return <UserCreatePage />;
-  if (page === 'user-detail') return <UserDetailPage />;
   if (page === 'user-edit') return <UserEditPage />;
   if (page === 'settings') return <SettingPage />;
   return (

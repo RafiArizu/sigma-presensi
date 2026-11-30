@@ -56,8 +56,8 @@ const baseQuery = (condition?: SQL) => db
   .where(and(isNull(institutions.deletedAt), condition));
 
 export const InstitutPendidikanModel = {
-  async findForStaff(staffUserId: string): Promise<InstitutionRow[]> {
-    const rows = await baseQuery(eq(institutions.createdBy, Number(staffUserId))).orderBy(desc(institutions.createdAt));
+  async findForStaff(_staffUserId: string): Promise<InstitutionRow[]> {
+    const rows = await baseQuery().orderBy(desc(institutions.createdAt));
     return rows.map((row) => toRow(row as InstitutionQueryRow));
   },
 
@@ -81,31 +81,26 @@ export const InstitutPendidikanModel = {
     return toRow(record[0] as InstitutionQueryRow);
   },
 
-  async update(id: string, ownerId: string, input: { name: string; type: InstitutionType; status: InstitutionStatus }): Promise<InstitutionRow | null> {
+  async update(id: string, _ownerId: string, input: { name: string; type: InstitutionType; status: InstitutionStatus }): Promise<InstitutionRow | null> {
     const result = await db
       .update(institutions)
       .set({ namaInstitut: normalizeInstitutionName(input.name), jenisInstitut: input.type, status: input.status, updatedAt: new Date().toISOString() })
       .where(and(
         eq(institutions.id, Number(id)),
-        eq(institutions.createdBy, Number(ownerId)),
         isNull(institutions.deletedAt),
       ))
       .returning({ id: institutions.id });
     if (!result[0]) return null;
-    const record = await baseQuery(and(
-      eq(institutions.id, result[0].id),
-      eq(institutions.createdBy, Number(ownerId)),
-    ));
+    const record = await baseQuery(eq(institutions.id, result[0].id));
     return record[0] ? toRow(record[0] as InstitutionQueryRow) : null;
   },
 
-  async remove(id: string, ownerId: string): Promise<boolean> {
+  async remove(id: string, _ownerId: string): Promise<boolean> {
     const result = await db
       .update(institutions)
       .set({ deletedAt: new Date().toISOString(), updatedAt: new Date().toISOString() })
       .where(and(
         eq(institutions.id, Number(id)),
-        eq(institutions.createdBy, Number(ownerId)),
         isNull(institutions.deletedAt),
       ))
       .returning({ id: institutions.id });
