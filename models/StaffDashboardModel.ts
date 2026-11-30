@@ -12,7 +12,13 @@ import {
 } from '../db/schema/schema.js';
 import { StaffScheduleModel, type ActiveShiftInfo } from './StaffScheduleModel.js';
 
-export type TodayParticipantStatus = 'Hadir' | 'Hadir (Telat)' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi';
+export type TodayParticipantStatus =
+  | 'Hadir'
+  | 'Hadir (Telat)'
+  | 'Belum Presensi Pulang'
+  | 'Izin'
+  | 'Tidak Hadir'
+  | 'Belum Presensi';
 
 export type TodayParticipantAttendance = {
   participant_user_id: string;
@@ -152,7 +158,10 @@ export const StaffDashboardModel = {
       const session = sessionMap.get(participant.userId);
       const leave = leaveMap.get(participant.userId);
       const recordStatus = session?.recordStatus ?? null;
-      const isPresent = recordStatus === 'in_progress' || recordStatus === 'completed' || Boolean(session?.checkInAt);
+      const hasCheckIn = recordStatus === 'in_progress' || recordStatus === 'completed' || Boolean(session?.checkInAt);
+      const hasCheckOut = recordStatus === 'completed' || Boolean(session?.checkOutAt);
+      const isPresent = hasCheckIn && hasCheckOut;
+      const hasTrail = isPresent || (hasCheckIn && recordStatus !== null);
 
       let status: TodayParticipantStatus = 'Belum Presensi';
       if (isPresent) {
@@ -161,6 +170,8 @@ export const StaffDashboardModel = {
         status = 'Izin';
       } else if (recordStatus === 'absent') {
         status = 'Tidak Hadir';
+      } else if (hasCheckIn) {
+        status = 'Belum Presensi Pulang';
       }
 
       return {
@@ -172,19 +183,19 @@ export const StaffDashboardModel = {
         program_type: participant.programType,
         phone: participant.phone,
         status,
-        is_late: isPresent ? Boolean(session?.isLate) : false,
-        late_minutes: isPresent ? Number(session?.lateMinutes ?? 0) : 0,
-        late_reason: isPresent ? session?.lateReason ?? null : null,
+        is_late: hasTrail ? Boolean(session?.isLate) : false,
+        late_minutes: hasTrail ? Number(session?.lateMinutes ?? 0) : 0,
+        late_reason: hasTrail ? session?.lateReason ?? null : null,
         leave_type: status === 'Izin' ? leave?.type ?? null : null,
         leave_reason: status === 'Izin' ? leave?.reason ?? null : null,
-        check_in_at: isPresent ? session?.checkInAt ?? null : null,
-        check_out_at: isPresent ? session?.checkOutAt ?? null : null,
+        check_in_at: hasTrail ? session?.checkInAt ?? null : null,
+        check_out_at: hasTrail ? session?.checkOutAt ?? null : null,
         checkout_outside_radius: isPresent ? Boolean(session?.checkoutOutsideRadius) : false,
       };
     });
 
     const presentParticipants = todayParticipants.filter((item) => item.status === 'Hadir' || item.status === 'Hadir (Telat)');
-    const pendingParticipants = todayParticipants.filter((item) => item.status === 'Belum Presensi');
+    const pendingParticipants = todayParticipants.filter((item) => item.status === 'Belum Presensi' || item.status === 'Belum Presensi Pulang');
 
     const participants = todayParticipants.length;
     const checkedIn = presentParticipants.length;

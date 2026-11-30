@@ -288,8 +288,8 @@ export async function ensureTodayWorkSessions(
 }
 
 /**
- * Transitions planned/not_started work_sessions whose shift end_at_utc has passed
- * into cancelled + absent (or cancelled without absent when approved leave exists).
+ * Transitions expired uncompleted work_sessions (planned/not_started or in_progress without check-out)
+ * into cancelled + absent (preserving check-in trail), or cancelled without absent when approved leave exists.
  */
 export async function closeExpiredWorkSessions(
   now: Date = new Date(),
@@ -313,8 +313,9 @@ export async function closeExpiredWorkSessions(
       .from(workSessions)
       .innerJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
       .where(and(
-        eq(workSessions.status, 'planned'),
-        eq(attendanceRecords.status, 'not_started'),
+        inArray(workSessions.status, ['planned', 'in_progress']),
+        inArray(attendanceRecords.status, ['not_started', 'in_progress']),
+        isNull(attendanceRecords.effectiveCheckOutAt),
         lte(workSessions.workDate, today),
         lte(workSessions.endAtUtc, nowIso),
         ...(scopedUserIds ? [inArray(workSessions.participantUserId, scopedUserIds)] : []),

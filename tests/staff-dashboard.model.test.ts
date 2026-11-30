@@ -33,7 +33,7 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
       expect(result.todayParticipants[0]).toEqual(expect.objectContaining({
         participant_user_id: expect.any(String),
         name: expect.any(String),
-        status: expect.stringMatching(/^(Hadir|Hadir \(Telat\)|Izin|Tidak Hadir|Belum Presensi)$/),
+        status: expect.stringMatching(/^(Hadir|Hadir \(Telat\)|Belum Presensi Pulang|Izin|Tidak Hadir|Belum Presensi)$/),
         is_late: expect.any(Boolean),
         late_minutes: expect.any(Number),
       }));
@@ -112,7 +112,7 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
         checkoutLocation: 'in_office',
       })).rejects.toMatchObject({ code: 'CHECKIN_REQUIRED_FOR_CHECKOUT' });
 
-      // 1. Set Hadir
+      // 1. Set Hadir check-in only -> Belum Presensi Pulang until check-out
       const hadirResult = await updateParticipantTodayAttendance({
         staffUserId: staffId,
         participantUserId: createdUserId,
@@ -122,11 +122,11 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
 
       let stats = await StaffDashboardModel.getStats(staffId);
       let row = stats.todayParticipants.find((item) => item.participant_user_id === String(createdUserId));
-      expect(row?.status).toBe('Hadir');
+      expect(row?.status).toBe('Belum Presensi Pulang');
       expect(row?.is_late).toBe(false);
       expect(row?.late_minutes).toBe(0);
 
-      // 2. Set Hadir (Telat) with required lateMinutes & reason
+      // 2. Set Hadir (Telat) with required lateMinutes & reason -> Belum Presensi Pulang with late trail
       const lateResult = await updateParticipantTodayAttendance({
         staffUserId: staffId,
         participantUserId: createdUserId,
@@ -138,16 +138,18 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
 
       stats = await StaffDashboardModel.getStats(staffId);
       row = stats.todayParticipants.find((item) => item.participant_user_id === String(createdUserId));
-      expect(row?.status).toBe('Hadir (Telat)');
+      expect(row?.status).toBe('Belum Presensi Pulang');
       expect(row?.is_late).toBe(true);
       expect(row?.late_minutes).toBe(12);
       expect(row?.late_reason).toBe('Ban bocor di jalan');
 
-      const lateCalendar = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, currentMonth);
-      const lateCalendarDay = lateCalendar?.days.find((day) => day.date === today);
-      expect(lateCalendarDay?.status).toBe('Hadir');
+      const pendingCheckoutCalendar = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, currentMonth);
+      const pendingCheckoutDay = pendingCheckoutCalendar?.days.find((day) => day.date === today);
+      expect(pendingCheckoutDay?.status).toBe('Belum Presensi Pulang');
+      expect(pendingCheckoutDay?.check_in_at).not.toBeNull();
+      expect(pendingCheckoutDay?.late_reason).toBe('Ban bocor di jalan');
 
-      // 2b. Update Presensi Pulang (Di Luar Kantor & Di Kantor)
+      // 2b. Update Presensi Pulang (Di Luar Kantor & Di Kantor) -> completes day as Hadir / Hadir (Telat)
       const outsideCheckoutResult = await updateParticipantTodayAttendance({
         staffUserId: staffId,
         participantUserId: createdUserId,
@@ -159,8 +161,12 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
 
       stats = await StaffDashboardModel.getStats(staffId);
       row = stats.todayParticipants.find((item) => item.participant_user_id === String(createdUserId));
+      expect(row?.status).toBe('Hadir (Telat)');
       expect(row?.check_out_at).not.toBeNull();
       expect(row?.checkout_outside_radius).toBe(true);
+
+      const completedCalendar = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, currentMonth);
+      expect(completedCalendar?.days.find((day) => day.date === today)?.status).toBe('Hadir');
 
       const inOfficeCheckoutResult = await updateParticipantTodayAttendance({
         staffUserId: staffId,

@@ -694,6 +694,22 @@
   color: var(--sigma-navy);
 }
 
+.cellPendingCheckout {
+  border-color: #93c5fd;
+  border-left: 3px solid #0284c7;
+  background: #f0f9ff;
+}
+
+.cellPendingCheckout .dayNumber {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
+.badgePendingCheckout {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
 .cellEmpty {
   border-color: rgba(188, 207, 239, .6);
   background: #fff;
@@ -836,6 +852,51 @@
   font-size: .78rem;
   font-weight: 600;
   letter-spacing: .04em;
+}
+
+.lateCheckoutRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.lateCheckoutRow select {
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 6px;
+  background: var(--sigma-background);
+  color: var(--sigma-text-card);
+  font: inherit;
+  font-size: .7rem;
+}
+
+.lateCheckoutButton {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--sigma-navy);
+  border-radius: 6px;
+  background: var(--sigma-navy);
+  color: #fff;
+  font: inherit;
+  font-size: .7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.lateCheckoutButton:hover:not(:disabled) {
+  background: var(--sigma-sub-navy);
+}
+
+.lateCheckoutButton:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.lateCheckoutError {
+  color: #9e2431;
+  font-size: .66rem;
 }
 
 .stateBox {

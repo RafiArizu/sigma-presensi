@@ -30,10 +30,11 @@ describe('Staff attendance monthly calendar model & controller', () => {
     expect(getMonthDateRange('2024-02')).toEqual({ startDate: '2024-02-01', endDate: '2024-02-29', daysInMonth: 29 });
   });
 
-  it('resolves calendar day statuses strictly from existing attendance_records & absense_request columns', () => {
-    expect(resolveCalendarDayStatus({ hasCheckIn: true, hasApprovedLeave: false, hasSession: true, recordStatus: 'in_progress' })).toBe('Hadir');
-    expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'in_progress' })).toBe('Hadir');
-    expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'completed' })).toBe('Hadir');
+  it('resolves calendar day statuses strictly from completed check-in+check-out and preserves pending checkout vs absent', () => {
+    expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: true, hasApprovedLeave: false, hasSession: true, recordStatus: 'completed' })).toBe('Hadir');
+    expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'in_progress', isToday: true })).toBe('Belum Presensi Pulang');
+    expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'in_progress', isToday: false })).toBe('Tidak Hadir');
+    expect(resolveCalendarDayStatus({ hasCheckIn: false, hasCheckOut: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'completed' })).toBe('Hadir');
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: true, hasSession: false, recordStatus: null })).toBe('Izin');
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'absent' })).toBe('Tidak Hadir');
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'not_started' })).toBe('Belum Presensi');
@@ -78,13 +79,14 @@ describe('Staff attendance monthly calendar model & controller', () => {
       isDeactivationBoundaryDay: false,
     })).toBe('Non Aktif');
 
-    // On deactivation boundary day itself, prior check-in stays Hadir while absent/no check-in becomes Non Aktif.
+    // On deactivation boundary day itself, completed attendance stays Hadir while absent/no check-in becomes Non Aktif.
     const boundaryMatch = findMatchingInactiveInterval('2026-11-10', deactivatedAndReactivated.intervals);
     expect(resolveCalendarDayStatus({
       hasCheckIn: true,
+      hasCheckOut: true,
       hasApprovedLeave: false,
       hasSession: true,
-      recordStatus: 'in_progress',
+      recordStatus: 'completed',
       isAccountInactive: Boolean(boundaryMatch),
       isDeactivationBoundaryDay: true,
     })).toBe('Hadir');

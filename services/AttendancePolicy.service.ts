@@ -18,6 +18,70 @@ export type VerificationLocationEvaluation = {
   message: string;
 };
 
+export type LateCheckoutEligibilityResult = {
+  eligible: boolean;
+  code:
+    | 'ELIGIBLE_H_PLUS_1'
+    | 'ALREADY_CHECKED_OUT'
+    | 'CHECKIN_REQUIRED'
+    | 'NOT_H_PLUS_1'
+    | 'H_PLUS_1_WINDOW_EXPIRED';
+  message: string;
+};
+
+export function shiftIsoDate(isoDate: string, deltaDays: number): string {
+  const [year, month, day] = isoDate.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  return utc.toISOString().slice(0, 10);
+}
+
+/**
+ * Allows missed checkout recovery strictly on H+1 when check-in was recorded
+ * on workDate (H) and check-out has not been completed yet.
+ */
+export function evaluateLateCheckoutEligibility(input: {
+  workDate: string;
+  today: string;
+  hasCheckIn: boolean;
+  hasCheckOut: boolean;
+  recordStatus: string | null;
+}): LateCheckoutEligibilityResult {
+  if (input.hasCheckOut || input.recordStatus === 'completed') {
+    return {
+      eligible: false,
+      code: 'ALREADY_CHECKED_OUT',
+      message: 'Presensi pulang untuk tanggal tersebut sudah tercatat.',
+    };
+  }
+  if (!input.hasCheckIn) {
+    return {
+      eligible: false,
+      code: 'CHECKIN_REQUIRED',
+      message: 'Presensi pulang tertinggal tidak dapat dilakukan karena belum ada presensi masuk.',
+    };
+  }
+  const hPlusOne = shiftIsoDate(input.workDate, 1);
+  if (input.today < hPlusOne) {
+    return {
+      eligible: false,
+      code: 'NOT_H_PLUS_1',
+      message: 'Presensi pulang hari berjalan menggunakan alur pulang reguler, bukan susulan H+1.',
+    };
+  }
+  if (input.today > hPlusOne) {
+    return {
+      eligible: false,
+      code: 'H_PLUS_1_WINDOW_EXPIRED',
+      message: 'Batas waktu presensi pulang tertinggal (H+1) sudah berakhir.',
+    };
+  }
+  return {
+    eligible: true,
+    code: 'ELIGIBLE_H_PLUS_1',
+    message: 'Peserta memenuhi syarat untuk melakukan presensi pulang tertinggal pada H+1.',
+  };
+}
+
 const EARTH_RADIUS_METERS = 6_371_000;
 
 export function calculateDistanceMeters(

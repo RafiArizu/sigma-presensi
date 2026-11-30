@@ -17,6 +17,7 @@ import { buildShiftPolicySnapshot, validateLateCheckInReason } from './Attendanc
 import { jakartaToday } from './accountCredentials.js';
 import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
 import { buildJakartaUtcTimestamp } from './DailyWorkSession.service.js';
+import { submitParticipantMissedCheckout } from './MissedCheckout.service.js';
 
 export type ManagedAttendanceMode = 'check_in' | 'check_out';
 export type ManagedTodayStatusInput = 'hadir' | 'hadir_telat' | 'izin' | 'tidak_hadir';
@@ -26,6 +27,7 @@ export type UpdateTodayAttendanceInput = {
   staffUserId: string;
   participantUserId: number;
   attendanceMode?: ManagedAttendanceMode;
+  workDate?: string;
   status?: ManagedTodayStatusInput;
   lateMinutes?: number;
   reason?: string;
@@ -38,6 +40,22 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
   const today = jakartaToday();
   const staffIdNum = Number(input.staffUserId);
   const participantIdNum = input.participantUserId;
+
+  if (input.workDate && input.workDate !== today) {
+    if (mode !== 'check_out') {
+      throw Object.assign(new Error('INVALID_ATTENDANCE_UPDATE'), { code: 'INVALID_ATTENDANCE_UPDATE' });
+    }
+    if (input.checkoutLocation !== 'in_office' && input.checkoutLocation !== 'outside_office') {
+      throw Object.assign(new Error('INVALID_CHECKOUT_LOCATION'), { code: 'INVALID_CHECKOUT_LOCATION' });
+    }
+    return submitParticipantMissedCheckout({
+      participantUserId: participantIdNum,
+      workDate: input.workDate,
+      actorUserId: Number.isFinite(staffIdNum) ? staffIdNum : undefined,
+      authorityScope: 'staff_presensi',
+      checkoutOutsideRadiusOverride: input.checkoutLocation === 'outside_office',
+    });
+  }
 
   if (mode === 'check_in') {
     if (!input.status) {

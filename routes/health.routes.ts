@@ -10,6 +10,7 @@ import { staffParticipantCreateController, staffParticipantDeleteController, sta
 import { staffScheduleCreateController, staffScheduleDeleteController, staffScheduleUpdateController, staffSchedulesController } from '../controllers/admin/StaffSchedule.controller.js';
 import { locationController } from '../controllers/admin/Location.controller.js';
 import { staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
+import { pesertaMissedCheckoutStatusController, pesertaMissedCheckoutSubmitController } from '../controllers/peserta/MissedCheckout.controller.js';
 
 import { healthController } from '../controllers/Health.controller.js';
 import { requireAuthentication, requireRole } from '../middlewares/auth.middleware.js';
@@ -17,6 +18,7 @@ import { requireAuthentication, requireRole } from '../middlewares/auth.middlewa
 export const healthRouter = Router();
 const superAdminOnly = [requireAuthentication, requireRole('super_admin')];
 const staffOnly = [requireAuthentication, requireRole('staff_presensi')];
+const pesertaOnly = [requireAuthentication, requireRole('peserta')];
 
 healthRouter.get('/health', healthController);
 healthRouter.post('/auth/login', loginController.login);
@@ -40,6 +42,8 @@ healthRouter.get('/staff/institutions', ...staffOnly, staffInstitutPendidikanCon
 healthRouter.post('/staff/institutions', ...staffOnly, staffInstitutPendidikanController.create);
 healthRouter.put('/staff/institutions/:id', ...staffOnly, staffInstitutPendidikanController.update);
 healthRouter.delete('/staff/institutions/:id', ...staffOnly, staffInstitutPendidikanController.remove);
+healthRouter.get('/peserta/missed-checkout', ...pesertaOnly, pesertaMissedCheckoutStatusController);
+healthRouter.post('/peserta/missed-checkout', ...pesertaOnly, pesertaMissedCheckoutSubmitController);
 healthRouter.get('/admin/users', ...superAdminOnly, userController.list);
 healthRouter.get('/admin/users/:id', ...superAdminOnly, userController.detail);
 healthRouter.post('/admin/users', ...superAdminOnly, userController.create);

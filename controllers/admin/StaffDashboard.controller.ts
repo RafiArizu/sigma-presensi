@@ -7,6 +7,7 @@ const participantIdSchema = z.string().regex(/^\d+$/, 'ID peserta tidak valid');
 
 const updateTodayAttendanceSchema = z.object({
   attendanceMode: z.enum(['check_in', 'check_out']).default('check_in'),
+  workDate: z.string().date().optional(),
   status: z.enum(['hadir', 'hadir_telat', 'izin', 'tidak_hadir']).optional(),
   lateMinutes: z.coerce.number().int('Menit telat harus bilangan bulat').min(1).max(720).optional(),
   reason: z.string().trim().max(300, 'Keterangan maksimal 300 karakter').optional(),
@@ -33,7 +34,7 @@ const updateTodayAttendanceSchema = z.object({
 
 function firstValidationError(error: z.ZodError): string {
   const flattened = error.flatten().fieldErrors as Record<string, string[] | undefined>;
-  for (const key of ['attendanceMode', 'checkoutLocation', 'lateMinutes', 'reason', 'status', 'leaveType']) {
+  for (const key of ['attendanceMode', 'workDate', 'checkoutLocation', 'lateMinutes', 'reason', 'status', 'leaveType']) {
     if (flattened[key]?.[0]) return flattened[key]![0];
   }
   return 'Data pembaruan presensi tidak valid';
@@ -97,6 +98,17 @@ export const staffTodayAttendanceUpdateController: RequestHandler = async (reque
     }
     if (code === 'INVALID_CHECKOUT_LOCATION') {
       response.status(400).json({ code, message: 'Lokasi absen pulang wajib dipilih (Di Kantor atau Di Luar Kantor).' });
+      return;
+    }
+    if (code === 'INVALID_ATTENDANCE_UPDATE') {
+      response.status(400).json({ code, message: 'Pembaruan tanggal sebelumnya hanya diizinkan untuk presensi pulang susulan H+1.' });
+      return;
+    }
+    if (code === 'CHECKIN_REQUIRED' || code === 'ALREADY_CHECKED_OUT' || code === 'H_PLUS_1_WINDOW_EXPIRED' || code === 'NOT_H_PLUS_1' || code === 'H_PLUS_1_LEAVE_CONFLICT') {
+      const message = error instanceof Error && error.message && error.message !== code
+        ? error.message
+        : 'Presensi pulang susulan hanya berlaku untuk tanggal H+1 yang sudah presensi masuk.';
+      response.status(400).json({ code, message });
       return;
     }
     next(error);

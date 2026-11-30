@@ -11,11 +11,14 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 
+import { evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
+
 export type CalendarDayStatus =
   | 'Hadir'
   | 'Izin'
   | 'Tidak Hadir'
   | 'Belum Presensi'
+  | 'Belum Presensi Pulang'
   | 'Non Aktif'
   | 'Tidak Ada Jadwal';
 
@@ -60,6 +63,8 @@ export type CalendarDayRecord = {
   checkout_outside_radius: boolean;
   leave_type: string | null;
   leave_reason: string | null;
+  attendance_note: string | null;
+  can_late_checkout: boolean;
 };
 
 export type StaffAttendanceCalendarData = {
@@ -243,22 +248,34 @@ export function findMatchingInactiveInterval(
 
 export function resolveCalendarDayStatus(input: {
   hasCheckIn: boolean;
+  hasCheckOut?: boolean;
   hasApprovedLeave: boolean;
   hasSession: boolean;
   recordStatus: string | null;
   isAccountInactive?: boolean;
   isDeactivationBoundaryDay?: boolean;
   isBeforeStartDate?: boolean;
+  isToday?: boolean;
 }): CalendarDayStatus {
-  const hasPresentAttendance =
-    input.hasCheckIn || input.recordStatus === 'in_progress' || input.recordStatus === 'completed';
+  const hasCompleteAttendance =
+    input.recordStatus === 'completed' || (input.hasCheckIn && Boolean(input.hasCheckOut));
+  const hasPartialCheckIn =
+    !hasCompleteAttendance && (input.hasCheckIn || input.recordStatus === 'in_progress');
   const allowRecordedOutcome = !input.isAccountInactive || Boolean(input.isDeactivationBoundaryDay);
 
-  if (allowRecordedOutcome && hasPresentAttendance) return 'Hadir';
+  if (allowRecordedOutcome && hasCompleteAttendance) return 'Hadir';
   if (allowRecordedOutcome && input.hasApprovedLeave) return 'Izin';
-  if (input.isAccountInactive) return 'Non Aktif';
+  if (input.isAccountInactive) {
+    if (input.isDeactivationBoundaryDay && hasPartialCheckIn) {
+      return input.isToday === false ? 'Tidak Hadir' : 'Belum Presensi Pulang';
+    }
+    return 'Non Aktif';
+  }
   if (input.isBeforeStartDate) return 'Tidak Ada Jadwal';
   if (input.recordStatus === 'absent') return 'Tidak Hadir';
+  if (hasPartialCheckIn) {
+    return input.isToday === false ? 'Tidak Hadir' : 'Belum Presensi Pulang';
+  }
   if (input.hasSession) return 'Belum Presensi';
   return 'Tidak Ada Jadwal';
 }
@@ -508,12 +525,14 @@ export const StaffAttendanceCalendarModel = {
 
       const status = resolveCalendarDayStatus({
         hasCheckIn: Boolean(session?.checkInAt),
+        hasCheckOut: Boolean(session?.checkOutAt),
         hasApprovedLeave: Boolean(leave),
         hasSession: Boolean(session),
         recordStatus: session?.recordStatus ?? null,
         isAccountInactive,
         isDeactivationBoundaryDay,
         isBeforeStartDate: date < selectedParticipant.start_date,
+        isToday: date >= today,
       });
 
       if (status === 'Hadir') {
@@ -525,23 +544,52 @@ export const StaffAttendanceCalendarModel = {
       } else if (status === 'Tidak Hadir') {
         summary.tidakHadir += 1;
         summary.totalTerjadwal += 1;
-      } else if (status === 'Belum Presensi') {
+      } else if (status === 'Belum Presensi' || status === 'Belum Presensi Pulang') {
         summary.belumPresensi += 1;
         summary.totalTerjadwal += 1;
+      }
+
+      const preserveAttendanceTrail =
+        status === 'Hadir'
+        || status === 'Belum Presensi Pulang'
+        || (status === 'Tidak Hadir' && Boolean(session));
+
+      const canLateCheckout = Boolean(
+        !isAccountInactive
+        && !leave
+        && date >= selectedParticipant.start_date
+        && evaluateLateCheckoutEligibility({
+          workDate: date,
+          today,
+          hasCheckIn: Boolean(session?.checkInAt),
+          hasCheckOut: Boolean(session?.checkOutAt),
+          recordStatus: session?.recordStatus ?? null,
+        }).eligible,
+      );
+
+      let attendanceNote: string | null = null;
+      if (status === 'Belum Presensi Pulang') {
+        attendanceNote = 'Sudah presensi masuk, belum melakukan presensi pulang';
+      } else if (status === 'Tidak Hadir' && (session?.checkInAt || session?.recordStatus === 'in_progress')) {
+        attendanceNote = canLateCheckout
+          ? 'Presensi masuk tercatat, belum presensi pulang (masih dalam batas H+1)'
+          : 'Presensi masuk tercatat, tidak melakukan presensi pulang';
       }
 
       days.push({
         date,
         day,
         status,
-        check_in_at: status === 'Hadir' ? session?.checkInAt ?? null : null,
-        check_out_at: status === 'Hadir' ? session?.checkOutAt ?? null : null,
-        is_late: status === 'Hadir' ? Boolean(session?.isLate) : false,
-        late_minutes: status === 'Hadir' ? Number(session?.lateMinutes ?? 0) : 0,
-        late_reason: status === 'Hadir' ? session?.lateReason ?? null : null,
+        check_in_at: preserveAttendanceTrail ? session?.checkInAt ?? null : null,
+        check_out_at: preserveAttendanceTrail ? session?.checkOutAt ?? null : null,
+        is_late: preserveAttendanceTrail ? Boolean(session?.isLate) : false,
+        late_minutes: preserveAttendanceTrail ? Number(session?.lateMinutes ?? 0) : 0,
+        late_reason: preserveAttendanceTrail ? session?.lateReason ?? null : null,
         checkout_outside_radius: status === 'Hadir' ? Boolean(session?.checkoutOutsideRadius) : false,
         leave_type: status === 'Izin' ? leave?.type ?? null : null,
         leave_reason: status === 'Izin' ? leave?.reason ?? null : null,
+        attendance_note: attendanceNote,
+        can_late_checkout: canLateCheckout,
       });
     }
 

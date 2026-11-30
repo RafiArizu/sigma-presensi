@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import styles from '../../../styles/AttendanceCalendarCard.module.css';
 
-type CalendarDayStatus = 'Hadir' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi' | 'Non Aktif' | 'Tidak Ada Jadwal';
+type CalendarDayStatus = 'Hadir' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi' | 'Belum Presensi Pulang' | 'Non Aktif' | 'Tidak Ada Jadwal';
 
 type CalendarParticipantOption = {
   participant_user_id: string;
@@ -29,6 +29,8 @@ type CalendarDayRecord = {
   checkout_outside_radius?: boolean;
   leave_type: string | null;
   leave_reason: string | null;
+  attendance_note?: string | null;
+  can_late_checkout?: boolean;
 };
 
 type CalendarResponse = {
@@ -59,6 +61,7 @@ const STATUS_STYLE_MAP: Record<CalendarDayStatus, StatusMeta> = {
   'Izin': { cellClass: styles.cellLeave, badgeClass: styles.badgeLeave, label: 'Izin' },
   'Tidak Hadir': { cellClass: styles.cellAbsent, badgeClass: styles.badgeAbsent, label: 'Tidak Hadir' },
   'Belum Presensi': { cellClass: styles.cellPending, badgeClass: styles.badgePending, label: 'Belum' },
+  'Belum Presensi Pulang': { cellClass: styles.cellPendingCheckout, badgeClass: styles.badgePendingCheckout, label: 'Belum Pulang' },
   'Non Aktif': { cellClass: styles.cellInactive, badgeClass: styles.badgeInactive, label: 'Non Aktif' },
   'Tidak Ada Jadwal': { cellClass: styles.cellEmpty, badgeClass: '', label: '' },
 };
@@ -319,7 +322,13 @@ function ParticipantSearchDropdown({
   );
 }
 
-export default function AttendanceCalendarCard({ refreshTrigger = 0 }: { refreshTrigger?: number }) {
+export default function AttendanceCalendarCard({
+  refreshTrigger = 0,
+  onAttendanceUpdated,
+}: {
+  refreshTrigger?: number;
+  onAttendanceUpdated?: () => void;
+}) {
   const [month, setMonth] = useState<string>(getCurrentJakartaMonth);
   const [participantId, setParticipantId] = useState<string>('');
   const [data, setData] = useState<CalendarResponse | null>(null);
@@ -327,6 +336,9 @@ export default function AttendanceCalendarCard({ refreshTrigger = 0 }: { refresh
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string>('');
   const [reloadTick, setReloadTick] = useState<number>(0);
+  const [lateCheckoutLocation, setLateCheckoutLocation] = useState<'in_office' | 'outside_office'>('in_office');
+  const [lateCheckoutSaving, setLateCheckoutSaving] = useState<boolean>(false);
+  const [lateCheckoutError, setLateCheckoutError] = useState<string>('');
 
   useEffect(() => {
     const controller = new AbortController();
@@ -646,6 +658,12 @@ export default function AttendanceCalendarCard({ refreshTrigger = 0 }: { refresh
                     <strong>Di luar area kantor</strong>
                   </div>
                 )}
+                {activeDay.attendance_note && (
+                  <div className={styles.detailItem}>
+                    <span>Keterangan presensi</span>
+                    <strong>{activeDay.attendance_note}</strong>
+                  </div>
+                )}
                 {activeDay.leave_type && (
                   <div className={styles.detailItem}>
                     <span>Keterangan izin</span>
@@ -659,6 +677,59 @@ export default function AttendanceCalendarCard({ refreshTrigger = 0 }: { refresh
                   <div className={styles.detailItem}>
                     <span>Keterangan</span>
                     <strong>Akun Non Aktif (tidak terhitung Tidak Hadir)</strong>
+                  </div>
+                )}
+                {activeDay.can_late_checkout && (
+                  <div className={styles.detailItem}>
+                    <span>Pulang Susulan H+1</span>
+                    <div className={styles.lateCheckoutRow}>
+                      <select
+                        aria-label="Lokasi absen pulang susulan H+1"
+                        value={lateCheckoutLocation}
+                        disabled={lateCheckoutSaving}
+                        onChange={(event) => {
+                          setLateCheckoutError('');
+                          setLateCheckoutLocation(event.target.value as 'in_office' | 'outside_office');
+                        }}
+                      >
+                        <option value="in_office">Di Kantor</option>
+                        <option value="outside_office">Di Luar Kantor</option>
+                      </select>
+                      <button
+                        type="button"
+                        className={styles.lateCheckoutButton}
+                        disabled={lateCheckoutSaving}
+                        onClick={async () => {
+                          setLateCheckoutSaving(true);
+                          setLateCheckoutError('');
+                          try {
+                            const response = await fetch(`/api/staff/attendance-today/${selectedParticipant.participant_user_id}`, {
+                              method: 'PUT',
+                              credentials: 'include',
+                              headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({
+                                attendanceMode: 'check_out',
+                                workDate: activeDay.date,
+                                checkoutLocation: lateCheckoutLocation,
+                              }),
+                            });
+                            const body = await response.json().catch(() => ({})) as { message?: string };
+                            if (!response.ok) {
+                              throw new Error(typeof body.message === 'string' ? body.message : 'Gagal menyimpan presensi pulang H+1');
+                            }
+                            setReloadTick((tick) => tick + 1);
+                            onAttendanceUpdated?.();
+                          } catch (reason) {
+                            setLateCheckoutError(reason instanceof Error ? reason.message : 'Gagal menyimpan presensi pulang H+1');
+                          } finally {
+                            setLateCheckoutSaving(false);
+                          }
+                        }}
+                      >
+                        {lateCheckoutSaving ? 'Menyimpan...' : 'Catat Pulang H+1'}
+                      </button>
+                    </div>
+                    {lateCheckoutError && <small className={styles.lateCheckoutError}>{lateCheckoutError}</small>}
                   </div>
                 )}
               </div>

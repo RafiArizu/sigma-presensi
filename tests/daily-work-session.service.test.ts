@@ -79,19 +79,45 @@ describe('Daily work session generator & expiry closer (single source of truth =
         expect(monthBeforeClose?.days.find((d) => d.date === '2099-01-02')?.status).toBe('Tidak Ada Jadwal');
         expect(monthBeforeClose?.days.find((d) => d.date === '2099-01-05')?.status).toBe('Belum Presensi');
 
-        // 3. After shift end_at_utc passes, planned/not_started automatically closes to absent (Tidak Hadir).
+        // 3. Checked-in without check-out on operating day shows Belum Presensi Pulang, then after end_at_utc closes to Tidak Hadir while keeping check-in trail.
         const [sessionRow] = await db
-          .select({ endAtUtc: workSessions.endAtUtc })
+          .select({ id: workSessions.id, endAtUtc: workSessions.endAtUtc })
           .from(workSessions)
           .where(and(eq(workSessions.participantUserId, createdUserId), eq(workSessions.workDate, '2099-01-05')))
           .limit(1);
+
+        await db
+          .update(workSessions)
+          .set({ status: 'in_progress' })
+          .where(eq(workSessions.id, sessionRow!.id));
+        await db
+          .update(attendanceRecords)
+          .set({
+            status: 'in_progress',
+            effectiveCheckInAt: '2099-01-05T01:10:00.000Z',
+            isLate: true,
+            lateMinutes: 10,
+            lateReason: 'Hujan deras',
+          })
+          .where(eq(attendanceRecords.workSessionId, sessionRow!.id));
+
+        const midDayRecap = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, '2099-01');
+        const midDayEntry = midDayRecap?.days.find((d) => d.date === '2099-01-05');
+        expect(midDayEntry?.status).toBe('Belum Presensi Pulang');
+        expect(midDayEntry?.attendance_note).toBe('Sudah presensi masuk, belum melakukan presensi pulang');
         const afterShiftEnd = new Date(new Date(sessionRow!.endAtUtc).getTime() + 60_000);
 
         const closeResult = await closeExpiredWorkSessions(afterShiftEnd, { participantUserIds: [createdUserId] });
         expect(closeResult.closedAbsentCount).toBe(1);
 
         const monthAfterClose = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, '2099-01');
-        expect(monthAfterClose?.days.find((d) => d.date === '2099-01-05')?.status).toBe('Tidak Hadir');
+        const closedDay = monthAfterClose?.days.find((d) => d.date === '2099-01-05');
+        expect(closedDay?.status).toBe('Tidak Hadir');
+        expect(closedDay?.check_in_at).not.toBeNull();
+        expect(closedDay?.is_late).toBe(true);
+        expect(closedDay?.late_minutes).toBe(10);
+        expect(closedDay?.late_reason).toBe('Hujan deras');
+        expect(closedDay?.attendance_note).toBe('Presensi masuk tercatat, tidak melakukan presensi pulang');
       }
     } finally {
       if (createdUserId) {

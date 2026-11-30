@@ -7,7 +7,7 @@ import { formatShiftDaysSummary, type ShiftDay } from '../jadwal-lokasi/jadwalLo
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import '../../../styles/AdminDashboard.css';
 
-type TodayParticipantStatus = 'Hadir' | 'Hadir (Telat)' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi';
+type TodayParticipantStatus = 'Hadir' | 'Hadir (Telat)' | 'Belum Presensi Pulang' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi';
 type AttendanceModeValue = 'check_in' | 'check_out';
 type UpdateStatusValue = 'hadir' | 'hadir_telat' | 'izin' | 'tidak_hadir';
 type LeaveTypeOption = 'Izin' | 'Sakit' | 'Cuti';
@@ -90,6 +90,7 @@ function formatClock(value: string | null): string {
 function statusPillClass(status: TodayParticipantStatus): string {
   if (status === 'Hadir') return 'staff-monitor-status staff-monitor-status-present';
   if (status === 'Hadir (Telat)') return 'staff-monitor-status staff-monitor-status-late';
+  if (status === 'Belum Presensi Pulang') return 'staff-monitor-status staff-monitor-status-pending-checkout';
   if (status === 'Izin') return 'staff-monitor-status staff-monitor-status-leave';
   if (status === 'Tidak Hadir') return 'staff-monitor-status staff-monitor-status-absent';
   return 'staff-monitor-status staff-monitor-status-pending';
@@ -107,6 +108,16 @@ function formatStatusLabel(participant: TodayParticipant): string {
 
 function initialUpdateForm(participant: TodayParticipant, defaultTolerance: number): UpdateFormState {
   const checkoutLocation: CheckoutLocationOption = participant.checkout_outside_radius ? 'outside_office' : 'in_office';
+  if (participant.status === 'Belum Presensi Pulang') {
+    return {
+      attendanceMode: 'check_out',
+      status: participant.is_late ? 'hadir_telat' : 'hadir',
+      lateMinutes: Math.max(1, participant.late_minutes || defaultTolerance || 5),
+      reason: participant.late_reason ?? '',
+      leaveType: 'Izin',
+      checkoutLocation,
+    };
+  }
   if (participant.status === 'Hadir (Telat)') {
     return {
       attendanceMode: 'check_in',
@@ -367,6 +378,7 @@ export default function StaffAttendanceMonitorPage() {
                 <option value="all">Semua status</option>
                 <option value="Hadir">Hadir</option>
                 <option value="Hadir (Telat)">Hadir (Telat)</option>
+                <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
                 <option value="Izin">Izin</option>
                 <option value="Tidak Hadir">Tidak Hadir</option>
                 <option value="Belum Presensi">Belum Presensi</option>
@@ -399,6 +411,12 @@ export default function StaffAttendanceMonitorPage() {
                           <span className={statusPillClass(participant.status)}>
                             {formatStatusLabel(participant)}
                           </span>
+                          {participant.status === 'Belum Presensi Pulang' && participant.is_late && (
+                            <small>Telat {participant.late_minutes} mnt</small>
+                          )}
+                          {participant.status === 'Tidak Hadir' && participant.check_in_at && (
+                            <small>Masuk tercatat · Tidak pulang</small>
+                          )}
                         </td>
                         <td>
                           <strong>Masuk {formatClock(participant.check_in_at)}</strong>
@@ -462,7 +480,7 @@ export default function StaffAttendanceMonitorPage() {
           </aside>
         </section>
 
-        <AttendanceCalendarCard refreshTrigger={calendarRefreshTrigger} />
+        <AttendanceCalendarCard refreshTrigger={calendarRefreshTrigger} onAttendanceUpdated={() => { void loadStats(); }} />
       </div>
 
       {viewParticipant && (
@@ -531,7 +549,15 @@ export default function StaffAttendanceMonitorPage() {
                   <div>
                     <small>Keterangan</small>
                     <strong>
-                      {viewParticipant.late_reason || viewParticipant.leave_reason || (viewParticipant.checkout_outside_radius ? 'Pulang di luar area kantor' : '-')}
+                      {viewParticipant.late_reason
+                        || viewParticipant.leave_reason
+                        || (viewParticipant.status === 'Tidak Hadir' && viewParticipant.check_in_at
+                          ? 'Presensi masuk tercatat, tidak melakukan presensi pulang'
+                          : viewParticipant.status === 'Belum Presensi Pulang'
+                            ? 'Sudah presensi masuk, menunggu presensi pulang'
+                            : viewParticipant.check_out_at
+                              ? (viewParticipant.checkout_outside_radius ? 'Pulang di luar area kantor' : 'Pulang di area kantor')
+                              : '-')}
                     </strong>
                   </div>
                 </span>

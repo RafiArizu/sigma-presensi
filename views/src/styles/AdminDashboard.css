@@ -7411,6 +7411,11 @@ body::-webkit-scrollbar {
   color: var(--sigma-navy);
 }
 
+.staff-monitor-status-pending-checkout {
+  background: #e0f2fe;
+  color: #0369a1;
+}
+
 .staff-monitor-actions {
   display: flex;
   flex-wrap: nowrap;
