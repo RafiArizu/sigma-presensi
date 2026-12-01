@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
-import LocationMap from '../../../components/LocationMap';
 import styles from '../../../styles/PresensiPage.module.css';
 
 type ShiftInfo = {
@@ -111,21 +110,6 @@ function formatClock(timestamp: string | null): string {
   const date = new Date(timestamp);
   if (Number.isNaN(date.getTime())) return '-';
   return `${new Intl.DateTimeFormat('id-ID', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(date)} WIB`;
-}
-
-function calculatePreviewDistanceMeters(
-  originLat: number,
-  originLng: number,
-  targetLat: number,
-  targetLng: number,
-): number {
-  const toRad = (deg: number) => (deg * Math.PI) / 180;
-  const dLat = toRad(targetLat - originLat);
-  const dLon = toRad(targetLng - originLng);
-  const a =
-    Math.sin(dLat / 2) ** 2
-    + Math.cos(toRad(originLat)) * Math.cos(toRad(targetLat)) * Math.sin(dLon / 2) ** 2;
-  return Math.round(6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
 function statusPillClass(status: string): string {
@@ -250,16 +234,6 @@ export default function PesertaPresensiPage() {
     const deadline = new Date(`${data.today.work_date}T${normalized}+07:00`).getTime() + shift.late_tolerance_minutes * 60_000;
     return Date.now() > deadline;
   }, [actionMode, data]);
-
-  const previewDistanceMeters = useMemo(() => {
-    if (!geo || !data?.today.active_shift) return null;
-    return calculatePreviewDistanceMeters(
-      Number(data.today.active_shift.location_latitude),
-      Number(data.today.active_shift.location_longitude),
-      geo.latitude,
-      geo.longitude,
-    );
-  }, [data, geo]);
 
   const visibleHistory = useMemo(() => {
     const rows = data?.history ?? [];
@@ -567,20 +541,8 @@ export default function PesertaPresensiPage() {
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
         {actionMode ? (
-          <section className={styles.attendanceGrid} aria-label="Formulir presensi hari ini">
-            <article className={styles.card}>
-              <div className={styles.cardHeading}>
-                <div>
-                  <span className={styles.kicker}>LANGKAH 1 · KAMERA</span>
-                  <h2>Foto bukti ({actionMode === 'check_in' ? 'Masuk' : 'Pulang'})</h2>
-                </div>
-                {actionMode === 'check_out' && data?.today.check_in_at && (
-                  <span className={`${styles.statusPill} ${styles.toneOk}`}>
-                    Masuk {formatClock(data.today.check_in_at)}
-                  </span>
-                )}
-              </div>
-
+          <section className={styles.card} aria-label="Formulir presensi hari ini">
+            <div className={styles.cameraWorkspace}>
               <div className={styles.cameraStage}>
                 {photoDataUrl ? (
                   <img className={styles.photoPreview} src={photoDataUrl} alt="Pratinjau foto bukti presensi" />
@@ -604,129 +566,101 @@ export default function PesertaPresensiPage() {
                 <canvas ref={canvasRef} className={styles.hiddenCanvas} />
               </div>
 
-              <p className={styles.subtleCaption}>
-                {photoDataUrl
-                  ? 'Tekan ikon ulangi untuk foto ulang atau ikon ceklis untuk konfirmasi & mencatat presensi.'
-                  : 'Foto disimpan privat sebagai bukti dokumentasi kehadiran, bukan pengenalan biometrik wajah.'}
-              </p>
+              <div className={styles.cameraPanel}>
+                <div className={styles.cardHeading}>
+                  <div>
+                    <span className={styles.kicker}>KAMERA PRESENSI</span>
+                    <h2>Foto bukti ({actionMode === 'check_in' ? 'Masuk' : 'Pulang'})</h2>
+                  </div>
+                  {actionMode === 'check_out' && data?.today.check_in_at && (
+                    <span className={`${styles.statusPill} ${styles.toneOk}`}>
+                      Masuk {formatClock(data.today.check_in_at)}
+                    </span>
+                  )}
+                </div>
 
-              {cameraError && <p className={styles.feedbackError} role="alert">{cameraError}</p>}
+                <p className={styles.subtleCaption}>
+                  {photoDataUrl
+                    ? 'Tekan ikon ulangi untuk foto ulang atau ikon ceklis untuk konfirmasi presensi.'
+                    : 'Foto disimpan privat sebagai bukti dokumentasi kehadiran, bukan pengenalan biometrik wajah.'}
+                </p>
 
-              <div className={styles.actionRow}>
-                {!cameraActive && !photoDataUrl && (
-                  <button type="button" className={styles.primaryButton} onClick={() => void startCamera()}>
-                    Buka kamera
-                  </button>
-                )}
-                {cameraActive && (
-                  <>
-                    <button type="button" className={styles.primaryButton} onClick={capturePhoto}>
-                      Ambil foto
-                    </button>
-                    <button type="button" className={styles.secondaryButton} onClick={stopCameraStream}>
-                      Matikan kamera
-                    </button>
-                  </>
-                )}
-                {photoDataUrl && (
-                  <>
+                {cameraError && <p className={styles.feedbackError} role="alert">{cameraError}</p>}
+
+                {geoError && (
+                  <div className={styles.geoAlertBox}>
+                    <p className={styles.feedbackError} role="alert">{geoError}</p>
                     <button
                       type="button"
-                      className={`${styles.iconActionButton} ${styles.iconButtonRetry}`}
-                      onClick={() => void startCamera()}
-                      disabled={submitting}
-                      aria-label="Ulangi foto"
-                      title="Ulangi foto"
+                      className={styles.secondaryButton}
+                      onClick={detectLocation}
+                      disabled={geoLoading || submitting}
                     >
-                      <Icon name="retry" />
+                      {geoLoading ? 'Mendeteksi...' : 'Coba deteksi lokasi'}
                     </button>
-                    <button
-                      type="button"
-                      className={`${styles.iconActionButton} ${styles.iconButtonConfirm}`}
-                      onClick={() => void submitAttendance()}
-                      disabled={submitting}
-                      aria-busy={submitting}
-                      aria-label={submitting ? 'Memproses presensi' : 'Konfirmasi foto dan catat presensi'}
-                      title={submitting ? 'Memproses presensi...' : 'Konfirmasi foto & presensi'}
-                    >
-                      <Icon name="check" />
-                    </button>
-                  </>
+                  </div>
                 )}
-              </div>
-            </article>
 
-            <article className={styles.card}>
-              <div className={styles.cardHeading}>
-                <div>
-                  <span className={styles.kicker}>LANGKAH 2 · LOKASI</span>
-                  <h2>Validasi GPS &amp; jarak kantor</h2>
+                {showLateField && (
+                  <label className={styles.lateField} htmlFor="peserta-late-reason">
+                    <span>Keterangan keterlambatan (wajib)</span>
+                    <textarea
+                      id="peserta-late-reason"
+                      ref={lateReasonRef}
+                      className={styles.lateTextarea}
+                      rows={3}
+                      maxLength={300}
+                      value={lateReason}
+                      onChange={(event) => setLateReason(event.target.value)}
+                      placeholder="Jelaskan alasan keterlambatan presensi masuk..."
+                    />
+                  </label>
+                )}
+
+                <div className={styles.actionRow}>
+                  {!cameraActive && !photoDataUrl && (
+                    <button type="button" className={styles.primaryButton} onClick={() => void startCamera()}>
+                      Buka kamera
+                    </button>
+                  )}
+                  {cameraActive && (
+                    <>
+                      <button type="button" className={styles.primaryButton} onClick={capturePhoto}>
+                        Ambil foto
+                      </button>
+                      <button type="button" className={styles.secondaryButton} onClick={stopCameraStream}>
+                        Matikan kamera
+                      </button>
+                    </>
+                  )}
+                  {photoDataUrl && (
+                    <>
+                      <button
+                        type="button"
+                        className={`${styles.iconActionButton} ${styles.iconButtonRetry}`}
+                        onClick={() => void startCamera()}
+                        disabled={submitting}
+                        aria-label="Ulangi foto"
+                        title="Ulangi foto"
+                      >
+                        <Icon name="retry" />
+                      </button>
+                      <button
+                        type="button"
+                        className={`${styles.iconActionButton} ${styles.iconButtonConfirm}`}
+                        onClick={() => void submitAttendance()}
+                        disabled={submitting}
+                        aria-busy={submitting}
+                        aria-label={submitting ? 'Memproses presensi' : 'Konfirmasi foto dan catat presensi'}
+                        title={submitting ? 'Memproses presensi...' : 'Konfirmasi foto & presensi'}
+                      >
+                        <Icon name="check" />
+                      </button>
+                    </>
+                  )}
                 </div>
               </div>
-
-              {activeShift && (
-                <div className={styles.mapWrap}>
-                  <LocationMap
-                    latitude={Number(activeShift.location_latitude)}
-                    longitude={Number(activeShift.location_longitude)}
-                    radiusMeters={Number(activeShift.radius_meters)}
-                    interactive={false}
-                    zoom={16}
-                    onChange={() => undefined}
-                  />
-                </div>
-              )}
-
-              <div className={styles.geoSummary}>
-                <div className={styles.geoCell}>
-                  <small>Koordinat</small>
-                  <strong>{geo ? `${geo.latitude.toFixed(5)}, ${geo.longitude.toFixed(5)}` : geoLoading ? 'Mendeteksi...' : 'Belum terdeteksi'}</strong>
-                </div>
-                <div className={styles.geoCell}>
-                  <small>Akurasi GPS</small>
-                  <strong>{geo ? `± ${Math.round(geo.accuracyMeters)} m` : '-'}</strong>
-                </div>
-                <div className={styles.geoCell}>
-                  <small>Jarak kantor</small>
-                  <strong>
-                    {previewDistanceMeters !== null && activeShift
-                      ? `${previewDistanceMeters} / ${Math.round(Number(activeShift.radius_meters))} m`
-                      : activeShift
-                        ? `Batas ${Math.round(Number(activeShift.radius_meters))} m`
-                        : '-'}
-                  </strong>
-                </div>
-              </div>
-
-              {geoError && <p className={styles.feedbackError} role="alert">{geoError}</p>}
-
-              {showLateField && (
-                <label className={styles.lateField} htmlFor="peserta-late-reason">
-                  <span>Keterangan keterlambatan (wajib)</span>
-                  <textarea
-                    id="peserta-late-reason"
-                    ref={lateReasonRef}
-                    className={styles.lateTextarea}
-                    rows={2}
-                    maxLength={300}
-                    value={lateReason}
-                    onChange={(event) => setLateReason(event.target.value)}
-                    placeholder="Jelaskan alasan keterlambatan presensi masuk..."
-                  />
-                </label>
-              )}
-
-              <div className={styles.actionRow}>
-                <button
-                  type="button"
-                  className={styles.secondaryButton}
-                  onClick={detectLocation}
-                  disabled={geoLoading || submitting}
-                >
-                  {geoLoading ? 'Mendeteksi...' : geo ? 'Perbarui lokasi' : 'Deteksi lokasi'}
-                </button>
-              </div>
-            </article>
+            </div>
           </section>
         ) : data ? (
           <section className={styles.card}>

@@ -184,13 +184,6 @@
   line-height: 1.45;
 }
 
-.attendanceGrid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-  align-items: stretch;
-}
-
 .card {
   display: flex;
   flex-direction: column;
@@ -199,6 +192,20 @@
   border: 1px solid var(--sigma-border-sub);
   border-radius: 12px;
   background: var(--sigma-card-background);
+}
+
+.cameraWorkspace {
+  display: grid;
+  grid-template-columns: minmax(280px, 420px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: stretch;
+}
+
+.cameraPanel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
 }
 
 .cardHeading {
@@ -220,14 +227,15 @@
 .subtleCaption {
   margin: 0;
   color: #71809a;
-  font-size: 0.72rem;
-  line-height: 1.45;
+  font-size: 0.74rem;
+  line-height: 1.5;
 }
 
 .cameraStage {
   position: relative;
   display: grid;
-  height: 220px;
+  width: 100%;
+  height: 264px;
   place-items: center;
   overflow: hidden;
   border: 1px solid var(--sigma-border-sub);
@@ -243,8 +251,15 @@
   object-fit: cover;
 }
 
+.cameraFeed[hidden] {
+  display: none;
+}
+
 .cameraPlaceholder {
+  position: absolute;
+  inset: 0;
   display: grid;
+  place-content: center;
   justify-items: center;
   gap: 6px;
   padding: 20px;
@@ -254,15 +269,15 @@
 }
 
 .cameraPlaceholder svg {
-  width: 26px;
-  height: 26px;
+  width: 28px;
+  height: 28px;
   color: #ffffff;
   opacity: 0.9;
 }
 
 .cameraPlaceholder strong {
   color: #ffffff;
-  font-size: 0.84rem;
+  font-size: 0.86rem;
   font-weight: 600;
 }
 
@@ -270,40 +285,10 @@
   display: none;
 }
 
-.mapWrap {
-  height: 220px;
-  overflow: hidden;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 10px;
-}
-
-.geoSummary {
+.geoAlertBox {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--sigma-border-sub);
-}
-
-.geoCell {
-  display: grid;
-  gap: 2px;
-  min-width: 0;
-}
-
-.geoCell small {
-  color: #71809a;
-  font-size: 0.68rem;
-  letter-spacing: 0.02em;
-}
-
-.geoCell strong {
-  color: var(--sigma-navy);
-  font-size: 0.78rem;
-  font-weight: 600;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  justify-items: start;
+  gap: 8px;
 }
 
 .lateField {
@@ -751,7 +736,7 @@
     grid-template-columns: 1fr;
   }
 
-  .attendanceGrid {
+  .cameraWorkspace {
     grid-template-columns: 1fr;
   }
 }
@@ -761,7 +746,7 @@
     padding: 20px;
   }
 
-  .geoSummary {
-    grid-template-columns: 1fr;
+  .cameraStage {
+    height: 230px;
   }
 }
