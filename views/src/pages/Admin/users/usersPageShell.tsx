@@ -28,7 +28,7 @@ export default function UsersPageShell({ children, eyebrow, title, description, 
         return response.json() as Promise<{ user: CurrentUser }>;
       })
       .then(({ user: currentUser }) => {
-        if (currentUser.role !== role) throw new Error(role === 'staff_presensi' ? 'Akses hanya untuk Staff Presensi' : 'Akses hanya untuk Super Admin');
+        if (currentUser.role !== role) throw new Error(role === 'peserta' ? 'Akses hanya untuk Peserta' : role === 'staff_presensi' ? 'Akses hanya untuk Staff Presensi' : 'Akses hanya untuk Super Admin');
         cacheUser(currentUser);
         setUser(currentUser);
       })
@@ -38,7 +38,7 @@ export default function UsersPageShell({ children, eyebrow, title, description, 
   if (error) return <SessionExpiredState />;
 
 
-  if (!user) return <main className="admin-shell admin-shell-message"><section className="admin-panel"><p className="admin-kicker">SIGMA / STAFF PRESENSI</p><h1>Memuat halaman...</h1><p>Memeriksa sesi dan akses pengguna.</p></section></main>;
+  if (!user) return <main className="admin-shell admin-shell-message"><section className="admin-panel"><p className="admin-kicker">{role === 'peserta' ? 'SIGMA / PESERTA' : role === 'staff_presensi' ? 'SIGMA / STAFF PRESENSI' : 'SIGMA / SUPER ADMIN'}</p><h1>Memuat halaman...</h1><p>Memeriksa sesi dan akses pengguna.</p></section></main>;
 
   return (
     <div className="admin-shell">

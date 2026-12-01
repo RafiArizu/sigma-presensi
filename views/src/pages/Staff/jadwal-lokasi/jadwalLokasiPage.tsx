@@ -10,6 +10,7 @@ import styles from '../../../styles/lokasiPage.module.css';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
+import searchIcon from '../../../assets/icons/icons-search.svg';
 
 type Shift = {
   shift_id: string;
@@ -283,7 +284,15 @@ export default function StaffScheduleLocationPage() {
                       </td>
                       <td>
                         <div className="staff-participant-actions">
-                          <button type="button" onClick={() => setDetailShift(shift)}>Detail</button>
+                          <button
+                            type="button"
+                            className="staff-action-icon-btn staff-action-detail-icon"
+                            onClick={() => setDetailShift(shift)}
+                            aria-label={`Detail shift ${shift.nama_shift}`}
+                            title="Detail"
+                          >
+                            <img src={searchIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
+                          </button>
                           <button
                             type="button"
                             className="staff-action-icon-btn staff-action-edit-icon"

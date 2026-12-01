@@ -17,7 +17,7 @@ import styles from '../styles/Sidebar.module.css';
 export type UserRole = 'peserta' | 'staff_presensi' | 'super_admin';
 
 type IconName = 'Dashboard' | 'users' | 'lokasi' | 'institutPendidikan' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'profile' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan';
-type NavigationItem = { label: string; href: string; icon: IconName };
+type NavigationItem = { label: string; href: string; icon: IconName; aliases?: string[] };
 type SidebarProps = { currentPath: string; isOpen: boolean; onClose: () => void; role: UserRole };
 
 
@@ -46,11 +46,10 @@ function SidebarIcon({ name }: { name: IconName }) {
 
 const navigationByRole: Record<UserRole, NavigationItem[]> = {
   peserta: [
-    { label: 'Dashboard', href: '/peserta/dashboard', icon: 'Dashboard' },
-    { label: 'Presensi', href: '/peserta/presensi', icon: 'clock' },
-    { label: 'Riwayat', href: '/peserta/riwayat', icon: 'history' },
-    { label: 'Izin & koreksi', href: '/peserta/izin', icon: 'request' },
-    { label: 'Profil', href: '/peserta/profil', icon: 'profile' },
+    { label: 'Home', href: '/peserta/dashboard', icon: 'Dashboard', aliases: ['/peserta/home'] },
+    { label: 'Presensi', href: '/peserta/presensi', icon: 'clock', aliases: ['/peserta/riwayat'] },
+    { label: 'Pengajuan Izin', href: '/peserta/pengajuan-izin', icon: 'request', aliases: ['/peserta/izin'] },
+    { label: 'Profile', href: '/peserta/profile', icon: 'profile', aliases: ['/peserta/profil', '/peserta/settings'] },
   ],
   staff_presensi: [
     { label: 'Dashboard', href: '/staff/dashboard', icon: 'Dashboard' },
@@ -69,7 +68,7 @@ const navigationByRole: Record<UserRole, NavigationItem[]> = {
   ],
 };
 
-const settingsPaths: Record<UserRole, string> = { peserta: '/peserta/settings', staff_presensi: '/admin/settings', super_admin: '/super-admin/settings' };
+const settingsPaths: Record<UserRole, string> = { peserta: '/peserta/profile', staff_presensi: '/admin/settings', super_admin: '/super-admin/settings' };
 const roleLabels: Record<UserRole, string> = { peserta: 'Peserta', staff_presensi: 'Staff Presensi', super_admin: 'Super Admin' };
 
 export default function Sidebar({ currentPath, isOpen, onClose, role }: SidebarProps) {
@@ -87,7 +86,8 @@ export default function Sidebar({ currentPath, isOpen, onClose, role }: SidebarP
         </div>
         <nav className={styles.nav}>
           {navigationItems.map((item) => {
-            const isActive = currentPath === item.href || currentPath.startsWith(`${item.href}/`);
+            const candidates = [item.href, ...(item.aliases ?? [])];
+            const isActive = candidates.some((candidate) => currentPath === candidate || currentPath.startsWith(`${candidate}/`));
             return <a className={linkClass(isActive)} href={item.href} key={item.href} aria-current={isActive ? 'page' : undefined} onClick={onClose}><span className={styles.navIcon}><SidebarIcon name={item.icon} /></span><span>{item.label}</span></a>;
           })}
         </nav>

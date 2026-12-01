@@ -7,6 +7,7 @@ import { formatShiftDaysSummary, type ShiftDay } from '../jadwal-lokasi/jadwalLo
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import '../../../styles/AdminDashboard.css';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
+import searchIcon from '../../../assets/icons/icons-search.svg';
 
 type TodayParticipantStatus = 'Hadir' | 'Hadir (Telat)' | 'Belum Presensi Pulang' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi';
 type AttendanceModeValue = 'check_in' | 'check_out';
@@ -439,8 +440,14 @@ export default function StaffAttendanceMonitorPage() {
                         </td>
                         <td>
                           <div className="staff-participant-actions staff-monitor-link-actions">
-                            <button type="button" onClick={() => openDetailModal(participant)}>
-                              Detail
+                            <button
+                              type="button"
+                              className="staff-action-icon-btn staff-action-detail-icon"
+                              onClick={() => openDetailModal(participant)}
+                              aria-label={`Detail presensi ${participant.name}`}
+                              title="Detail"
+                            >
+                              <img src={searchIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
                             </button>
                             <button
                               type="button"

@@ -88,7 +88,7 @@ export const UserModel = {
     const result = await db
       .select(userSelection)
       .from(users)
-      .where(activeUserWhere(eq(users.email, email)))
+      .where(activeUserWhere(sql`lower(${users.email}) = lower(${email})`))
       .limit(1);
     return result[0] ? toUserRow(result[0] as UserQueryRow) : null;
   },

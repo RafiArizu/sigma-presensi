@@ -18,8 +18,12 @@ import Login from './pages/Auth/loginPage';
 import ForgetPasswordPage from './pages/Auth/forget-password';
 import ResetPasswordPage from './pages/Auth/reset-password';
 import InstitutPendidikanPage from './pages/Staff/institut-pendidikan/institutPendidikanPage';
+import PesertaHomePage from './pages/Peserta/home/homePage';
+import PesertaPresensiPage from './pages/Peserta/presensi/presensiPage';
+import PesertaPengajuanIzinPage from './pages/Peserta/pengajuan-izin/pengajuanIzinPage';
+import PesertaProfilePage from './pages/Peserta/profile/profilePage';
 
-type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'staff-leave' | 'staff-schedule-location' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-edit' | 'settings' | 'not-found';
+type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'staff-leave' | 'staff-schedule-location' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-edit' | 'settings' | 'peserta-home' | 'peserta-presensi' | 'peserta-leave' | 'peserta-profile' | 'not-found';
 
 function getPage(pathname: string): Page {
   const path = pathname.toLowerCase();
@@ -40,7 +44,11 @@ function getPage(pathname: string): Page {
   if (path === '/super-admin/lokasi' || path === '/super-admin/lokasi/') return 'lokasi';
   if (path === '/super-admin/users' || path === '/super-admin/users/') return 'users';
   if (path === '/super-admin/users/create') return 'user-create';
-  if (path === '/super-admin/settings' || path === '/admin/settings' || path === '/peserta/settings') return 'settings';
+  if (path === '/super-admin/settings' || path === '/admin/settings') return 'settings';
+  if (path === '/peserta/dashboard' || path === '/peserta/dashboard/' || path === '/peserta/home' || path === '/peserta/home/') return 'peserta-home';
+  if (path === '/peserta/presensi' || path === '/peserta/presensi/' || path === '/peserta/riwayat' || path === '/peserta/riwayat/') return 'peserta-presensi';
+  if (path === '/peserta/pengajuan-izin' || path === '/peserta/pengajuan-izin/' || path === '/peserta/izin' || path === '/peserta/izin/') return 'peserta-leave';
+  if (path === '/peserta/profile' || path === '/peserta/profile/' || path === '/peserta/profil' || path === '/peserta/profil/' || path === '/peserta/settings') return 'peserta-profile';
   if (/^\/super-admin\/users\/[^/]+\/edit$/.test(path)) return 'user-edit';
   return 'not-found';
 }
@@ -92,6 +100,10 @@ export function App() {
   if (page === 'user-create') return <UserCreatePage />;
   if (page === 'user-edit') return <UserEditPage />;
   if (page === 'settings') return <SettingPage />;
+  if (page === 'peserta-home') return <PesertaHomePage />;
+  if (page === 'peserta-presensi') return <PesertaPresensiPage />;
+  if (page === 'peserta-leave') return <PesertaPengajuanIzinPage />;
+  if (page === 'peserta-profile') return <PesertaProfilePage />;
   return (
     <main className="not-found-page">
       <section className="not-found-card" aria-labelledby="not-found-title">

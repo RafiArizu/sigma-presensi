@@ -7441,6 +7441,11 @@ body::-webkit-scrollbar {
   cursor: pointer;
 }
 
+.staff-participant-actions button.staff-action-detail-icon:hover:not(:disabled) {
+  background: rgba(36, 78, 150, .12);
+  text-decoration: none;
+}
+
 .staff-participant-actions button.staff-action-edit-icon:hover:not(:disabled),
 .staff-leave-table button.staff-action-edit-icon:hover:not(:disabled) {
   background: rgba(250, 176, 5, .16);

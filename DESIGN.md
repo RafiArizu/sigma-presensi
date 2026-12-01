@@ -42,6 +42,7 @@ Desain, layout, dan ukuran elemen WAJIB mengikuti screenshot Figma. Jangan melak
 ## 3. Prinsip visual
 
 - Clean: tampilkan informasi dan tindakan yang diperlukan untuk tugas pengguna.
+- Minimalist : gunakan prinsip design minimalis, hindari penggunaan banyak elemen (Typhography, Card, Icon) yang tidak diperlukan.
 - Material: gunakan pembagian surface, hierarki, state interaksi, dan elevation ringan untuk menjelaskan hubungan elemen.
 - Modern: gunakan garis sederhana, ruang kosong yang cukup, alignment rapi, dan warna konsisten.
 - Material Design menjadi prinsip interaksi dan hierarki, bukan izin mengganti tampilan Figma dengan tampilan default suatu library.

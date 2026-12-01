@@ -1,0 +1,481 @@
+import crypto from 'node:crypto';
+import { and, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { db } from '../db/client.js';
+import {
+  absenseRequestInSigmaPresensi as absenceRequests,
+  attendanceInSigmaPresensi as attendance,
+  attendancePhotosInSigmaPresensi as attendancePhotos,
+  attendanceRecordsInSigmaPresensi as attendanceRecords,
+  auditEventsInSigmaPresensi as auditEvents,
+  idempotencyRecordsInSigmaPresensi as idempotencyRecords,
+  pesertaInSigmaPresensi as peserta,
+  placementsInSigmaPresensi as placements,
+  usersInSigmaPresensi as users,
+  verificationInSigmaPresensi as verification,
+  workSessionsInSigmaPresensi as workSessions,
+} from '../db/schema/schema.js';
+import { deletePrivatePhoto, parseValidatedPhotoDataUrl, savePrivatePhoto } from '../adapters/privatePhotoStorage.js';
+import { findActiveShiftWithCoords } from '../models/PesertaPortalModel.js';
+import { jakartaToday } from './accountCredentials.js';
+import {
+  buildShiftPolicySnapshot,
+  calculateDistanceMeters,
+  evaluateCheckInLateness,
+  evaluateVerificationLocation,
+  validateLateCheckInReason,
+} from './AttendancePolicy.service.js';
+import { buildJakartaUtcTimestamp } from './DailyWorkSession.service.js';
+
+export type ParticipantAttendanceSubmitInput = {
+  participantUserId: number;
+  action: 'check_in' | 'check_out';
+  photoDataUrl: string;
+  capturedAt?: string;
+  latitude: number;
+  longitude: number;
+  accuracyMeters: number;
+  lateReason?: string;
+  idempotencyKey?: string;
+};
+
+export type ParticipantAttendanceSubmitResult = {
+  work_date: string;
+  action: 'check_in' | 'check_out';
+  status: 'in_progress' | 'completed';
+  occurred_at: string;
+  distance_meters: number;
+  within_radius: boolean;
+  is_late: boolean;
+  late_minutes: number;
+  late_reason: string | null;
+  checkout_outside_radius: boolean;
+  photo_id: string;
+  replayed?: boolean;
+};
+
+const MAX_ACCEPTABLE_ACCURACY_METERS = 2000;
+const PHOTO_RETENTION_DAYS = 30;
+
+function addDaysIso(date: Date, days: number): string {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+}
+
+export async function submitParticipantAttendance(
+  input: ParticipantAttendanceSubmitInput,
+): Promise<ParticipantAttendanceSubmitResult> {
+  if (!Number.isFinite(input.accuracyMeters) || input.accuracyMeters < 0 || input.accuracyMeters > MAX_ACCEPTABLE_ACCURACY_METERS) {
+    throw Object.assign(new Error('LOCATION_ACCURACY_UNACCEPTABLE'), {
+      code: 'LOCATION_ACCURACY_UNACCEPTABLE',
+      message: `Akurasi lokasi perangkat terlalu rendah (${Math.round(input.accuracyMeters)} m). Aktifkan GPS presisi tinggi dan coba lagi.`,
+    });
+  }
+
+  const validatedPhoto = parseValidatedPhotoDataUrl(input.photoDataUrl);
+  const now = new Date();
+  const today = jakartaToday(now);
+  const idempotencyKey = input.idempotencyKey?.trim() || null;
+  const authorityScope = `peserta:${input.participantUserId}:${input.action}`;
+  const requestFingerprint = crypto
+    .createHash('sha256')
+    .update(JSON.stringify({
+      action: input.action,
+      today,
+      lat: Number(input.latitude.toFixed(6)),
+      lng: Number(input.longitude.toFixed(6)),
+      photoSha256: validatedPhoto.sha256,
+      lateReason: input.lateReason?.trim() ?? '',
+    }))
+    .digest('hex');
+
+  if (idempotencyKey) {
+    const existingIdem = await db
+      .select({
+        requestFingerprint: idempotencyRecords.requestFingerprint,
+        operationStatus: idempotencyRecords.operationStatus,
+        resultReference: idempotencyRecords.resultReference,
+      })
+      .from(idempotencyRecords)
+      .where(and(
+        eq(idempotencyRecords.authorityScope, authorityScope),
+        eq(idempotencyRecords.idempotencyKey, idempotencyKey),
+      ))
+      .limit(1);
+
+    if (existingIdem[0]) {
+      if (existingIdem[0].requestFingerprint !== requestFingerprint) {
+        throw Object.assign(new Error('IDEMPOTENCY_CONFLICT'), {
+          code: 'IDEMPOTENCY_CONFLICT',
+          message: 'Kunci transaksi sudah dipakai untuk data presensi yang berbeda.',
+        });
+      }
+      if (existingIdem[0].operationStatus === 'completed' && existingIdem[0].resultReference) {
+        const cached = JSON.parse(existingIdem[0].resultReference) as ParticipantAttendanceSubmitResult;
+        return { ...cached, replayed: true };
+      }
+    }
+  }
+
+  const activeShift = await findActiveShiftWithCoords();
+  if (!activeShift) {
+    throw Object.assign(new Error('ACTIVE_SHIFT_REQUIRED'), {
+      code: 'ACTIVE_SHIFT_REQUIRED',
+      message: 'Belum ada shift aktif yang ditetapkan oleh Staff Presensi.',
+    });
+  }
+
+  if (!activeShift.is_open_today) {
+    throw Object.assign(new Error('SHIFT_CLOSED_TODAY'), {
+      code: 'SHIFT_CLOSED_TODAY',
+      message: `Shift "${activeShift.nama_shift}" tidak beroperasi pada hari ini.`,
+    });
+  }
+
+  const distanceMeters = calculateDistanceMeters(
+    {
+      latitude: Number(activeShift.location_latitude),
+      longitude: Number(activeShift.location_longitude),
+    },
+    {
+      latitude: input.latitude,
+      longitude: input.longitude,
+    },
+  );
+
+  const locationEval = evaluateVerificationLocation({
+    action: input.action,
+    distanceMeters,
+    radiusMeters: Number(activeShift.radius_meters),
+    allowCheckoutOutsideRadius: activeShift.allow_checkout_outside_radius,
+  });
+
+  if (!locationEval.allowed) {
+    throw Object.assign(new Error(locationEval.code), {
+      code: locationEval.code,
+      message: `${locationEval.message} (Jarak Anda: ${Math.round(distanceMeters)} m, batas radius: ${Math.round(Number(activeShift.radius_meters))} m).`,
+    });
+  }
+
+  let lateness = { isLate: false, lateMinutes: 0 };
+  let normalizedLateReason: string | null = null;
+  if (input.action === 'check_in') {
+    const evaluated = evaluateCheckInLateness({
+      checkInAt: now,
+      workDate: today,
+      startShift: activeShift.start_shift,
+      lateToleranceMinutes: activeShift.late_tolerance_minutes,
+    });
+    lateness = { isLate: evaluated.isLate, lateMinutes: evaluated.lateMinutes };
+    const lateReasonCheck = validateLateCheckInReason(evaluated.isLate, input.lateReason);
+    if (!lateReasonCheck.valid) {
+      throw Object.assign(new Error(lateReasonCheck.code), {
+        code: lateReasonCheck.code,
+        isLate: true,
+        lateMinutes: evaluated.lateMinutes,
+        message: `${lateReasonCheck.message} (Terlambat ${evaluated.lateMinutes} menit).`,
+      });
+    }
+    normalizedLateReason = lateReasonCheck.normalizedReason;
+  }
+
+  const storedPhoto = await savePrivatePhoto({
+    participantUserId: input.participantUserId,
+    dataUrl: input.photoDataUrl,
+    monthPartition: today.slice(0, 7),
+  });
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const participantRows = await tx
+        .select({ userId: peserta.userId })
+        .from(peserta)
+        .innerJoin(users, eq(users.id, peserta.userId))
+        .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
+        .where(and(
+          eq(peserta.userId, input.participantUserId),
+          eq(users.role, 'peserta'),
+          eq(users.status, 'active'),
+          isNull(users.deletedAt),
+          isNull(peserta.deletedAt),
+          isNull(placements.deletedAt),
+          eq(placements.status, 'Aktif'),
+          lte(peserta.mulaiPrakerin, today),
+          gte(peserta.selesaiPrakerin, today),
+        ))
+        .limit(1);
+
+      if (!participantRows[0]) {
+        throw Object.assign(new Error('PARTICIPANT_NOT_ACTIVE'), {
+          code: 'PARTICIPANT_NOT_ACTIVE',
+          message: 'Akun atau masa penempatan peserta tidak aktif hari ini.',
+        });
+      }
+
+      const approvedLeave = await tx
+        .select({ id: absenceRequests.id })
+        .from(absenceRequests)
+        .where(and(
+          eq(absenceRequests.participantUserId, input.participantUserId),
+          eq(absenceRequests.status, 'approved'),
+          lte(absenceRequests.startDate, today),
+          gte(absenceRequests.endDate, today),
+        ))
+        .limit(1);
+
+      if (approvedLeave[0]) {
+        throw Object.assign(new Error('ABSENCE_LEAVE_CONFLICT'), {
+          code: 'ABSENCE_LEAVE_CONFLICT',
+          message: 'Anda memiliki izin yang telah disetujui untuk hari ini.',
+        });
+      }
+
+      const existingSessions = await tx
+        .select({
+          id: workSessions.id,
+          status: workSessions.status,
+          endAtUtc: workSessions.endAtUtc,
+        })
+        .from(workSessions)
+        .where(and(
+          eq(workSessions.participantUserId, input.participantUserId),
+          eq(workSessions.workDate, today),
+        ))
+        .limit(1);
+
+      let sessionId = existingSessions[0]?.id;
+      if (!sessionId) {
+        if (input.action === 'check_out') {
+          throw Object.assign(new Error('CHECKIN_REQUIRED'), {
+            code: 'CHECKIN_REQUIRED',
+            message: 'Presensi pulang membutuhkan presensi masuk terlebih dahulu pada hari yang sama.',
+          });
+        }
+        const insertedSession = await tx
+          .insert(workSessions)
+          .values({
+            shiftId: Number(activeShift.shift_id),
+            participantUserId: input.participantUserId,
+            policySnapshot: buildShiftPolicySnapshot(activeShift),
+            locationId: Number(activeShift.location_id),
+            workDate: today,
+            startAtUtc: buildJakartaUtcTimestamp(today, activeShift.start_shift),
+            endAtUtc: buildJakartaUtcTimestamp(today, activeShift.end_shift),
+            timezone: 'Asia/Jakarta',
+            status: 'planned',
+          })
+          .returning({ id: workSessions.id });
+        sessionId = insertedSession[0]?.id;
+      }
+
+      if (!sessionId) {
+        throw new Error('WORK_SESSION_UNAVAILABLE');
+      }
+
+      const existingRecords = await tx
+        .select({
+          id: attendanceRecords.id,
+          status: attendanceRecords.status,
+          effectiveCheckInAt: attendanceRecords.effectiveCheckInAt,
+          effectiveCheckOutAt: attendanceRecords.effectiveCheckOutAt,
+          isLate: attendanceRecords.isLate,
+          lateMinutes: attendanceRecords.lateMinutes,
+          lateReason: attendanceRecords.lateReason,
+        })
+        .from(attendanceRecords)
+        .where(eq(attendanceRecords.workSessionId, sessionId))
+        .limit(1);
+
+      let record = existingRecords[0];
+      if (!record) {
+        const insertedRecord = await tx
+          .insert(attendanceRecords)
+          .values({ workSessionId: sessionId, status: 'not_started' })
+          .returning({
+            id: attendanceRecords.id,
+            status: attendanceRecords.status,
+            effectiveCheckInAt: attendanceRecords.effectiveCheckInAt,
+            effectiveCheckOutAt: attendanceRecords.effectiveCheckOutAt,
+            isLate: attendanceRecords.isLate,
+            lateMinutes: attendanceRecords.lateMinutes,
+            lateReason: attendanceRecords.lateReason,
+          });
+        record = insertedRecord[0];
+      }
+
+      if (!record) {
+        throw new Error('ATTENDANCE_RECORD_UNAVAILABLE');
+      }
+
+      const hasCheckedIn = record.status === 'in_progress' || record.status === 'completed' || Boolean(record.effectiveCheckInAt);
+      const hasCheckedOut = record.status === 'completed' || Boolean(record.effectiveCheckOutAt);
+
+      if (input.action === 'check_in') {
+        if (hasCheckedIn) {
+          throw Object.assign(new Error('ALREADY_CHECKED_IN'), {
+            code: 'ALREADY_CHECKED_IN',
+            message: 'Presensi masuk hari ini sudah tercatat.',
+          });
+        }
+        if (record.status === 'absent') {
+          throw Object.assign(new Error('SESSION_ALREADY_CLOSED'), {
+            code: 'SESSION_ALREADY_CLOSED',
+            message: 'Sesi kerja hari ini sudah ditutup sebagai tidak hadir.',
+          });
+        }
+      } else {
+        if (!hasCheckedIn) {
+          throw Object.assign(new Error('CHECKIN_REQUIRED'), {
+            code: 'CHECKIN_REQUIRED',
+            message: 'Presensi pulang hanya dapat dilakukan setelah presensi masuk.',
+          });
+        }
+        if (hasCheckedOut) {
+          throw Object.assign(new Error('ALREADY_CHECKED_OUT'), {
+            code: 'ALREADY_CHECKED_OUT',
+            message: 'Presensi pulang hari ini sudah tercatat.',
+          });
+        }
+      }
+
+      const occurredAtIso = now.toISOString();
+      const tokenHash = crypto.createHash('sha256').update(crypto.randomUUID()).digest('hex');
+      const capturedClientIso = input.capturedAt && !Number.isNaN(new Date(input.capturedAt).getTime())
+        ? new Date(input.capturedAt).toISOString()
+        : occurredAtIso;
+
+      const insertedVerification = await tx
+        .insert(verification)
+        .values({
+          tokenHash,
+          userId: input.participantUserId,
+          workSessionId: sessionId,
+          action: input.action,
+          status: 'consumed',
+          expiresAt: addDaysIso(now, 1),
+          consumedAt: occurredAtIso,
+          latitude: input.latitude.toFixed(7),
+          longitude: input.longitude.toFixed(7),
+          accuracyMeters: input.accuracyMeters.toFixed(2),
+          locationCapturedAt: capturedClientIso,
+          distanceMeters: distanceMeters.toFixed(2),
+          locationValidatedAt: occurredAtIso,
+          withinRadius: locationEval.withinRadius,
+          locationPolicy: locationEval.locationPolicy,
+        })
+        .returning({ id: verification.id });
+
+      const verificationId = insertedVerification[0]?.id;
+      if (!verificationId) {
+        throw new Error('VERIFICATION_CREATE_FAILED');
+      }
+
+      const insertedPhoto = await tx
+        .insert(attendancePhotos)
+        .values({
+          userId: input.participantUserId,
+          verificationId,
+          privateStorageKey: storedPhoto.storageKey,
+          mimeType: storedPhoto.mimeType,
+          sizeBytes: storedPhoto.sizeBytes,
+          sha256: storedPhoto.sha256,
+          capturedAtClient: capturedClientIso,
+          receivedAtServer: occurredAtIso,
+          status: 'available',
+          retentionUntil: addDaysIso(now, PHOTO_RETENTION_DAYS),
+        })
+        .returning({ id: attendancePhotos.id });
+
+      const photoId = insertedPhoto[0]?.id;
+      if (!photoId) {
+        throw new Error('PHOTO_METADATA_CREATE_FAILED');
+      }
+
+      await tx.insert(attendance).values({
+        attendanceRecordId: record.id,
+        verificationId,
+        type: input.action,
+        source: 'web',
+        occurredAtServer: occurredAtIso,
+      });
+
+      const nextStatus = input.action === 'check_in' ? 'in_progress' : 'completed';
+
+      await tx
+        .update(workSessions)
+        .set({ status: nextStatus, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+        .where(eq(workSessions.id, sessionId));
+
+      await tx
+        .update(attendanceRecords)
+        .set(input.action === 'check_in'
+          ? {
+              status: 'in_progress',
+              effectiveCheckInAt: occurredAtIso,
+              isLate: lateness.isLate,
+              lateMinutes: lateness.lateMinutes,
+              lateReason: normalizedLateReason,
+              version: sql`${attendanceRecords.version} + 1`,
+              updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+            }
+          : {
+              status: 'completed',
+              effectiveCheckOutAt: occurredAtIso,
+              checkoutOutsideRadius: locationEval.checkoutOutsideRadius,
+              version: sql`${attendanceRecords.version} + 1`,
+              updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+            })
+        .where(eq(attendanceRecords.id, record.id));
+
+      const responsePayload: ParticipantAttendanceSubmitResult = {
+        work_date: today,
+        action: input.action,
+        status: nextStatus,
+        occurred_at: occurredAtIso,
+        distance_meters: distanceMeters,
+        within_radius: Boolean(locationEval.withinRadius),
+        is_late: input.action === 'check_in' ? lateness.isLate : Boolean(record.isLate),
+        late_minutes: input.action === 'check_in' ? lateness.lateMinutes : Number(record.lateMinutes ?? 0),
+        late_reason: input.action === 'check_in' ? normalizedLateReason : (record.lateReason ?? null),
+        checkout_outside_radius: input.action === 'check_out' ? locationEval.checkoutOutsideRadius : false,
+        photo_id: String(photoId),
+      };
+
+      if (idempotencyKey) {
+        await tx.insert(idempotencyRecords).values({
+          challengeId: verificationId,
+          authorityScope,
+          idempotencyKey,
+          requestFingerprint,
+          operationStatus: 'completed',
+          resultReference: JSON.stringify(responsePayload),
+          responseStatus: 200,
+          expiresAt: addDaysIso(now, 1),
+        });
+      }
+
+      await tx.insert(auditEvents).values({
+        actorUserId: input.participantUserId,
+        authorityScope: 'peserta',
+        action: input.action === 'check_in' ? 'participant_check_in' : 'participant_check_out',
+        entityType: 'attendance_record',
+        entityId: String(record.id),
+        requestId: crypto.randomUUID(),
+        safeChanges: {
+          participantUserId: input.participantUserId,
+          workDate: today,
+          distanceMeters,
+          withinRadius: locationEval.withinRadius,
+          isLate: responsePayload.is_late,
+          lateMinutes: responsePayload.late_minutes,
+          checkoutOutsideRadius: responsePayload.checkout_outside_radius,
+        },
+      });
+
+      return responsePayload;
+    });
+
+    return result;
+  } catch (error) {
+    await deletePrivatePhoto(storedPhoto.storageKey);
+    throw error;
+  }
+}
