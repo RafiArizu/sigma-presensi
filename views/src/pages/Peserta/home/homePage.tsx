@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import styles from '../../../styles/HomePage.module.css';
 
@@ -154,13 +154,14 @@ function leaveStatusLabel(status: LeaveItem['status']): string {
   return 'Menunggu';
 }
 
-function Icon({ name }: { name: 'clock' | 'check' | 'alert' | 'request' | 'profile' }) {
+function Icon({ name }: { name: 'clock' | 'check' | 'alert' | 'request' | 'profile' | 'calendar' }) {
   const paths: Record<typeof name, string> = {
     clock: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0Z',
     check: 'M20 6 9 17l-5-5',
     alert: 'M12 9v4m0 4h.01M10.3 3.9 2.5 17.5a1.8 1.8 0 0 0 1.5 2.7h16a1.8 1.8 0 0 0 1.5-2.7L13.7 3.9a1.9 1.9 0 0 0-3.4 0Z',
     request: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',
     profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
+    calendar: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
   };
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -175,6 +176,7 @@ export default function PesertaHomePage() {
   const [selectedDay, setSelectedDay] = useState<CalendarDayRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const monthInputRef = useRef<HTMLInputElement>(null);
 
   const loadDashboard = useCallback(async (targetMonth: string) => {
     setLoading(true);
@@ -217,14 +219,123 @@ export default function PesertaHomePage() {
     return Math.min(100, Math.round((data.summary.hadir / data.summary.totalTerjadwal) * 100));
   }, [data]);
 
-  const primaryActionLabel = useMemo(() => {
-    if (!data) return 'Buka presensi';
-    if (data.today.status === 'Belum Presensi Pulang') return 'Presensi pulang';
-    if (data.today.status === 'Belum Presensi' && data.today.is_open_today) return 'Presensi masuk';
-    return 'Halaman presensi';
-  }, [data]);
-
   const activeShift = data?.today.active_shift ?? null;
+
+  const statusReminder = useMemo(() => {
+    if (!data) {
+      return {
+        toneClass: styles.alertToneMuted,
+        ctaClass: '',
+        href: '/peserta/presensi',
+        title: 'Memuat status presensi hari ini...',
+        description: 'Mengambil data jadwal shift dan catatan presensi terbaru.',
+        ctaLabel: 'Buka presensi',
+      };
+    }
+
+    const today = data.today;
+    const shiftWindow = activeShift
+      ? `${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)} WIB`
+      : null;
+
+    let isLateNow = false;
+    let lateMinutesNow = 0;
+    if (today.status === 'Belum Presensi' && today.is_open_today && activeShift) {
+      const normalizedStart = activeShift.start_shift.length === 5 ? `${activeShift.start_shift}:00` : activeShift.start_shift.slice(0, 8);
+      const startMs = new Date(`${today.work_date}T${normalizedStart}+07:00`).getTime();
+      const deadlineMs = startMs + activeShift.late_tolerance_minutes * 60_000;
+      const nowMs = Date.now();
+      isLateNow = !Number.isNaN(deadlineMs) && nowMs > deadlineMs;
+      lateMinutesNow = isLateNow ? Math.max(1, Math.floor((nowMs - startMs) / 60_000)) : 0;
+    }
+
+    if (data.missedCheckout) {
+      return {
+        toneClass: styles.alertToneWarning,
+        ctaClass: styles.alertLinkWarning,
+        href: '/peserta/presensi',
+        title: `Presensi pulang kemarin (${formatDate(data.missedCheckout.work_date)}) belum tercatat`,
+        description: 'Anda masih dapat menyelesaikan presensi pulang susulan sebelum batas waktu berakhir.',
+        ctaLabel: 'Selesaikan H+1',
+      };
+    }
+
+    if (today.status === 'Belum Presensi' && today.is_open_today && activeShift) {
+      if (isLateNow) {
+        return {
+          toneClass: styles.alertToneDanger,
+          ctaClass: styles.alertLinkDanger,
+          href: '/peserta/presensi',
+          title: `Anda belum presensi masuk hari ini (Terlambat ${lateMinutesNow} menit)`,
+          description: `Jam masuk shift ${activeShift.nama_shift} (${shiftWindow}) sudah melewati batas toleransi.`,
+          ctaLabel: 'Presensi masuk',
+        };
+      }
+
+      return {
+        toneClass: styles.alertToneInfo,
+        ctaClass: '',
+        href: '/peserta/presensi',
+        title: 'Anda belum presensi masuk hari ini',
+        description: `Shift ${activeShift.nama_shift} (${shiftWindow}) sudah dibuka.`,
+        ctaLabel: 'Presensi masuk',
+      };
+    }
+
+    if (today.status === 'Belum Presensi Pulang') {
+      return {
+        toneClass: styles.alertToneWarning,
+        ctaClass: styles.alertLinkWarning,
+        href: '/peserta/presensi',
+        title: 'Anda belum presensi pulang hari ini',
+        description: `Masuk tercatat pukul ${formatClock(today.check_in_at)}. Selesaikan presensi pulang sesuai jadwal shift.`,
+        ctaLabel: 'Presensi pulang',
+      };
+    }
+
+    if (today.status === 'Hadir' || today.status === 'Hadir (Telat)') {
+      return {
+        toneClass: styles.alertToneOk,
+        ctaClass: '',
+        href: '/peserta/presensi',
+        title: `Presensi hari ini tercatat (${today.status})`,
+        description: `Masuk ${formatClock(today.check_in_at)} · Pulang ${formatClock(today.check_out_at)}.`,
+        ctaLabel: 'Lihat riwayat',
+      };
+    }
+
+    if (today.status === 'Izin') {
+      return {
+        toneClass: styles.alertToneWarning,
+        ctaClass: styles.alertLinkWarning,
+        href: '/peserta/pengajuan-izin',
+        title: `Status hari ini: ${today.leave_type ?? 'Izin'} disetujui`,
+        description: `Keterangan: ${today.leave_reason ?? '-'}.`,
+        ctaLabel: 'Detail izin',
+      };
+    }
+
+    if (today.status === 'Tidak Hadir') {
+      return {
+        toneClass: styles.alertToneDanger,
+        ctaClass: styles.alertLinkDanger,
+        href: '/peserta/presensi',
+        title: 'Status presensi hari ini: Tidak Hadir',
+        description: 'Sesi kerja hari ini berakhir tanpa catatan presensi lengkap.',
+        ctaLabel: 'Lihat riwayat',
+      };
+    }
+
+    return {
+      toneClass: styles.alertToneMuted,
+      ctaClass: '',
+      href: '/peserta/presensi',
+      title: activeShift ? 'Hari ini di luar jadwal operasional shift' : 'Belum ada shift aktif',
+      description: `Tidak ada kewajiban presensi untuk tanggal ${formatDate(today.work_date)}.`,
+      ctaLabel: 'Lihat riwayat',
+    };
+  }, [activeShift, data]);
+
   const metrics = [
     { label: 'Total hadir bulan ini', value: data?.summary.hadir ?? 0, tone: styles.tonePurple, icon: 'check' as const },
     { label: 'Tingkat kehadiran', value: `${attendanceRate}%`, tone: styles.toneTeal, icon: 'clock' as const },
@@ -237,32 +348,19 @@ export default function PesertaHomePage() {
       <div className={styles.page}>
         <section className={styles.intro}>
           <div className={styles.introCopy}>
-            <span className={styles.kicker}>
-              {data ? `${data.participant.jenis_prakerin} · ${data.participant.placement_status}` : 'DASHBOARD PESERTA'}
-            </span>
             <h1 className={styles.introTitle}>Ringkasan absensi saya</h1>
-            <p className={styles.introMeta}>
-              {data
-                ? `${data.participant.nama_lengkap} · ${data.participant.nama_institut_pendidikan} (${formatDate(data.participant.mulai_prakerin)} – ${formatDate(data.participant.selesai_prakerin)})`
-                : 'Memuat ringkasan kehadiran dan penempatan peserta...'}
-            </p>
           </div>
-          <a className={styles.primaryAction} href="/peserta/presensi">
-            {primaryActionLabel} <span aria-hidden="true">↗</span>
-          </a>
         </section>
 
-        {data?.missedCheckout && (
-          <section className={styles.alertStrip} role="status">
-            <div className={styles.alertText}>
-              <strong>Presensi pulang kemarin ({formatDate(data.missedCheckout.work_date)}) belum tercatat</strong>
-              <span>
-                Anda masih dapat menyelesaikan presensi pulang susulan H+1 untuk lokasi {data.missedCheckout.location.alamat}.
-              </span>
-            </div>
-            <a className={styles.alertLink} href="/peserta/presensi">Selesaikan H+1</a>
-          </section>
-        )}
+        <section className={`${styles.alertStrip} ${statusReminder.toneClass}`} role="status" aria-label="Status presensi hari ini">
+          <div className={styles.alertText}>
+            <strong>{statusReminder.title}</strong>
+            <span>{statusReminder.description}</span>
+          </div>
+          <a className={`${styles.alertLink} ${statusReminder.ctaClass}`} href={statusReminder.href}>
+            {statusReminder.ctaLabel}
+          </a>
+        </section>
 
         <section className={styles.metrics} aria-label="Ringkasan kehadiran">
           {metrics.map((metric) => (
@@ -282,45 +380,6 @@ export default function PesertaHomePage() {
 
         {error && <p className={styles.errorNote} role="alert">{error}. Coba muat ulang halaman.</p>}
 
-        <section className={styles.progressCard} aria-label="Progress kehadiran dan sesi hari ini">
-          <div className={styles.progressHeading}>
-            <div>
-              <span className={styles.kicker}>KEHADIRAN HARI INI · {data ? formatDate(data.today.work_date) : '-'}</span>
-              <h2>Progress &amp; status hari ini</h2>
-            </div>
-            <div className={styles.progressStatusWrap}>
-              {data && (
-                <span className={`${styles.statusPill} ${statusToneClass(data.today.status)}`}>
-                  {data.today.status}
-                </span>
-              )}
-              <strong className={styles.progressCount}>
-                {data?.summary.hadir ?? 0} / {data?.summary.totalTerjadwal ?? 0} hari
-              </strong>
-            </div>
-          </div>
-
-          <div
-            className={styles.progressTrack}
-            style={{ '--progress-width': `${attendanceRate}%` } as CSSProperties}
-          >
-            <span className={styles.progressFill} />
-          </div>
-
-          <div className={styles.progressMeta}>
-            <span>
-              {attendanceRate}% kehadiran bulan ini · Masuk {formatClock(data?.today.check_in_at ?? null)} · Pulang {formatClock(data?.today.check_out_at ?? null)}
-            </span>
-            <span>{data?.summary.belumPresensi ?? 0} hari menunggu / terjadwal</span>
-          </div>
-
-          <p className={styles.progressShiftLine}>
-            {activeShift
-              ? `Shift aktif: ${activeShift.nama_shift} (${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)} WIB · Toleransi ${activeShift.late_tolerance_minutes} mnt) · ${activeShift.alamat} (Radius ${Math.round(Number(activeShift.radius_meters))} m)`
-              : 'Belum ada shift aktif yang ditetapkan oleh Staff Presensi.'}
-          </p>
-        </section>
-
         <section className={styles.grid}>
           <article className={`${styles.card} ${styles.calendarCard}`}>
             <div className={styles.cardHeading}>
@@ -329,6 +388,40 @@ export default function PesertaHomePage() {
                 <h2>Kalender kehadiran</h2>
               </div>
               <div className={styles.monthControls}>
+                <div className={styles.calendarPickerAnchor}>
+                  <button
+                    type="button"
+                    className={styles.calendarPickerButton}
+                    disabled={loading}
+                    aria-label="Pilih bulan dari kalender"
+                    title="Pilih bulan"
+                    onClick={() => {
+                      const input = monthInputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
+                      if (!input) return;
+                      try {
+                        if (typeof input.showPicker === 'function') input.showPicker();
+                        else input.click();
+                      } catch {
+                        input.focus();
+                        input.click();
+                      }
+                    }}
+                  >
+                    <Icon name="calendar" />
+                  </button>
+                  <input
+                    ref={monthInputRef}
+                    type="month"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className={styles.hiddenMonthInput}
+                    value={month}
+                    disabled={loading}
+                    onChange={(event) => {
+                      if (event.target.value) setMonth(event.target.value);
+                    }}
+                  />
+                </div>
                 <button
                   type="button"
                   className={styles.monthButton}
