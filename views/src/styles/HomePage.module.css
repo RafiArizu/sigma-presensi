@@ -34,36 +34,9 @@
   line-height: 1.2;
 }
 
-.introMeta {
-  margin: 7px 0 0;
-  color: var(--sigma-text-card);
-  font-size: 0.78rem;
-  letter-spacing: 0.03em;
-}
-
-.primaryAction {
-  display: inline-flex;
-  min-height: 44px;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 16px;
-  border-radius: 7px;
-  background: var(--sigma-navy);
-  color: #ffffff;
-  font-size: 0.74rem;
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  text-decoration: none;
-}
-
-.primaryAction:hover {
-  background: var(--sigma-sub-navy);
-}
-
-.primaryAction:focus-visible,
 .actionLink:focus-visible,
 .monthButton:focus-visible,
+.calendarPickerButton:focus-visible,
 .dayCell:focus-visible,
 .alertLink:focus-visible {
   outline: 3px solid rgba(44, 88, 162, 0.28);
@@ -75,16 +48,38 @@
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 14px;
-  padding: 14px 20px;
+  gap: 16px;
+  min-height: 96px;
+  padding: 22px 24px;
   border: 1px solid var(--sigma-border-sub);
-  border-left: 4px solid #d7a156;
+  border-left: 4px solid var(--sigma-navy);
   border-radius: 10px;
   background: var(--sigma-card-background);
 }
 
+.alertToneDanger {
+  border-left-color: #d9535f;
+}
+
+.alertToneWarning {
+  border-left-color: #d7a156;
+}
+
+.alertToneOk {
+  border-left-color: #2f8b61;
+}
+
+.alertToneInfo {
+  border-left-color: var(--sigma-navy);
+}
+
+.alertToneMuted {
+  border-left-color: #8b9ab0;
+}
+
 .alertText {
   display: grid;
+  flex: 1 1 280px;
   gap: 3px;
   min-width: 0;
 }
@@ -98,15 +93,17 @@
 .alertText span {
   color: var(--sigma-text-card);
   font-size: 0.76rem;
+  line-height: 1.45;
 }
 
 .alertLink {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   min-height: 36px;
   padding: 0 14px;
   border-radius: 7px;
-  background: #d7a156;
+  background: var(--sigma-navy);
   color: #ffffff;
   font-size: 0.74rem;
   font-weight: 700;
@@ -115,7 +112,23 @@
 }
 
 .alertLink:hover {
+  background: var(--sigma-sub-navy);
+}
+
+.alertLinkWarning {
+  background: #d7a156;
+}
+
+.alertLinkWarning:hover {
   background: #c18c41;
+}
+
+.alertLinkDanger {
+  background: #d9535f;
+}
+
+.alertLinkDanger:hover {
+  background: #c13f4b;
 }
 
 .metrics {
@@ -199,75 +212,6 @@
   font-weight: 500;
 }
 
-.progressCard {
-  padding: 24px 28px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 12px;
-  background: var(--sigma-card-background);
-}
-
-.progressHeading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 18px;
-}
-
-.progressHeading h2 {
-  margin: 6px 0 0;
-  color: var(--sigma-navy);
-  font-size: 1.15rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.progressStatusWrap {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.progressCount {
-  color: var(--sigma-navy);
-  font-size: 0.9rem;
-  font-weight: 600;
-}
-
-.progressTrack {
-  height: 12px;
-  margin-top: 20px;
-  overflow: hidden;
-  border-radius: 999px;
-  background: #d8e2f0;
-}
-
-.progressFill {
-  display: block;
-  width: var(--progress-width, 0%);
-  height: 100%;
-  border-radius: inherit;
-  background: var(--sigma-navy);
-  transition: width 240ms ease;
-}
-
-.progressMeta {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 12px 18px;
-  margin-top: 10px;
-  color: #71809a;
-  font-size: 0.72rem;
-  letter-spacing: 0.03em;
-}
-
-.progressShiftLine {
-  margin-top: 8px;
-  color: var(--sigma-text-card);
-  font-size: 0.75rem;
-}
-
 .grid {
   display: grid;
   grid-template-columns: minmax(0, 1.2fr) minmax(320px, 0.8fr);
@@ -330,6 +274,50 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
+}
+
+.calendarPickerAnchor {
+  position: relative;
+  display: inline-flex;
+}
+
+.calendarPickerButton {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--sigma-navy);
+  cursor: pointer;
+}
+
+.calendarPickerButton svg {
+  width: 16px;
+  height: 16px;
+}
+
+.calendarPickerButton:hover:not(:disabled) {
+  border-color: var(--sigma-navy);
+  background: #f4f7fc;
+}
+
+.calendarPickerButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hiddenMonthInput {
+  position: absolute;
+  inset: 0;
+  width: 32px;
+  height: 32px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .monthButton {
@@ -683,11 +671,6 @@
     align-items: flex-start;
     flex-direction: column;
   }
-
-  .primaryAction {
-    width: 100%;
-    justify-content: center;
-  }
 }
 
 @media (max-width: 560px) {
@@ -695,8 +678,7 @@
     grid-template-columns: 1fr;
   }
 
-  .card,
-  .progressCard {
+  .card {
     padding: 20px;
   }
 }

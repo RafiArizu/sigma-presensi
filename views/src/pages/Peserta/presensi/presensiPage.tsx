@@ -68,6 +68,13 @@ type PresensiOverview = {
     check_out_photo_id: string | null;
   };
   missedCheckout: MissedCheckoutInfo | null;
+  summary: {
+    hadir: number;
+    izin: number;
+    tidakHadir: number;
+    belumPresensi: number;
+    totalTerjadwal: number;
+  };
   history: HistoryItem[];
 };
 
@@ -75,7 +82,6 @@ type GeoSample = {
   latitude: number;
   longitude: number;
   accuracyMeters: number;
-  capturedAt: string;
 };
 
 function currentJakartaMonth(): string {
@@ -110,16 +116,30 @@ function calculatePreviewDistanceMeters(
   return Math.round(6_371_000 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
 }
 
-function statusBadgeClass(status: string): string {
-  if (status === 'Hadir') return styles.statusSuccess;
-  if (status === 'Hadir (Telat)' || status === 'Belum Presensi Pulang' || status === 'Izin') return styles.statusWarning;
-  if (status === 'Tidak Hadir') return styles.statusDanger;
-  if (status === 'Belum Presensi') return styles.statusInfo;
-  return styles.statusMuted;
+function statusPillClass(status: string): string {
+  if (status === 'Hadir') return styles.toneOk;
+  if (status === 'Hadir (Telat)' || status === 'Belum Presensi Pulang' || status === 'Izin') return styles.toneWarn;
+  if (status === 'Tidak Hadir') return styles.toneAlert;
+  if (status === 'Belum Presensi') return styles.tonePending;
+  return styles.toneOff;
+}
+
+function MetricSvg({ kind }: { kind: 'in' | 'out' | 'count' }) {
+  const paths: Record<typeof kind, string> = {
+    in: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0Z',
+    out: 'M20 6 9 17l-5-5',
+    count: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+  };
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={paths[kind]} />
+    </svg>
+  );
 }
 
 export default function PesertaPresensiPage() {
   const [month, setMonth] = useState(currentJakartaMonth);
+  const [statusFilter, setStatusFilter] = useState('all');
   const [data, setData] = useState<PresensiOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -208,6 +228,12 @@ export default function PesertaPresensiPage() {
     );
   }, [data, geo]);
 
+  const visibleHistory = useMemo(() => {
+    const rows = data?.history ?? [];
+    if (statusFilter === 'all') return rows;
+    return rows.filter((item) => item.status === statusFilter);
+  }, [data?.history, statusFilter]);
+
   async function startCamera() {
     setCameraError('');
     setPhotoDataUrl('');
@@ -250,8 +276,7 @@ export default function PesertaPresensiPage() {
       return;
     }
     context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL('image/jpeg', 0.84);
-    setPhotoDataUrl(dataUrl);
+    setPhotoDataUrl(canvas.toDataURL('image/jpeg', 0.84));
     setPhotoCapturedAt(new Date().toISOString());
     setIdempotencyKey(crypto.randomUUID());
     stopCameraStream();
@@ -270,7 +295,6 @@ export default function PesertaPresensiPage() {
           latitude: position.coords.latitude,
           longitude: position.coords.longitude,
           accuracyMeters: position.coords.accuracy,
-          capturedAt: new Date(position.timestamp).toISOString(),
         });
         setGeoLoading(false);
       },
@@ -393,12 +417,10 @@ export default function PesertaPresensiPage() {
       await sendRequest({ latitude: geo.latitude, longitude: geo.longitude });
       return;
     }
-
     if (data.missedCheckout.allow_checkout_outside_radius) {
       await sendRequest(undefined);
       return;
     }
-
     if (!navigator.geolocation) {
       setError('Aktifkan GPS untuk menyelesaikan presensi pulang susulan.');
       return;
@@ -422,32 +444,75 @@ export default function PesertaPresensiPage() {
   return (
     <UsersPageShell role="peserta" eyebrow="PESERTA" title="Presensi" description="Ambil foto bukti, deteksi lokasi, dan pantau riwayat kehadiran Anda.">
       <div className={styles.page}>
-        <section className={styles.headerCard}>
-          <div>
-            <p className={styles.kicker}>PRESENSI KEHADIRAN</p>
-            <h1 className={styles.title}>Presensi &amp; Riwayat</h1>
-            <p className={styles.subtitle}>
+        <section className={styles.intro}>
+          <div className={styles.introCopy}>
+            <span className={styles.kicker}>PESERTA / PRESENSI</span>
+            <h1 className={styles.introTitle}>Presensi &amp; riwayat saya</h1>
+            <p className={styles.introMeta}>
               {activeShift
-                ? `${activeShift.nama_shift} (${activeShift.start_shift.slice(0, 5)} – ${activeShift.end_shift.slice(0, 5)} WIB) · ${activeShift.alamat}`
-                : 'Belum ada jadwal shift aktif yang ditetapkan.'}
+                ? `${activeShift.nama_shift} · ${activeShift.alamat} (Radius ${Math.round(Number(activeShift.radius_meters))} m)`
+                : 'Belum ada jadwal shift aktif yang ditetapkan oleh Staff Presensi.'}
             </p>
           </div>
           {data && (
-            <span className={`${styles.statusBadge} ${statusBadgeClass(data.today.status)}`}>
-              {data.today.status}
-            </span>
+            <div className={styles.introPills}>
+              <span
+                className={`${styles.systemPill} ${
+                  !activeShift
+                    ? styles.systemInactive
+                    : data.today.is_open_today
+                      ? styles.systemOpen
+                      : styles.systemClosed
+                }`}
+              >
+                {!activeShift
+                  ? 'Shift Non Aktif'
+                  : data.today.is_open_today
+                    ? `Aktif · ${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)} WIB`
+                    : 'Di luar jadwal hari ini'}
+              </span>
+              <span className={`${styles.statusPill} ${statusPillClass(data.today.status)}`}>
+                {data.today.status}
+              </span>
+            </div>
           )}
+        </section>
+
+        <section className={styles.metrics} aria-label="Ringkasan presensi saya">
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.tonePurple}`}><MetricSvg kind="in" /></span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Masuk hari ini</span>
+              <strong className={styles.metricValue}>{formatClock(data?.today.check_in_at ?? null)}</strong>
+            </div>
+          </article>
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.toneTeal}`}><MetricSvg kind="out" /></span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Pulang hari ini</span>
+              <strong className={styles.metricValue}>{formatClock(data?.today.check_out_at ?? null)}</strong>
+            </div>
+          </article>
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.toneGold}`}><MetricSvg kind="count" /></span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Hadir bulan ini</span>
+              <strong className={styles.metricValue}>
+                {data ? `${data.summary.hadir} / ${data.summary.totalTerjadwal} hari` : '0 hari'}
+              </strong>
+            </div>
+          </article>
         </section>
 
         {feedback && <p className={styles.feedbackSuccess} role="status">{feedback}</p>}
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
         {data?.missedCheckout && (
-          <section className={styles.missedBanner} role="status">
+          <section className={styles.missedStrip} role="status">
             <div className={styles.missedCopy}>
               <strong>Presensi pulang kemarin ({formatDate(data.missedCheckout.work_date)}) masih tertunda</strong>
               <span>
-                Masuk tercatat pukul {formatClock(data.missedCheckout.check_in_at)}. Selesaikan presensi pulang H+1 sekarang.
+                Masuk tercatat pukul {formatClock(data.missedCheckout.check_in_at)} di {data.missedCheckout.location.alamat}. Selesaikan susulan H+1 sebelum batas waktu berakhir.
               </span>
             </div>
             <button
@@ -456,7 +521,7 @@ export default function PesertaPresensiPage() {
               onClick={() => void submitMissedCheckout()}
               disabled={missedSubmitting}
             >
-              {missedSubmitting ? 'Memproses...' : 'Pulang Susulan H+1'}
+              {missedSubmitting ? 'Memproses...' : 'Pulang susulan H+1'}
             </button>
           </section>
         )}
@@ -466,8 +531,8 @@ export default function PesertaPresensiPage() {
             <article className={styles.card}>
               <div className={styles.cardHeading}>
                 <div>
-                  <p className={styles.kicker}>LANGKAH 1</p>
-                  <h2>Ambil Foto Bukti ({actionMode === 'check_in' ? 'Masuk' : 'Pulang'})</h2>
+                  <span className={styles.kicker}>LANGKAH 1 · KAMERA</span>
+                  <h2>Foto bukti ({actionMode === 'check_in' ? 'Masuk' : 'Pulang'})</h2>
                 </div>
               </div>
 
@@ -491,7 +556,7 @@ export default function PesertaPresensiPage() {
                 {!cameraActive && !photoDataUrl && (
                   <div className={styles.cameraPlaceholder}>
                     <strong>Kamera belum aktif</strong>
-                    <span>Klik &ldquo;Buka Kamera&rdquo; untuk mengambil foto bukti kehadiran baru.</span>
+                    <span>Klik &ldquo;Buka kamera&rdquo; untuk mengambil foto bukti baru.</span>
                   </div>
                 )}
                 <canvas ref={canvasRef} className={styles.hiddenCanvas} />
@@ -502,22 +567,22 @@ export default function PesertaPresensiPage() {
               <div className={styles.actionRow}>
                 {!cameraActive && !photoDataUrl && (
                   <button type="button" className={styles.primaryButton} onClick={() => void startCamera()}>
-                    Buka Kamera
+                    Buka kamera
                   </button>
                 )}
                 {cameraActive && (
                   <>
                     <button type="button" className={styles.primaryButton} onClick={capturePhoto}>
-                      Ambil Foto
+                      Ambil foto
                     </button>
                     <button type="button" className={styles.secondaryButton} onClick={stopCameraStream}>
-                      Matikan Kamera
+                      Matikan kamera
                     </button>
                   </>
                 )}
                 {photoDataUrl && (
                   <button type="button" className={styles.secondaryButton} onClick={() => void startCamera()}>
-                    Ulangi Foto
+                    Ulangi foto
                   </button>
                 )}
               </div>
@@ -526,8 +591,8 @@ export default function PesertaPresensiPage() {
             <article className={styles.card}>
               <div className={styles.cardHeading}>
                 <div>
-                  <p className={styles.kicker}>LANGKAH 2</p>
-                  <h2>Deteksi Lokasi &amp; Kirim Presensi</h2>
+                  <span className={styles.kicker}>LANGKAH 2 · LOKASI &amp; KIRIM</span>
+                  <h2>Validasi GPS &amp; konfirmasi</h2>
                 </div>
               </div>
 
@@ -544,20 +609,20 @@ export default function PesertaPresensiPage() {
                 </div>
               )}
 
-              <div className={styles.locationInfoBox}>
-                <div className={styles.locationMetaRow}>
+              <div className={styles.specList}>
+                <div className={styles.specRow}>
                   <span>Koordinat GPS</span>
                   <strong>{geo ? `${geo.latitude.toFixed(6)}, ${geo.longitude.toFixed(6)}` : 'Belum terdeteksi'}</strong>
                 </div>
-                <div className={styles.locationMetaRow}>
-                  <span>Akurasi GPS</span>
-                  <strong>{geo ? `± ${Math.round(geo.accuracyMeters)} meter` : '-'}</strong>
+                <div className={styles.specRow}>
+                  <span>Akurasi perangkat</span>
+                  <strong>{geo ? `± ${Math.round(geo.accuracyMeters)} m` : '-'}</strong>
                 </div>
-                <div className={styles.locationMetaRow}>
-                  <span>Estimasi Jarak Kantor</span>
+                <div className={styles.specRow}>
+                  <span>Estimasi jarak kantor</span>
                   <strong>
                     {previewDistanceMeters !== null && activeShift
-                      ? `${previewDistanceMeters} m (Batas ${Math.round(Number(activeShift.radius_meters))} m)`
+                      ? `${previewDistanceMeters} m (batas ${Math.round(Number(activeShift.radius_meters))} m)`
                       : '-'}
                   </strong>
                 </div>
@@ -567,7 +632,7 @@ export default function PesertaPresensiPage() {
 
               {showLateField && (
                 <label className={styles.lateField} htmlFor="peserta-late-reason">
-                  <span>Keterangan Keterlambatan (Wajib)</span>
+                  <span>Keterangan keterlambatan (wajib)</span>
                   <textarea
                     id="peserta-late-reason"
                     ref={lateReasonRef}
@@ -588,7 +653,7 @@ export default function PesertaPresensiPage() {
                   onClick={detectLocation}
                   disabled={geoLoading || submitting}
                 >
-                  {geoLoading ? 'Mendeteksi...' : geo ? 'Perbarui Lokasi GPS' : 'Deteksi Lokasi GPS'}
+                  {geoLoading ? 'Mendeteksi...' : geo ? 'Perbarui lokasi GPS' : 'Deteksi lokasi GPS'}
                 </button>
                 <button
                   type="button"
@@ -599,8 +664,8 @@ export default function PesertaPresensiPage() {
                   {submitting
                     ? 'Mengirim...'
                     : actionMode === 'check_in'
-                      ? 'Kirim Presensi Masuk'
-                      : 'Kirim Presensi Pulang'}
+                      ? 'Kirim presensi masuk'
+                      : 'Kirim presensi pulang'}
                 </button>
               </div>
             </article>
@@ -609,21 +674,28 @@ export default function PesertaPresensiPage() {
           <section className={styles.card}>
             <div className={styles.cardHeading}>
               <div>
-                <p className={styles.kicker}>STATUS HARI INI</p>
-                <h2>Ringkasan Sesi {formatDate(data.today.work_date)}</h2>
+                <span className={styles.kicker}>SESI HARI INI</span>
+                <h2>Ringkasan sesi {formatDate(data.today.work_date)}</h2>
               </div>
+              <span className={`${styles.statusPill} ${statusPillClass(data.today.status)}`}>
+                {data.today.status}
+              </span>
             </div>
-            <div className={styles.receiptCard}>
-              <h3>Status: {data.today.status}</h3>
-              <p>
-                Masuk: {formatClock(data.today.check_in_at)} · Pulang: {formatClock(data.today.check_out_at)}
-              </p>
-              {data.today.is_late && (
-                <p>Terlambat {data.today.late_minutes} menit ({data.today.late_reason ?? '-'})</p>
-              )}
-              {data.today.leave_reason && (
-                <p>{data.today.leave_type ?? 'Izin'}: {data.today.leave_reason}</p>
-              )}
+
+            <div className={styles.receiptRow}>
+              <div className={styles.receiptCopy}>
+                <strong>Masuk {formatClock(data.today.check_in_at)} · Pulang {formatClock(data.today.check_out_at)}</strong>
+                <span>
+                  {data.today.is_late
+                    ? `Terlambat ${data.today.late_minutes} menit (${data.today.late_reason ?? '-'})`
+                    : data.today.leave_reason
+                      ? `${data.today.leave_type ?? 'Izin'}: ${data.today.leave_reason}`
+                      : data.today.checkout_outside_radius
+                        ? 'Presensi pulang dari luar area kantor diizinkan oleh kebijakan shift.'
+                        : 'Catatan sesi kerja hari ini tersimpan pada server.'}
+                </span>
+              </div>
+
               {(data.today.check_in_photo_id || data.today.check_out_photo_id) && (
                 <div className={styles.photoButtons}>
                   {data.today.check_in_photo_id && (
@@ -635,7 +707,7 @@ export default function PesertaPresensiPage() {
                         url: `/api/peserta/presensi/photos/${data.today.check_in_photo_id}`,
                       })}
                     >
-                      Lihat Foto Masuk
+                      Lihat foto masuk
                     </button>
                   )}
                   {data.today.check_out_photo_id && (
@@ -647,7 +719,7 @@ export default function PesertaPresensiPage() {
                         url: `/api/peserta/presensi/photos/${data.today.check_out_photo_id}`,
                       })}
                     >
-                      Lihat Foto Pulang
+                      Lihat foto pulang
                     </button>
                   )}
                 </div>
@@ -659,18 +731,39 @@ export default function PesertaPresensiPage() {
         <section className={styles.card} aria-label="Riwayat presensi peserta">
           <div className={styles.cardHeading}>
             <div>
-              <p className={styles.kicker}>RIWAYAT PRESENSI</p>
-              <h2>Daftar Kehadiran Bulanan</h2>
+              <span className={styles.kicker}>RIWAYAT KEHADIRAN</span>
+              <h2>Daftar presensi bulanan</h2>
             </div>
-            <label className={styles.monthLabel}>
-              <span>Periode Bulan</span>
-              <input
-                type="month"
-                className={styles.monthInput}
-                value={month}
-                onChange={(event) => event.target.value && setMonth(event.target.value)}
-              />
-            </label>
+
+            <div className={styles.toolbar}>
+              <label className={styles.toolbarField}>
+                <span>Status</span>
+                <select
+                  aria-label="Filter status riwayat"
+                  className={styles.filterControl}
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                >
+                  <option value="all">Semua status</option>
+                  <option value="Hadir">Hadir</option>
+                  <option value="Izin">Izin</option>
+                  <option value="Tidak Hadir">Tidak Hadir</option>
+                  <option value="Belum Presensi">Belum Presensi</option>
+                  <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
+                </select>
+              </label>
+
+              <label className={styles.toolbarField}>
+                <span>Bulan</span>
+                <input
+                  type="month"
+                  aria-label="Pilih bulan riwayat"
+                  className={styles.filterControl}
+                  value={month}
+                  onChange={(event) => event.target.value && setMonth(event.target.value)}
+                />
+              </label>
+            </div>
           </div>
 
           <BlueScrollArea className={styles.tableWrap}>
@@ -682,7 +775,7 @@ export default function PesertaPresensiPage() {
                   <th>Masuk</th>
                   <th>Pulang</th>
                   <th>Status</th>
-                  <th>Bukti</th>
+                  <th>Bukti Foto</th>
                 </tr>
               </thead>
               <tbody>
@@ -690,8 +783,8 @@ export default function PesertaPresensiPage() {
                   <tr>
                     <td colSpan={6} className={styles.emptyCell}>Memuat riwayat presensi...</td>
                   </tr>
-                ) : data?.history.length ? (
-                  data.history.map((item) => (
+                ) : visibleHistory.length ? (
+                  visibleHistory.map((item) => (
                     <tr key={item.work_date}>
                       <td><strong>{formatDate(item.work_date)}</strong></td>
                       <td>
@@ -707,7 +800,7 @@ export default function PesertaPresensiPage() {
                         {item.checkout_outside_radius && <small>Luar radius kantor</small>}
                       </td>
                       <td>
-                        <span className={`${styles.statusBadge} ${statusBadgeClass(item.status)}`}>
+                        <span className={`${styles.statusPill} ${statusPillClass(item.status)}`}>
                           {item.status}
                         </span>
                         {item.late_reason && <small>{item.late_reason}</small>}
@@ -747,7 +840,9 @@ export default function PesertaPresensiPage() {
                   ))
                 ) : (
                   <tr>
-                    <td colSpan={6} className={styles.emptyCell}>Belum ada catatan presensi pada bulan ini.</td>
+                    <td colSpan={6} className={styles.emptyCell}>
+                      {data?.history.length ? 'Tidak ada catatan sesuai filter status.' : 'Belum ada catatan presensi pada bulan ini.'}
+                    </td>
                   </tr>
                 )}
               </tbody>
