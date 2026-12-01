@@ -88,6 +88,18 @@ function currentJakartaMonth(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()).slice(0, 7);
 }
 
+function shiftMonth(month: string, delta: number): string {
+  const [y, m] = month.split('-').map(Number);
+  const date = new Date(Date.UTC(y, m - 1 + delta, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+function formatMonthTitle(month: string): string {
+  const date = new Date(`${month}-01T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return month;
+  return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
+}
+
 function formatDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00+07:00`);
   if (Number.isNaN(date.getTime())) return isoDate;
@@ -124,15 +136,33 @@ function statusPillClass(status: string): string {
   return styles.toneOff;
 }
 
-function MetricSvg({ kind }: { kind: 'in' | 'out' | 'count' }) {
-  const paths: Record<typeof kind, string> = {
+function Icon({ name }: { name: 'in' | 'out' | 'count' | 'camera' | 'calendar' | 'retry' | 'check' }) {
+  if (name === 'camera') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
+        <circle cx="12" cy="13" r="3.2" />
+      </svg>
+    );
+  }
+  if (name === 'retry') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+        <polyline points="3 3 3 8 8 8" />
+      </svg>
+    );
+  }
+  const paths: Record<'in' | 'out' | 'count' | 'calendar' | 'check', string> = {
     in: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0Z',
     out: 'M20 6 9 17l-5-5',
+    check: 'M20 6 9 17l-5-5',
     count: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
+    calendar: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
   };
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d={paths[kind]} />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={paths[name]} />
     </svg>
   );
 }
@@ -165,6 +195,9 @@ export default function PesertaPresensiPage() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const lateReasonRef = useRef<HTMLTextAreaElement>(null);
+  const monthInputRef = useRef<HTMLInputElement>(null);
+  const pendingGeoRef = useRef<Promise<GeoSample> | null>(null);
+  const geoAutoAttemptedRef = useRef(false);
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -282,35 +315,58 @@ export default function PesertaPresensiPage() {
     stopCameraStream();
   }
 
-  function detectLocation() {
+  const requestGeoSample = useCallback((): Promise<GeoSample> => {
+    if (pendingGeoRef.current) return pendingGeoRef.current;
+
     setGeoError('');
     if (!navigator.geolocation) {
-      setGeoError('Browser tidak mendukung Geolocation API.');
-      return;
+      const msg = 'Browser tidak mendukung Geolocation API.';
+      setGeoError(msg);
+      return Promise.reject(new Error(msg));
     }
+
     setGeoLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setGeo({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracyMeters: position.coords.accuracy,
-        });
-        setGeoLoading(false);
-      },
-      (geoErr) => {
-        setGeoLoading(false);
-        if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setGeoError('Izin akses lokasi ditolak. Aktifkan lokasi di pengaturan browser.');
-        } else if (geoErr.code === geoErr.TIMEOUT) {
-          setGeoError('Deteksi lokasi melebihi batas waktu. Coba lagi di tempat dengan sinyal GPS lebih baik.');
-        } else {
-          setGeoError('Gagal mendeteksi koordinat lokasi perangkat.');
-        }
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 },
-    );
+    const pending = new Promise<GeoSample>((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const sample: GeoSample = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracyMeters: position.coords.accuracy,
+          };
+          setGeo(sample);
+          setGeoLoading(false);
+          pendingGeoRef.current = null;
+          resolve(sample);
+        },
+        (geoErr) => {
+          const msg = geoErr.code === geoErr.PERMISSION_DENIED
+            ? 'Izin akses lokasi ditolak. Aktifkan lokasi di pengaturan browser.'
+            : geoErr.code === geoErr.TIMEOUT
+              ? 'Deteksi lokasi melebihi batas waktu. Coba lagi di tempat dengan sinyal GPS lebih baik.'
+              : 'Gagal mendeteksi koordinat lokasi perangkat.';
+          setGeoLoading(false);
+          setGeoError(msg);
+          pendingGeoRef.current = null;
+          reject(new Error(msg));
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 },
+      );
+    });
+
+    pendingGeoRef.current = pending;
+    return pending;
+  }, []);
+
+  function detectLocation() {
+    void requestGeoSample().catch(() => undefined);
   }
+
+  useEffect(() => {
+    if (!actionMode || geo || geoAutoAttemptedRef.current) return;
+    geoAutoAttemptedRef.current = true;
+    void requestGeoSample().catch(() => undefined);
+  }, [actionMode, geo, requestGeoSample]);
 
   async function submitAttendance() {
     if (!actionMode) return;
@@ -319,10 +375,6 @@ export default function PesertaPresensiPage() {
 
     if (!photoDataUrl) {
       setError('Ambil foto bukti terlebih dahulu.');
-      return;
-    }
-    if (!geo) {
-      setError('Deteksi lokasi perangkat terlebih dahulu sebelum mengirim presensi.');
       return;
     }
     if ((estimatedLate || requireLateReason) && actionMode === 'check_in' && !lateReason.trim()) {
@@ -337,6 +389,7 @@ export default function PesertaPresensiPage() {
 
     setSubmitting(true);
     try {
+      const activeGeo = geo ?? await requestGeoSample();
       const endpoint = actionMode === 'check_in' ? '/api/peserta/presensi/check-in' : '/api/peserta/presensi/check-out';
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -348,9 +401,9 @@ export default function PesertaPresensiPage() {
         body: JSON.stringify({
           photoDataUrl,
           capturedAt: photoCapturedAt,
-          latitude: geo.latitude,
-          longitude: geo.longitude,
-          accuracyMeters: geo.accuracyMeters,
+          latitude: activeGeo.latitude,
+          longitude: activeGeo.longitude,
+          accuracyMeters: activeGeo.accuracyMeters,
           lateReason: actionMode === 'check_in' && lateReason.trim() ? lateReason.trim() : undefined,
           idempotencyKey: txKey,
         }),
@@ -371,8 +424,8 @@ export default function PesertaPresensiPage() {
       setIdempotencyKey('');
       setFeedback(
         actionMode === 'check_in'
-          ? 'Presensi masuk berhasil dicatat oleh server.'
-          : 'Presensi pulang berhasil dicatat oleh server.',
+          ? 'Presensi masuk berhasil dicatat.'
+          : 'Presensi pulang berhasil dicatat.',
       );
       await loadOverview(month);
     } catch (reason) {
@@ -446,55 +499,61 @@ export default function PesertaPresensiPage() {
       <div className={styles.page}>
         <section className={styles.intro}>
           <div className={styles.introCopy}>
-            <span className={styles.kicker}>PESERTA / PRESENSI</span>
-            <h1 className={styles.introTitle}>Presensi &amp; riwayat saya</h1>
-            <p className={styles.introMeta}>
-              {activeShift
-                ? `${activeShift.nama_shift} · ${activeShift.alamat} (Radius ${Math.round(Number(activeShift.radius_meters))} m)`
-                : 'Belum ada jadwal shift aktif yang ditetapkan oleh Staff Presensi.'}
-            </p>
+            <h1 className={styles.introTitle}>Presensi saya</h1>
           </div>
           {data && (
-            <div className={styles.introPills}>
-              <span
-                className={`${styles.systemPill} ${
-                  !activeShift
-                    ? styles.systemInactive
-                    : data.today.is_open_today
-                      ? styles.systemOpen
-                      : styles.systemClosed
-                }`}
-              >
-                {!activeShift
-                  ? 'Shift Non Aktif'
+            <span
+              className={`${styles.shiftPill} ${
+                !activeShift
+                  ? styles.shiftInactive
                   : data.today.is_open_today
-                    ? `Aktif · ${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)} WIB`
-                    : 'Di luar jadwal hari ini'}
-              </span>
-              <span className={`${styles.statusPill} ${statusPillClass(data.today.status)}`}>
-                {data.today.status}
-              </span>
-            </div>
+                    ? styles.shiftOpen
+                    : styles.shiftClosed
+              }`}
+            >
+              {!activeShift
+                ? 'Shift Non Aktif'
+                : data.today.is_open_today
+                  ? `${activeShift.nama_shift} · ${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)} WIB`
+                  : 'Di luar jadwal hari ini'}
+            </span>
           )}
         </section>
 
+        {data?.missedCheckout && (
+          <section className={styles.missedStrip} role="status">
+            <div className={styles.missedCopy}>
+              <strong>Presensi pulang kemarin ({formatDate(data.missedCheckout.work_date)}) belum tercatat</strong>
+              <span>Anda masih dapat menyelesaikan presensi pulang susulan sebelum batas waktu berakhir.</span>
+            </div>
+            <button
+              type="button"
+              className={styles.warningButton}
+              onClick={() => void submitMissedCheckout()}
+              disabled={missedSubmitting}
+            >
+              {missedSubmitting ? 'Memproses...' : 'Selesaikan H+1'}
+            </button>
+          </section>
+        )}
+
         <section className={styles.metrics} aria-label="Ringkasan presensi saya">
           <article className={styles.metric}>
-            <span className={`${styles.metricIcon} ${styles.tonePurple}`}><MetricSvg kind="in" /></span>
+            <span className={`${styles.metricIcon} ${styles.tonePurple}`}><Icon name="in" /></span>
             <div className={styles.metricBody}>
               <span className={styles.metricLabel}>Masuk hari ini</span>
               <strong className={styles.metricValue}>{formatClock(data?.today.check_in_at ?? null)}</strong>
             </div>
           </article>
           <article className={styles.metric}>
-            <span className={`${styles.metricIcon} ${styles.toneTeal}`}><MetricSvg kind="out" /></span>
+            <span className={`${styles.metricIcon} ${styles.toneTeal}`}><Icon name="out" /></span>
             <div className={styles.metricBody}>
               <span className={styles.metricLabel}>Pulang hari ini</span>
               <strong className={styles.metricValue}>{formatClock(data?.today.check_out_at ?? null)}</strong>
             </div>
           </article>
           <article className={styles.metric}>
-            <span className={`${styles.metricIcon} ${styles.toneGold}`}><MetricSvg kind="count" /></span>
+            <span className={`${styles.metricIcon} ${styles.toneGold}`}><Icon name="count" /></span>
             <div className={styles.metricBody}>
               <span className={styles.metricLabel}>Hadir bulan ini</span>
               <strong className={styles.metricValue}>
@@ -507,25 +566,6 @@ export default function PesertaPresensiPage() {
         {feedback && <p className={styles.feedbackSuccess} role="status">{feedback}</p>}
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
-        {data?.missedCheckout && (
-          <section className={styles.missedStrip} role="status">
-            <div className={styles.missedCopy}>
-              <strong>Presensi pulang kemarin ({formatDate(data.missedCheckout.work_date)}) masih tertunda</strong>
-              <span>
-                Masuk tercatat pukul {formatClock(data.missedCheckout.check_in_at)} di {data.missedCheckout.location.alamat}. Selesaikan susulan H+1 sebelum batas waktu berakhir.
-              </span>
-            </div>
-            <button
-              type="button"
-              className={styles.warningButton}
-              onClick={() => void submitMissedCheckout()}
-              disabled={missedSubmitting}
-            >
-              {missedSubmitting ? 'Memproses...' : 'Pulang susulan H+1'}
-            </button>
-          </section>
-        )}
-
         {actionMode ? (
           <section className={styles.attendanceGrid} aria-label="Formulir presensi hari ini">
             <article className={styles.card}>
@@ -534,11 +574,12 @@ export default function PesertaPresensiPage() {
                   <span className={styles.kicker}>LANGKAH 1 · KAMERA</span>
                   <h2>Foto bukti ({actionMode === 'check_in' ? 'Masuk' : 'Pulang'})</h2>
                 </div>
+                {actionMode === 'check_out' && data?.today.check_in_at && (
+                  <span className={`${styles.statusPill} ${styles.toneOk}`}>
+                    Masuk {formatClock(data.today.check_in_at)}
+                  </span>
+                )}
               </div>
-
-              <p className={styles.privacyNote}>
-                Foto dikirim sebagai bukti dokumentasi privat untuk pemeriksaan Staff Presensi, bukan pengenalan biometrik wajah.
-              </p>
 
               <div className={styles.cameraStage}>
                 {photoDataUrl ? (
@@ -555,12 +596,19 @@ export default function PesertaPresensiPage() {
                 )}
                 {!cameraActive && !photoDataUrl && (
                   <div className={styles.cameraPlaceholder}>
+                    <Icon name="camera" />
                     <strong>Kamera belum aktif</strong>
-                    <span>Klik &ldquo;Buka kamera&rdquo; untuk mengambil foto bukti baru.</span>
+                    <span>Klik &ldquo;Buka kamera&rdquo; untuk mengambil foto bukti.</span>
                   </div>
                 )}
                 <canvas ref={canvasRef} className={styles.hiddenCanvas} />
               </div>
+
+              <p className={styles.subtleCaption}>
+                {photoDataUrl
+                  ? 'Tekan ikon ulangi untuk foto ulang atau ikon ceklis untuk konfirmasi & mencatat presensi.'
+                  : 'Foto disimpan privat sebagai bukti dokumentasi kehadiran, bukan pengenalan biometrik wajah.'}
+              </p>
 
               {cameraError && <p className={styles.feedbackError} role="alert">{cameraError}</p>}
 
@@ -581,9 +629,29 @@ export default function PesertaPresensiPage() {
                   </>
                 )}
                 {photoDataUrl && (
-                  <button type="button" className={styles.secondaryButton} onClick={() => void startCamera()}>
-                    Ulangi foto
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={`${styles.iconActionButton} ${styles.iconButtonRetry}`}
+                      onClick={() => void startCamera()}
+                      disabled={submitting}
+                      aria-label="Ulangi foto"
+                      title="Ulangi foto"
+                    >
+                      <Icon name="retry" />
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.iconActionButton} ${styles.iconButtonConfirm}`}
+                      onClick={() => void submitAttendance()}
+                      disabled={submitting}
+                      aria-busy={submitting}
+                      aria-label={submitting ? 'Memproses presensi' : 'Konfirmasi foto dan catat presensi'}
+                      title={submitting ? 'Memproses presensi...' : 'Konfirmasi foto & presensi'}
+                    >
+                      <Icon name="check" />
+                    </button>
+                  </>
                 )}
               </div>
             </article>
@@ -591,8 +659,8 @@ export default function PesertaPresensiPage() {
             <article className={styles.card}>
               <div className={styles.cardHeading}>
                 <div>
-                  <span className={styles.kicker}>LANGKAH 2 · LOKASI &amp; KIRIM</span>
-                  <h2>Validasi GPS &amp; konfirmasi</h2>
+                  <span className={styles.kicker}>LANGKAH 2 · LOKASI</span>
+                  <h2>Validasi GPS &amp; jarak kantor</h2>
                 </div>
               </div>
 
@@ -609,21 +677,23 @@ export default function PesertaPresensiPage() {
                 </div>
               )}
 
-              <div className={styles.specList}>
-                <div className={styles.specRow}>
-                  <span>Koordinat GPS</span>
-                  <strong>{geo ? `${geo.latitude.toFixed(6)}, ${geo.longitude.toFixed(6)}` : 'Belum terdeteksi'}</strong>
+              <div className={styles.geoSummary}>
+                <div className={styles.geoCell}>
+                  <small>Koordinat</small>
+                  <strong>{geo ? `${geo.latitude.toFixed(5)}, ${geo.longitude.toFixed(5)}` : geoLoading ? 'Mendeteksi...' : 'Belum terdeteksi'}</strong>
                 </div>
-                <div className={styles.specRow}>
-                  <span>Akurasi perangkat</span>
+                <div className={styles.geoCell}>
+                  <small>Akurasi GPS</small>
                   <strong>{geo ? `± ${Math.round(geo.accuracyMeters)} m` : '-'}</strong>
                 </div>
-                <div className={styles.specRow}>
-                  <span>Estimasi jarak kantor</span>
+                <div className={styles.geoCell}>
+                  <small>Jarak kantor</small>
                   <strong>
                     {previewDistanceMeters !== null && activeShift
-                      ? `${previewDistanceMeters} m (batas ${Math.round(Number(activeShift.radius_meters))} m)`
-                      : '-'}
+                      ? `${previewDistanceMeters} / ${Math.round(Number(activeShift.radius_meters))} m`
+                      : activeShift
+                        ? `Batas ${Math.round(Number(activeShift.radius_meters))} m`
+                        : '-'}
                   </strong>
                 </div>
               </div>
@@ -637,7 +707,7 @@ export default function PesertaPresensiPage() {
                     id="peserta-late-reason"
                     ref={lateReasonRef}
                     className={styles.lateTextarea}
-                    rows={3}
+                    rows={2}
                     maxLength={300}
                     value={lateReason}
                     onChange={(event) => setLateReason(event.target.value)}
@@ -653,19 +723,7 @@ export default function PesertaPresensiPage() {
                   onClick={detectLocation}
                   disabled={geoLoading || submitting}
                 >
-                  {geoLoading ? 'Mendeteksi...' : geo ? 'Perbarui lokasi GPS' : 'Deteksi lokasi GPS'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => void submitAttendance()}
-                  disabled={submitting || !photoDataUrl || !geo}
-                >
-                  {submitting
-                    ? 'Mengirim...'
-                    : actionMode === 'check_in'
-                      ? 'Kirim presensi masuk'
-                      : 'Kirim presensi pulang'}
+                  {geoLoading ? 'Mendeteksi...' : geo ? 'Perbarui lokasi' : 'Deteksi lokasi'}
                 </button>
               </div>
             </article>
@@ -736,33 +794,75 @@ export default function PesertaPresensiPage() {
             </div>
 
             <div className={styles.toolbar}>
-              <label className={styles.toolbarField}>
-                <span>Status</span>
-                <select
-                  aria-label="Filter status riwayat"
-                  className={styles.filterControl}
-                  value={statusFilter}
-                  onChange={(event) => setStatusFilter(event.target.value)}
-                >
-                  <option value="all">Semua status</option>
-                  <option value="Hadir">Hadir</option>
-                  <option value="Izin">Izin</option>
-                  <option value="Tidak Hadir">Tidak Hadir</option>
-                  <option value="Belum Presensi">Belum Presensi</option>
-                  <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
-                </select>
-              </label>
+              <select
+                aria-label="Filter status riwayat"
+                className={styles.statusSelect}
+                value={statusFilter}
+                onChange={(event) => setStatusFilter(event.target.value)}
+              >
+                <option value="all">Semua status</option>
+                <option value="Hadir">Hadir</option>
+                <option value="Izin">Izin</option>
+                <option value="Tidak Hadir">Tidak Hadir</option>
+                <option value="Belum Presensi">Belum Presensi</option>
+                <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
+              </select>
 
-              <label className={styles.toolbarField}>
-                <span>Bulan</span>
-                <input
-                  type="month"
-                  aria-label="Pilih bulan riwayat"
-                  className={styles.filterControl}
-                  value={month}
-                  onChange={(event) => event.target.value && setMonth(event.target.value)}
-                />
-              </label>
+              <div className={styles.monthControls}>
+                <div className={styles.calendarPickerAnchor}>
+                  <button
+                    type="button"
+                    className={styles.calendarPickerButton}
+                    disabled={loading}
+                    aria-label="Pilih bulan dari kalender"
+                    title="Pilih bulan"
+                    onClick={() => {
+                      const input = monthInputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
+                      if (!input) return;
+                      try {
+                        if (typeof input.showPicker === 'function') input.showPicker();
+                        else input.click();
+                      } catch {
+                        input.focus();
+                        input.click();
+                      }
+                    }}
+                  >
+                    <Icon name="calendar" />
+                  </button>
+                  <input
+                    ref={monthInputRef}
+                    type="month"
+                    tabIndex={-1}
+                    aria-hidden="true"
+                    className={styles.hiddenMonthInput}
+                    value={month}
+                    disabled={loading}
+                    onChange={(event) => {
+                      if (event.target.value) setMonth(event.target.value);
+                    }}
+                  />
+                </div>
+                <button
+                  type="button"
+                  className={styles.monthButton}
+                  onClick={() => setMonth((current) => shiftMonth(current, -1))}
+                  disabled={loading}
+                  aria-label="Bulan sebelumnya"
+                >
+                  ‹
+                </button>
+                <span className={styles.monthLabel}>{formatMonthTitle(month)}</span>
+                <button
+                  type="button"
+                  className={styles.monthButton}
+                  onClick={() => setMonth((current) => shiftMonth(current, 1))}
+                  disabled={loading}
+                  aria-label="Bulan berikutnya"
+                >
+                  ›
+                </button>
+              </div>
             </div>
           </div>
 

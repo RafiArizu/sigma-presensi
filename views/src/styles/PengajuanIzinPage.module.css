@@ -1,139 +1,207 @@
 .page {
   display: grid;
-  gap: 20px;
+  gap: 22px;
 }
 
-.headerCard {
+.intro {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  padding: 22px 26px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 14px;
-  background: var(--sigma-card-background);
+  padding: 4px 0 2px;
 }
 
-.kicker {
+.introCopy {
+  min-width: 0;
+}
+
+.introTitle {
   margin: 0;
-  color: var(--sigma-sub-navy);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: var(--sigma-tracking-title);
-}
-
-.title {
-  margin: 4px 0 6px;
   color: var(--sigma-navy);
-  font-size: 1.55rem;
-  font-weight: 700;
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
 }
 
-.subtitle {
-  margin: 0;
-  color: var(--sigma-text-card);
-  font-size: 0.88rem;
-}
-
-.periodBadge {
+.periodPill {
   display: inline-flex;
   align-items: center;
-  padding: 6px 12px;
+  min-height: 32px;
+  padding: 5px 12px;
   border: 1px solid var(--sigma-border-sub);
   border-radius: 999px;
-  background: #ffffff;
+  background: var(--sigma-card-background);
   color: var(--sigma-navy);
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.metricsGrid {
+.metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 14px;
+  min-width: 0;
 }
 
-.metricCard {
-  display: grid;
-  gap: 6px;
-  padding: 16px 18px;
+.metric {
+  display: flex;
+  min-width: 0;
+  min-height: 96px;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
   border: 1px solid var(--sigma-border-sub);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--sigma-card-background);
 }
 
-.metricCard span {
-  color: #5b6b84;
-  font-size: 0.75rem;
-  font-weight: 500;
+.metricIcon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 11px;
+  color: #ffffff;
 }
 
-.metricCard strong {
+.metricIcon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.tonePurple {
+  background: var(--sigma-purple);
+}
+
+.toneGold {
+  background: #d7a156;
+}
+
+.toneTeal {
+  background: #4dc4b6;
+}
+
+.toneDanger {
+  background: #d9535f;
+}
+
+.metricBody {
+  min-width: 0;
+}
+
+.metricLabel {
+  display: block;
+  color: #71809a;
+  font-size: 0.7rem;
+  letter-spacing: 0.03em;
+}
+
+.metricValue {
+  display: block;
+  margin-top: 5px;
   color: var(--sigma-navy);
   font-size: 1.45rem;
-  font-weight: 700;
+  font-weight: 600;
+  line-height: 1.15;
 }
 
 .feedbackSuccess {
   margin: 0;
   padding: 14px 18px;
-  border: 1px solid #86efac;
+  border: 1px solid #b6e3cd;
+  border-left: 4px solid #2f8b61;
   border-radius: 10px;
-  background: #f0fdf4;
-  color: #166534;
-  font-size: 0.9rem;
-  font-weight: 500;
+  background: #edf9f3;
+  color: #1f6e4b;
+  font-size: 0.82rem;
+  font-weight: 600;
 }
 
 .feedbackError {
   margin: 0;
   padding: 14px 18px;
-  border: 1px solid #fca5a5;
+  border: 1px solid #eab6bb;
+  border-left: 4px solid #b44747;
   border-radius: 10px;
-  background: #fef2f2;
-  color: #991b1b;
-  font-size: 0.9rem;
-  font-weight: 500;
+  background: #fdf2f3;
+  color: #b44747;
+  font-size: 0.82rem;
+  font-weight: 600;
 }
 
 .mainGrid {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.55fr);
-  gap: 20px;
-  align-items: start;
+  gap: 16px;
+  align-items: stretch;
 }
 
 .card {
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: 16px;
-  padding: 22px 24px;
+  min-width: 0;
+  padding: 26px 28px;
   border: 1px solid var(--sigma-border-sub);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--sigma-card-background);
 }
 
-.cardTitle {
-  margin: 4px 0 0;
-  color: var(--sigma-navy);
-  font-size: 1.08rem;
+.cardHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.kicker {
+  display: block;
+  margin: 0;
+  color: var(--sigma-sub-navy);
+  font-size: 0.68rem;
   font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cardTitle {
+  margin: 6px 0 0;
+  color: var(--sigma-navy);
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.subtleCaption {
+  margin: 0;
+  color: #71809a;
+  font-size: 0.72rem;
+  line-height: 1.45;
 }
 
 .form {
-  display: grid;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
   gap: 14px;
 }
 
 .field {
   display: grid;
   gap: 6px;
+  min-width: 0;
 }
 
 .fieldLabel {
   color: var(--sigma-navy);
-  font-size: 0.83rem;
+  font-size: 0.75rem;
   font-weight: 600;
+  letter-spacing: 0.02em;
 }
 
 .dateRow {
@@ -146,48 +214,52 @@
 .select,
 .textarea {
   width: 100%;
-  padding: 10px 12px;
+  min-width: 0;
+  padding: 9px 12px;
   border: 1px solid var(--sigma-border-sub);
-  border-radius: 10px;
-  background: #ffffff;
-  color: var(--sigma-text-card);
-  font-size: 0.88rem;
-}
-
-.textarea {
-  resize: vertical;
-  min-height: 104px;
-}
-
-.charHint {
-  color: #64748b;
-  font-size: 0.74rem;
-  text-align: right;
-}
-
-.policyHint {
-  margin: 0;
-  padding: 10px 12px;
-  border-left: 3px solid var(--sigma-navy);
   border-radius: 8px;
   background: #ffffff;
   color: var(--sigma-text-card);
-  font-size: 0.79rem;
+  font-size: 0.8rem;
+}
+
+.input,
+.select {
+  height: 38px;
+}
+
+.textarea {
+  min-height: 112px;
+  resize: vertical;
   line-height: 1.5;
+}
+
+.charHint {
+  color: #71809a;
+  font-size: 0.7rem;
+  text-align: right;
+}
+
+.formActions {
+  display: flex;
+  justify-content: flex-start;
+  margin-top: auto;
+  padding-top: 2px;
 }
 
 .primaryButton {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 44px;
-  padding: 0 20px;
+  min-height: 38px;
+  padding: 0 18px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 7px;
   background: var(--sigma-navy);
   color: #ffffff;
-  font-size: 0.9rem;
-  font-weight: 600;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
   cursor: pointer;
 }
 
@@ -207,87 +279,125 @@
 .modalCloseButton:focus-visible,
 .input:focus-visible,
 .select:focus-visible,
-.textarea:focus-visible {
-  outline: 2px solid var(--sigma-navy);
+.textarea:focus-visible,
+.filterInput:focus-visible,
+.filterSelect:focus-visible {
+  outline: 3px solid rgba(44, 88, 162, 0.28);
   outline-offset: 2px;
-}
-
-.toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 12px;
 }
 
 .filters {
   display: flex;
   flex-wrap: wrap;
+  align-items: flex-end;
   gap: 10px;
 }
 
-.filters label {
+.filterGroup {
   display: grid;
   gap: 4px;
 }
 
-.filters span {
-  color: #5b6b84;
-  font-size: 0.72rem;
+.filterLabel {
+  color: #71809a;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+}
+
+.filterInput,
+.filterSelect {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--sigma-navy);
+  font-size: 0.76rem;
+  font-weight: 500;
+}
+
+.filterInput {
+  width: 190px;
+}
+
+.filterSelect {
   font-weight: 600;
 }
 
 .tableWrap {
-  max-height: 460px;
+  max-height: 400px;
 }
 
 .table {
   width: 100%;
-  min-width: 640px;
+  min-width: 560px;
   border-collapse: collapse;
 }
 
 .table th {
   padding: 12px 14px;
   border-bottom: 1px solid var(--sigma-border-sub);
-  background: #e6eef9;
+  background: #dce8f8;
   color: var(--sigma-navy);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 700;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-align: left;
   text-transform: uppercase;
+}
+
+.table thead th:first-child {
+  border-top-left-radius: 8px;
+}
+
+.table thead th:last-child {
+  border-top-right-radius: 8px;
 }
 
 .table td {
   padding: 12px 14px;
   border-bottom: 1px solid var(--sigma-border-sub);
-  background: #ffffff;
+  background: transparent;
   color: var(--sigma-text-card);
-  font-size: 0.85rem;
-  vertical-align: top;
+  font-size: 0.78rem;
+  vertical-align: middle;
+}
+
+.table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.55);
 }
 
 .table td strong {
   display: block;
   color: var(--sigma-navy);
+  font-weight: 600;
 }
 
 .table td small {
   display: block;
-  color: #64748b;
-  font-size: 0.76rem;
-  margin-top: 3px;
+  margin-top: 2px;
+  color: #71809a;
+  font-size: 0.7rem;
 }
 
 .reasonCell {
-  max-width: 240px;
+  max-width: 220px;
+}
+
+.reasonText {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.45;
 }
 
 .emptyCell {
+  height: 170px;
+  color: #71809a;
+  font-size: 0.78rem;
   text-align: center;
-  padding: 28px 16px;
-  color: #64748b;
 }
 
 .statusBadge {
@@ -295,28 +405,29 @@
   align-items: center;
   padding: 4px 10px;
   border-radius: 999px;
-  font-size: 0.75rem;
+  font-size: 0.72rem;
   font-weight: 600;
+  white-space: nowrap;
 }
 
 .statusPending {
-  background: #fef3c7;
-  color: #92400e;
+  background: #f9eed7;
+  color: #966316;
 }
 
 .statusApproved {
-  background: #dcfce7;
-  color: #166534;
+  background: #dff3ea;
+  color: #1f6e4b;
 }
 
 .statusRejected {
-  background: #fee2e2;
-  color: #991b1b;
+  background: #f7dadd;
+  color: #b44747;
 }
 
 .statusCancelled {
   background: #e2e8f0;
-  color: #475569;
+  color: #5b6b84;
 }
 
 .rowActions {
@@ -329,30 +440,31 @@
   padding: 5px 10px;
   border: 1px solid var(--sigma-border-sub);
   border-radius: 7px;
-  background: #f8fafc;
+  background: #ffffff;
   color: var(--sigma-navy);
-  font-size: 0.78rem;
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .detailButton:hover {
-  background: #eef3f9;
+  border-color: var(--sigma-navy);
+  background: #f4f7fc;
 }
 
 .cancelButton {
   padding: 5px 10px;
-  border: 1px solid #fca5a5;
+  border: 1px solid #eab6bb;
   border-radius: 7px;
-  background: #fef2f2;
-  color: #991b1b;
-  font-size: 0.78rem;
+  background: #fdf2f3;
+  color: #b44747;
+  font-size: 0.72rem;
   font-weight: 600;
   cursor: pointer;
 }
 
 .cancelButton:hover:not(:disabled) {
-  background: #fee2e2;
+  background: #f7dadd;
 }
 
 .modalBackdrop {
@@ -362,17 +474,17 @@
   display: grid;
   place-items: center;
   padding: 20px;
-  background: rgba(15, 23, 42, 0.56);
+  background: rgba(15, 23, 42, 0.52);
 }
 
 .modalCard {
   display: grid;
-  gap: 14px;
+  gap: 16px;
   width: min(100%, 480px);
-  padding: 22px 24px;
+  padding: 24px 26px;
   border: 1px solid var(--sigma-border-sub);
-  border-radius: 16px;
-  background: #ffffff;
+  border-radius: 12px;
+  background: var(--sigma-card-background);
 }
 
 .modalHeader {
@@ -383,48 +495,61 @@
 }
 
 .modalHeader h3 {
-  margin: 4px 0 0;
+  margin: 6px 0 0;
   color: var(--sigma-navy);
-  font-size: 1.08rem;
+  font-size: 1.05rem;
+  font-weight: 600;
 }
 
 .modalCloseButton {
-  width: 34px;
-  height: 34px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
   border: 1px solid var(--sigma-border-sub);
   border-radius: 8px;
   background: #ffffff;
   color: var(--sigma-navy);
-  font-size: 1.15rem;
   cursor: pointer;
 }
 
-.detailGrid {
-  display: grid;
-  gap: 10px;
+.modalCloseButton:hover {
+  border-color: var(--sigma-navy);
+  background: #f4f7fc;
 }
 
-.detailRow {
+.detailList {
+  display: grid;
+  gap: 12px;
+}
+
+.detailItem {
   display: grid;
   gap: 3px;
-  padding: 10px 12px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 9px;
-  background: #f8fafc;
+  padding-top: 10px;
+  border-top: 1px solid var(--sigma-border-sub);
 }
 
-.detailRow small {
-  color: #64748b;
-  font-size: 0.72rem;
+.detailItem:first-child {
+  padding-top: 0;
+  border-top: 0;
 }
 
-.detailRow strong {
+.detailItem small {
+  color: #71809a;
+  font-size: 0.7rem;
+  font-weight: 500;
+}
+
+.detailItem strong {
   color: var(--sigma-navy);
-  font-size: 0.88rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.45;
 }
 
-@media (max-width: 1024px) {
-  .metricsGrid {
+@media (max-width: 1100px) {
+  .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
@@ -434,13 +559,16 @@
 }
 
 @media (max-width: 640px) {
-  .metricsGrid,
+  .metrics,
   .dateRow {
     grid-template-columns: 1fr;
   }
 
-  .headerCard,
   .card {
-    padding: 18px;
+    padding: 20px;
+  }
+
+  .filterInput {
+    width: 100%;
   }
 }

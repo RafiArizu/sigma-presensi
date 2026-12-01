@@ -35,6 +35,11 @@ function formatDate(isoDate: string): string {
   return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
 }
 
+function formatRange(startDate: string, endDate: string): string {
+  if (startDate === endDate) return formatDate(startDate);
+  return `${formatDate(startDate)} – ${formatDate(endDate)}`;
+}
+
 function statusLabel(status: LeaveStatus): string {
   if (status === 'approved') return 'Disetujui';
   if (status === 'rejected') return 'Ditolak';
@@ -89,6 +94,15 @@ export default function PesertaPengajuanIzinPage() {
   useEffect(() => {
     void loadRequests();
   }, [loadRequests]);
+
+  useEffect(() => {
+    if (!detailItem) return undefined;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setDetailItem(null);
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [detailItem]);
 
   const counts = useMemo(() => ({
     total: requests.length,
@@ -173,37 +187,71 @@ export default function PesertaPengajuanIzinPage() {
   return (
     <UsersPageShell role="peserta" eyebrow="PESERTA" title="Pengajuan Izin" description="Ajukan izin atau sakit dan pantau status keputusannya.">
       <div className={styles.page}>
-        <section className={styles.headerCard}>
-          <div>
-            <p className={styles.kicker}>IZIN &amp; SAKIT</p>
-            <h1 className={styles.title}>Pengajuan Izin</h1>
-            <p className={styles.subtitle}>
-              Ajukan ketidakhadiran izin atau sakit sesuai tanggal penempatan Anda dan pantau keputusan Staff Presensi.
-            </p>
+        <section className={styles.intro}>
+          <div className={styles.introCopy}>
+            <h1 className={styles.introTitle}>Pengajuan izin saya</h1>
           </div>
           {period && (
-            <span className={styles.periodBadge}>
-              Periode Penempatan: {formatDate(period.startDate)} – {formatDate(period.endDate)}
+            <span className={styles.periodPill}>
+              Periode {formatRange(period.startDate, period.endDate)}
             </span>
           )}
         </section>
 
-        <section className={styles.metricsGrid} aria-label="Ringkasan pengajuan izin">
-          <article className={styles.metricCard}>
-            <span>Total Pengajuan</span>
-            <strong>{counts.total}</strong>
+        <section className={styles.metrics} aria-label="Ringkasan pengajuan izin">
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.tonePurple}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                <polyline points="14 2 14 8 20 8" />
+                <line x1="8" y1="13" x2="16" y2="13" />
+                <line x1="8" y1="17" x2="13" y2="17" />
+              </svg>
+            </span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Total pengajuan</span>
+              <strong className={styles.metricValue}>{counts.total}</strong>
+            </div>
           </article>
-          <article className={styles.metricCard}>
-            <span>Menunggu</span>
-            <strong>{counts.pending}</strong>
+
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.toneGold}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 14" />
+              </svg>
+            </span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Menunggu</span>
+              <strong className={styles.metricValue}>{counts.pending}</strong>
+            </div>
           </article>
-          <article className={styles.metricCard}>
-            <span>Disetujui</span>
-            <strong>{counts.approved}</strong>
+
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.toneTeal}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m8.8 12.2 2.2 2.2 4.3-4.6" />
+              </svg>
+            </span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Disetujui</span>
+              <strong className={styles.metricValue}>{counts.approved}</strong>
+            </div>
           </article>
-          <article className={styles.metricCard}>
-            <span>Ditolak</span>
-            <strong>{counts.rejected}</strong>
+
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.toneDanger}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <line x1="9.5" y1="9.5" x2="14.5" y2="14.5" />
+                <line x1="14.5" y1="9.5" x2="9.5" y2="14.5" />
+              </svg>
+            </span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Ditolak</span>
+              <strong className={styles.metricValue}>{counts.rejected}</strong>
+            </div>
           </article>
         </section>
 
@@ -213,12 +261,12 @@ export default function PesertaPengajuanIzinPage() {
         <section className={styles.mainGrid}>
           <article className={styles.card}>
             <div>
-              <p className={styles.kicker}>FORMULIR PENGAJUAN</p>
-              <h2 className={styles.cardTitle}>Ajukan Izin / Sakit</h2>
+              <p className={styles.kicker}>PENGAJUAN</p>
+              <h2 className={styles.cardTitle}>Ajukan izin atau sakit</h2>
             </div>
 
-            <p className={styles.policyHint}>
-              Pengajuan yang dikirim berstatus Menunggu sampai diputuskan Staff Presensi. Anda dapat membatalkan pengajuan selama status masih Menunggu.
+            <p className={styles.subtleCaption}>
+              Berstatus Menunggu hingga ditinjau Staff Presensi dan dapat dibatalkan sebelum diputuskan.
             </p>
 
             <form className={styles.form} onSubmit={handleSubmit}>
@@ -279,32 +327,34 @@ export default function PesertaPengajuanIzinPage() {
                 <span className={styles.charHint}>{reason.length}/500 karakter</span>
               </label>
 
-              <button type="submit" className={styles.primaryButton} disabled={submitting}>
-                {submitting ? 'Mengirim...' : 'Kirim Pengajuan'}
-              </button>
+              <div className={styles.formActions}>
+                <button type="submit" className={styles.primaryButton} disabled={submitting}>
+                  {submitting ? 'Mengirim...' : 'Kirim pengajuan'}
+                </button>
+              </div>
             </form>
           </article>
 
           <article className={styles.card}>
-            <div className={styles.toolbar}>
+            <div className={styles.cardHeading}>
               <div>
-                <p className={styles.kicker}>DAFTAR PENGAJUAN</p>
-                <h2 className={styles.cardTitle}>Riwayat Pengajuan Saya</h2>
+                <p className={styles.kicker}>RIWAYAT</p>
+                <h2 className={styles.cardTitle}>Daftar pengajuan</h2>
               </div>
               <div className={styles.filters}>
-                <label>
-                  <span>Cari Pengajuan</span>
+                <label className={styles.filterGroup}>
+                  <span className={styles.filterLabel}>Cari</span>
                   <input
-                    className={styles.input}
+                    className={styles.filterInput}
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Cari alasan atau jenis"
+                    placeholder="Cari alasan atau jenis..."
                   />
                 </label>
-                <label>
-                  <span>Status</span>
+                <label className={styles.filterGroup}>
+                  <span className={styles.filterLabel}>Status</span>
                   <select
-                    className={styles.select}
+                    className={styles.filterSelect}
                     value={filterStatus}
                     onChange={(event) => setFilterStatus(event.target.value as 'Semua' | LeaveStatus)}
                   >
@@ -338,15 +388,11 @@ export default function PesertaPengajuanIzinPage() {
                       <tr key={item.id}>
                         <td>
                           <strong>{item.type}</strong>
-                          <small>
-                            {item.start_date === item.end_date
-                              ? formatDate(item.start_date)
-                              : `${formatDate(item.start_date)} – ${formatDate(item.end_date)}`}
-                          </small>
+                          <small>{formatRange(item.start_date, item.end_date)}</small>
                         </td>
                         <td className={styles.reasonCell}>
-                          <span>{item.reason}</span>
-                          {item.decision_reason && <small>Keputusan Staff: {item.decision_reason}</small>}
+                          <span className={styles.reasonText}>{item.reason}</span>
+                          {item.decision_reason && <small>Keputusan: {item.decision_reason}</small>}
                         </td>
                         <td>
                           <span className={`${styles.statusBadge} ${statusClass(item.status)}`}>
@@ -410,28 +456,27 @@ export default function PesertaPengajuanIzinPage() {
                 onClick={() => setDetailItem(null)}
                 aria-label="Tutup detail pengajuan"
               >
-                ×
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
               </button>
             </div>
-            <div className={styles.detailGrid}>
-              <div className={styles.detailRow}>
+            <div className={styles.detailList}>
+              <div className={styles.detailItem}>
                 <small>Periode</small>
-                <strong>
-                  {detailItem.start_date === detailItem.end_date
-                    ? formatDate(detailItem.start_date)
-                    : `${formatDate(detailItem.start_date)} – ${formatDate(detailItem.end_date)}`}
-                </strong>
+                <strong>{formatRange(detailItem.start_date, detailItem.end_date)}</strong>
               </div>
-              <div className={styles.detailRow}>
+              <div className={styles.detailItem}>
                 <small>Status</small>
                 <strong>{statusLabel(detailItem.status)}</strong>
               </div>
-              <div className={styles.detailRow}>
+              <div className={styles.detailItem}>
                 <small>Alasan Peserta</small>
                 <strong>{detailItem.reason}</strong>
               </div>
               {detailItem.decision_reason && (
-                <div className={styles.detailRow}>
+                <div className={styles.detailItem}>
                   <small>Catatan Keputusan ({detailItem.decided_by_name ?? 'Staff Presensi'})</small>
                   <strong>{detailItem.decision_reason}</strong>
                 </div>
