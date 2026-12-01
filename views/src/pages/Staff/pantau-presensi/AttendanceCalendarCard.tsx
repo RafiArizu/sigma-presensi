@@ -324,9 +324,11 @@ function ParticipantSearchDropdown({
 
 export default function AttendanceCalendarCard({
   refreshTrigger = 0,
+  focusParticipant = null,
   onAttendanceUpdated,
 }: {
   refreshTrigger?: number;
+  focusParticipant?: { participantId: string; seq: number } | null;
   onAttendanceUpdated?: () => void;
 }) {
   const [month, setMonth] = useState<string>(getCurrentJakartaMonth);
@@ -339,6 +341,12 @@ export default function AttendanceCalendarCard({
   const [lateCheckoutLocation, setLateCheckoutLocation] = useState<'in_office' | 'outside_office'>('in_office');
   const [lateCheckoutSaving, setLateCheckoutSaving] = useState<boolean>(false);
   const [lateCheckoutError, setLateCheckoutError] = useState<string>('');
+
+  useEffect(() => {
+    if (focusParticipant?.participantId) {
+      setParticipantId(focusParticipant.participantId);
+    }
+  }, [focusParticipant]);
 
   useEffect(() => {
     const controller = new AbortController();

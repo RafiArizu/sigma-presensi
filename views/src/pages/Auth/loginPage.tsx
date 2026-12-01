@@ -8,6 +8,7 @@ type LoginResponse = { user: { id: string; name: string; user_name: string; emai
 export default function Login() {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [message, setMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -61,7 +62,12 @@ export default function Login() {
           </div>
           <div className="login-field">
             <label htmlFor="password">Password</label>
-            <input id="password" name="password" type="password" autoComplete="current-password" placeholder="Masukkan password" value={password} onChange={(event) => setPassword(event.target.value)} maxLength={128} required />
+            <div className="login-password-group">
+              <input id="password" name="password" type={showPassword ? 'text' : 'password'} autoComplete="current-password" placeholder="Masukkan password" value={password} onChange={(event) => setPassword(event.target.value)} maxLength={128} required />
+              <button type="button" className="login-password-toggle" onClick={() => setShowPassword((current) => !current)} aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}>
+                {showPassword ? 'Sembunyikan' : 'Lihat'}
+              </button>
+            </div>
           </div>
           <button className="login-submit" type="submit" disabled={isSubmitting}>{isSubmitting ? 'Memproses...' : 'Masuk'}</button>
         </form>

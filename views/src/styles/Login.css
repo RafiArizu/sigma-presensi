@@ -229,6 +229,30 @@
   letter-spacing: .02em;
 }
 .login-field input::placeholder { color: var(--sigma-text-card); opacity: .62; }
+.login-password-group {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+}
+.login-password-group input {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.login-password-toggle {
+  flex: 0 0 auto;
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: var(--sigma-card-background);
+  color: var(--sigma-navy);
+  cursor: pointer;
+  font-family: Poppins, 'Plus Jakarta Sans', sans-serif;
+  font-size: .76rem;
+  font-weight: 600;
+}
+.login-password-toggle:hover { background: var(--sigma-background); }
+.login-password-toggle:focus-visible { outline: 3px solid rgba(36, 78, 150, .24); outline-offset: 2px; }
 .login-field input:focus {
   border-color: var(--sigma-navy);
   outline: 3px solid rgba(36, 78, 150, .14);

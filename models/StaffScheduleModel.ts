@@ -46,6 +46,12 @@ export interface StaffLocationRow {
   status: ShiftStatus;
 }
 
+export interface StaffLocationMetrics {
+  total: number;
+  active: number;
+  inactive: number;
+}
+
 export function normalizeShiftDays(days?: readonly string[] | null): ShiftDay[] {
   if (!days || days.length === 0) return [...DEFAULT_SHIFT_DAYS];
   const validSet = new Set(days);
@@ -158,8 +164,13 @@ export const StaffScheduleModel = {
     };
   },
 
-  async findAll(_staffUserId: string): Promise<{ schedules: StaffScheduleRow[]; locations: StaffLocationRow[]; activeShift: ActiveShiftInfo | null }> {
-    const [scheduleRows, locationRows, activeShift] = await Promise.all([
+  async findAll(_staffUserId: string): Promise<{
+    schedules: StaffScheduleRow[];
+    locations: StaffLocationRow[];
+    locationMetrics: StaffLocationMetrics;
+    activeShift: ActiveShiftInfo | null;
+  }> {
+    const [scheduleRows, allLocationRows, activeShift] = await Promise.all([
       db
         .select(scheduleSelection)
         .from(shifts)
@@ -169,14 +180,21 @@ export const StaffScheduleModel = {
       db
         .select(locationSelection)
         .from(locations)
-        .where(and(isNull(locations.deletedAt), eq(locations.status, 'Aktif')))
+        .where(isNull(locations.deletedAt))
         .orderBy(asc(locations.alamat)),
       this.findActiveShift(),
     ]);
 
+    const mappedLocations = allLocationRows.map((row) => toLocationRow(row as never));
+    const activeLocations = mappedLocations.filter((location) => location.status === 'Aktif');
     return {
       schedules: scheduleRows.map((row) => toScheduleRow(row as never)),
-      locations: locationRows.map((row) => toLocationRow(row as never)),
+      locations: activeLocations,
+      locationMetrics: {
+        total: mappedLocations.length,
+        active: activeLocations.length,
+        inactive: mappedLocations.length - activeLocations.length,
+      },
       activeShift,
     };
   },

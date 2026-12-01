@@ -1,0 +1,506 @@
+.page {
+  display: grid;
+  gap: 20px;
+}
+
+.headerCard {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 26px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 14px;
+  background: var(--sigma-card-background);
+}
+
+.kicker {
+  margin: 0;
+  color: var(--sigma-sub-navy);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: var(--sigma-tracking-title);
+}
+
+.title {
+  margin: 4px 0 6px;
+  color: var(--sigma-navy);
+  font-size: 1.55rem;
+  font-weight: 700;
+}
+
+.subtitle {
+  margin: 0;
+  color: var(--sigma-text-card);
+  font-size: 0.88rem;
+}
+
+.statusBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.statusSuccess {
+  background: #dcfce7;
+  color: #166534;
+}
+
+.statusWarning {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+.statusInfo {
+  background: #dbeafe;
+  color: #1e40af;
+}
+
+.statusDanger {
+  background: #fee2e2;
+  color: #991b1b;
+}
+
+.statusMuted {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.feedbackSuccess {
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid #86efac;
+  border-radius: 10px;
+  background: #f0fdf4;
+  color: #166534;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.feedbackError {
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid #fca5a5;
+  border-radius: 10px;
+  background: #fef2f2;
+  color: #991b1b;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+.missedBanner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 22px;
+  border: 1px solid #f0b429;
+  border-left: 5px solid #d97706;
+  border-radius: 12px;
+  background: #fffbeb;
+  color: #78350f;
+}
+
+.missedCopy {
+  display: grid;
+  gap: 4px;
+}
+
+.missedCopy strong {
+  font-size: 0.95rem;
+}
+
+.missedCopy span {
+  font-size: 0.84rem;
+}
+
+.attendanceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+  align-items: start;
+}
+
+.card {
+  display: grid;
+  gap: 16px;
+  padding: 22px 24px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 14px;
+  background: var(--sigma-card-background);
+}
+
+.cardHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.cardHeading h2 {
+  margin: 4px 0 0;
+  color: var(--sigma-navy);
+  font-size: 1.08rem;
+  font-weight: 700;
+}
+
+.privacyNote {
+  margin: 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--sigma-navy);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--sigma-text-card);
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.cameraStage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 260px;
+  overflow: hidden;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 12px;
+  background: #0f172a;
+}
+
+.cameraFeed,
+.photoPreview {
+  width: 100%;
+  max-height: 320px;
+  object-fit: cover;
+  display: block;
+}
+
+.cameraPlaceholder {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  color: #cbd5e1;
+  font-size: 0.86rem;
+  text-align: center;
+}
+
+.hiddenCanvas {
+  display: none;
+}
+
+.actionRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.primaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--sigma-navy);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--sigma-sub-navy);
+}
+
+.primaryButton:disabled,
+.secondaryButton:disabled,
+.warningButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.secondaryButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 0 16px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--sigma-navy);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: #f4f7fc;
+}
+
+.warningButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 9px;
+  background: #d97706;
+  color: #ffffff;
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.warningButton:hover:not(:disabled) {
+  background: #b45309;
+}
+
+.primaryButton:focus-visible,
+.secondaryButton:focus-visible,
+.warningButton:focus-visible,
+.photoLinkButton:focus-visible,
+.modalCloseButton:focus-visible,
+.lateTextarea:focus-visible,
+.monthInput:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.mapWrap {
+  overflow: hidden;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 12px;
+  height: 220px;
+}
+
+.locationInfoBox {
+  display: grid;
+  gap: 8px;
+  padding: 12px 14px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 10px;
+  background: #ffffff;
+  font-size: 0.84rem;
+}
+
+.locationMetaRow {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.locationMetaRow span {
+  color: #64748b;
+}
+
+.locationMetaRow strong {
+  color: var(--sigma-navy);
+  text-align: right;
+}
+
+.lateField {
+  display: grid;
+  gap: 6px;
+}
+
+.lateField span {
+  color: var(--sigma-navy);
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.lateTextarea {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 10px;
+  background: #ffffff;
+  color: var(--sigma-text-card);
+  font-size: 0.88rem;
+  resize: vertical;
+}
+
+.receiptCard {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid #86efac;
+  border-radius: 12px;
+  background: #f0fdf4;
+  color: #166534;
+}
+
+.receiptCard h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.receiptCard p {
+  margin: 0;
+  font-size: 0.86rem;
+}
+
+.monthLabel {
+  display: grid;
+  gap: 4px;
+}
+
+.monthLabel span {
+  color: #64748b;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.monthInput {
+  min-height: 38px;
+  padding: 6px 10px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--sigma-navy);
+  font-size: 0.86rem;
+}
+
+.tableWrap {
+  max-height: 420px;
+}
+
+.table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--sigma-border-sub);
+  background: #e6eef9;
+  color: var(--sigma-navy);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+}
+
+.table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--sigma-border-sub);
+  background: #ffffff;
+  color: var(--sigma-text-card);
+  font-size: 0.85rem;
+  vertical-align: top;
+}
+
+.table td strong {
+  display: block;
+  color: var(--sigma-navy);
+}
+
+.table td small {
+  display: block;
+  color: #64748b;
+  font-size: 0.76rem;
+  margin-top: 2px;
+}
+
+.emptyCell {
+  text-align: center;
+  padding: 28px 16px;
+  color: #64748b;
+}
+
+.photoButtons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.photoLinkButton {
+  padding: 4px 10px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 6px;
+  background: #f8fafc;
+  color: var(--sigma-navy);
+  font-size: 0.76rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.photoLinkButton:hover {
+  background: #eef3f9;
+}
+
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.56);
+}
+
+.modalCard {
+  display: grid;
+  gap: 14px;
+  width: min(100%, 480px);
+  padding: 22px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 16px;
+  background: #ffffff;
+}
+
+.modalHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.modalHeader h3 {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: 1rem;
+}
+
+.modalCloseButton {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: #ffffff;
+  color: var(--sigma-navy);
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.modalImage {
+  width: 100%;
+  max-height: 380px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #0f172a;
+}
+
+@media (max-width: 960px) {
+  .attendanceGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .headerCard,
+  .card {
+    padding: 18px;
+  }
+}

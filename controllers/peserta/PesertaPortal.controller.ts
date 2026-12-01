@@ -1,0 +1,200 @@
+import type { RequestHandler } from 'express';
+import { z } from 'zod';
+import { PesertaPortalModel } from '../../models/PesertaPortalModel.js';
+import { StaffScheduleModel } from '../../models/StaffScheduleModel.js';
+import {
+  cancelParticipantLeaveRequest,
+  changeParticipantPassword,
+  createParticipantLeaveRequest,
+  updateParticipantPhone,
+} from '../../services/PesertaLeave.service.js';
+
+const createLeaveSchema = z.object({
+  type: z.enum(['Izin', 'Sakit'], { message: 'Jenis pengajuan harus Izin atau Sakit.' }),
+  startDate: z.string().date('Tanggal mulai izin tidak valid.'),
+  endDate: z.string().date('Tanggal selesai izin tidak valid.'),
+  reason: z.string().trim().min(5, 'Alasan izin minimal 5 karakter.').max(500, 'Alasan izin maksimal 500 karakter.'),
+});
+
+const leaveIdSchema = z.string().regex(/^\d+$/, 'ID pengajuan izin tidak valid.');
+
+const updatePhoneSchema = z.object({
+  phone: z.string().trim().min(8, 'Nomor telepon minimal 8 digit.').max(32, 'Nomor telepon maksimal 32 karakter.'),
+});
+
+const changePasswordSchema = z.object({
+  currentPassword: z.string().min(1, 'Password saat ini wajib diisi.').max(128),
+  newPassword: z.string().min(8, 'Password baru minimal 8 karakter.').max(128, 'Password baru maksimal 128 karakter.'),
+  confirmPassword: z.string().min(1, 'Konfirmasi password wajib diisi.').max(128),
+}).refine((value) => value.newPassword === value.confirmPassword, {
+  message: 'Konfirmasi password tidak cocok dengan password baru.',
+  path: ['confirmPassword'],
+});
+
+const KNOWN_ERROR_STATUS: Record<string, number> = {
+  INVALID_LEAVE_DATE_RANGE: 400,
+  PARTICIPANT_NOT_ACTIVE: 403,
+  LEAVE_OUTSIDE_PLACEMENT_PERIOD: 400,
+  OVERLAPPING_LEAVE_REQUEST: 409,
+  ATTENDANCE_CONFLICT: 409,
+  LEAVE_NOT_CANCELLABLE: 409,
+  LEAVE_VERSION_CONFLICT: 409,
+  INVALID_PHONE: 400,
+  INVALID_CURRENT_PASSWORD: 400,
+  SAME_PASSWORD: 400,
+};
+
+function handleDomainError(error: unknown, response: Parameters<RequestHandler>[1], next: Parameters<RequestHandler>[2]) {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    const { code, message } = error as { code?: string; message?: string };
+    if (code && code in KNOWN_ERROR_STATUS) {
+      response.status(KNOWN_ERROR_STATUS[code]!).json({ code, message: message ?? 'Permintaan tidak dapat diproses.' });
+      return;
+    }
+  }
+  next(error);
+}
+
+export const pesertaDashboardController: RequestHandler = async (request, response, next) => {
+  try {
+    const participantUserId = Number(request.session.userId);
+    const monthParam = typeof request.query.month === 'string' ? request.query.month : undefined;
+    const dashboard = await PesertaPortalModel.getDashboardData(participantUserId, monthParam);
+    if (!dashboard) {
+      response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Data peserta tidak ditemukan.' });
+      return;
+    }
+    response.json(dashboard);
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const pesertaLeaveListController: RequestHandler = async (request, response, next) => {
+  try {
+    const participantUserId = Number(request.session.userId);
+    const [profile, requests] = await Promise.all([
+      PesertaPortalModel.getParticipantProfile(participantUserId),
+      PesertaPortalModel.listLeaveRequests(participantUserId),
+    ]);
+    if (!profile) {
+      response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Data peserta tidak ditemukan.' });
+      return;
+    }
+    response.json({
+      placementPeriod: { startDate: profile.mulai_prakerin, endDate: profile.selesai_prakerin },
+      requests,
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const pesertaLeaveCreateController: RequestHandler = async (request, response, next) => {
+  const parsed = createLeaveSchema.safeParse(request.body);
+  if (!parsed.success) {
+    const flattened = parsed.error.flatten().fieldErrors;
+    const firstMsg = flattened.type?.[0] ?? flattened.startDate?.[0] ?? flattened.endDate?.[0] ?? flattened.reason?.[0] ?? 'Data pengajuan izin tidak valid.';
+    response.status(400).json({ code: 'INVALID_LEAVE_INPUT', message: firstMsg });
+    return;
+  }
+
+  try {
+    const created = await createParticipantLeaveRequest({
+      participantUserId: Number(request.session.userId),
+      ...parsed.data,
+    });
+    response.status(201).json({ request: created });
+  } catch (error) {
+    handleDomainError(error, response, next);
+  }
+};
+
+export const pesertaLeaveCancelController: RequestHandler = async (request, response, next) => {
+  const idParsed = leaveIdSchema.safeParse(request.params.id);
+  if (!idParsed.success) {
+    response.status(400).json({ code: 'INVALID_LEAVE_ID', message: 'ID pengajuan izin tidak valid.' });
+    return;
+  }
+
+  try {
+    const result = await cancelParticipantLeaveRequest({
+      participantUserId: Number(request.session.userId),
+      leaveId: Number(idParsed.data),
+    });
+    if (!result) {
+      response.status(404).json({ code: 'LEAVE_NOT_FOUND', message: 'Pengajuan izin tidak ditemukan.' });
+      return;
+    }
+    response.json(result);
+  } catch (error) {
+    handleDomainError(error, response, next);
+  }
+};
+
+export const pesertaProfileGetController: RequestHandler = async (request, response, next) => {
+  try {
+    const participantUserId = Number(request.session.userId);
+    const [profile, activeShift] = await Promise.all([
+      PesertaPortalModel.getParticipantProfile(participantUserId),
+      StaffScheduleModel.findActiveShift(),
+    ]);
+    if (!profile) {
+      response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Profil peserta tidak ditemukan.' });
+      return;
+    }
+    response.json({ profile, activeShift });
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const pesertaProfileUpdateController: RequestHandler = async (request, response, next) => {
+  const parsed = updatePhoneSchema.safeParse(request.body);
+  if (!parsed.success) {
+    response.status(400).json({
+      code: 'INVALID_PHONE_INPUT',
+      message: parsed.error.flatten().fieldErrors.phone?.[0] ?? 'Nomor telepon tidak valid.',
+    });
+    return;
+  }
+
+  try {
+    const result = await updateParticipantPhone({
+      participantUserId: Number(request.session.userId),
+      phone: parsed.data.phone,
+    });
+    if (!result) {
+      response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Profil peserta tidak ditemukan.' });
+      return;
+    }
+    response.json(result);
+  } catch (error) {
+    handleDomainError(error, response, next);
+  }
+};
+
+export const pesertaPasswordChangeController: RequestHandler = async (request, response, next) => {
+  const parsed = changePasswordSchema.safeParse(request.body);
+  if (!parsed.success) {
+    const flattened = parsed.error.flatten().fieldErrors;
+    const firstMsg = flattened.currentPassword?.[0] ?? flattened.newPassword?.[0] ?? flattened.confirmPassword?.[0] ?? 'Input password tidak valid.';
+    response.status(400).json({ code: 'INVALID_PASSWORD_INPUT', message: firstMsg });
+    return;
+  }
+
+  try {
+    const result = await changeParticipantPassword({
+      participantUserId: Number(request.session.userId),
+      currentPassword: parsed.data.currentPassword,
+      newPassword: parsed.data.newPassword,
+    });
+    if (!result) {
+      response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Akun peserta tidak ditemukan.' });
+      return;
+    }
+    response.json(result);
+  } catch (error) {
+    handleDomainError(error, response, next);
+  }
+};

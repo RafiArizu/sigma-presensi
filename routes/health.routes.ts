@@ -11,6 +11,21 @@ import { staffScheduleCreateController, staffScheduleDeleteController, staffSche
 import { locationController } from '../controllers/admin/Location.controller.js';
 import { staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
 import { pesertaMissedCheckoutStatusController, pesertaMissedCheckoutSubmitController } from '../controllers/peserta/MissedCheckout.controller.js';
+import {
+  pesertaDashboardController,
+  pesertaLeaveCancelController,
+  pesertaLeaveCreateController,
+  pesertaLeaveListController,
+  pesertaPasswordChangeController,
+  pesertaProfileGetController,
+  pesertaProfileUpdateController,
+} from '../controllers/peserta/PesertaPortal.controller.js';
+import {
+  pesertaCheckInController,
+  pesertaCheckOutController,
+  pesertaOwnedPhotoController,
+  pesertaPresensiOverviewController,
+} from '../controllers/peserta/PesertaAttendance.controller.js';
 
 import { healthController } from '../controllers/Health.controller.js';
 import { requireAuthentication, requireRole } from '../middlewares/auth.middleware.js';
@@ -44,6 +59,17 @@ healthRouter.put('/staff/institutions/:id', ...staffOnly, staffInstitutPendidika
 healthRouter.delete('/staff/institutions/:id', ...staffOnly, staffInstitutPendidikanController.remove);
 healthRouter.get('/peserta/missed-checkout', ...pesertaOnly, pesertaMissedCheckoutStatusController);
 healthRouter.post('/peserta/missed-checkout', ...pesertaOnly, pesertaMissedCheckoutSubmitController);
+healthRouter.get('/peserta/dashboard', ...pesertaOnly, pesertaDashboardController);
+healthRouter.get('/peserta/presensi', ...pesertaOnly, pesertaPresensiOverviewController);
+healthRouter.post('/peserta/presensi/check-in', ...pesertaOnly, pesertaCheckInController);
+healthRouter.post('/peserta/presensi/check-out', ...pesertaOnly, pesertaCheckOutController);
+healthRouter.get('/peserta/presensi/photos/:photoId', ...pesertaOnly, pesertaOwnedPhotoController);
+healthRouter.get('/peserta/leave-requests', ...pesertaOnly, pesertaLeaveListController);
+healthRouter.post('/peserta/leave-requests', ...pesertaOnly, pesertaLeaveCreateController);
+healthRouter.post('/peserta/leave-requests/:id/cancel', ...pesertaOnly, pesertaLeaveCancelController);
+healthRouter.get('/peserta/profile', ...pesertaOnly, pesertaProfileGetController);
+healthRouter.patch('/peserta/profile', ...pesertaOnly, pesertaProfileUpdateController);
+healthRouter.post('/peserta/profile/password', ...pesertaOnly, pesertaPasswordChangeController);
 healthRouter.get('/admin/users', ...superAdminOnly, userController.list);
 healthRouter.get('/admin/users/:id', ...superAdminOnly, userController.detail);
 healthRouter.post('/admin/users', ...superAdminOnly, userController.create);
