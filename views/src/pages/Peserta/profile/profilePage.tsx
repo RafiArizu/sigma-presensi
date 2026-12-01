@@ -33,11 +33,23 @@ function formatDate(isoDate: string): string {
   return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'P';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+function EyeIcon({ visible }: { visible: boolean }) {
+  if (visible) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-6.2 0-9.6-5.2-10.5-8 .4-1.3 1.4-3 3-4.6" />
+        <path d="M9.9 4.24A10.6 10.6 0 0 1 12 4c6.2 0 9.6 5.2 10.5 8a11.3 11.3 0 0 1-2.46 4" />
+        <path d="M14.12 14.12a3 3 0 0 1-4.24-4.24" />
+        <line x1="2" y1="2" x2="22" y2="22" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M1.5 12S5 5 12 5s10.5 7 10.5 7-3.5 7-10.5 7S1.5 12 1.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
 }
 
 export default function PesertaProfilePage() {
@@ -142,33 +154,84 @@ export default function PesertaProfilePage() {
   }
 
   const profile = data?.profile;
+  const shiftSummary = data?.activeShift
+    ? `${data.activeShift.nama_shift} · ${data.activeShift.start_shift.slice(0, 5)}–${data.activeShift.end_shift.slice(0, 5)}`
+    : '-';
 
   return (
     <UsersPageShell role="peserta" eyebrow="PESERTA" title="Profil Peserta" description="Informasi akun, penempatan, dan penggantian password peserta.">
       <div className={styles.page}>
-        <section className={styles.heroCard}>
-          <div className={styles.identityGroup}>
-            <div className={styles.avatar} aria-hidden="true">
-              {profile ? getInitials(profile.nama_lengkap) : 'P'}
-            </div>
-            <div>
-              <p className={styles.kicker}>PROFIL PESERTA</p>
-              <h1 className={styles.nameTitle}>
-                {profile ? profile.nama_lengkap : loading ? 'Memuat profil...' : 'Profil Peserta'}
-              </h1>
-              <p className={styles.subCopy}>
-                {profile ? `${profile.email} · ${profile.user_name}` : 'Data identitas dan penempatan PKL / Magang'}
-              </p>
-            </div>
+        <section className={styles.intro}>
+          <div className={styles.introCopy}>
+            <h1 className={styles.introTitle}>Profil saya</h1>
           </div>
           {profile && (
-            <div className={styles.badgeGroup}>
-              <span className={styles.roleBadge}>{profile.jenis_prakerin}</span>
-              <span className={profile.placement_status === 'Aktif' ? styles.statusActive : styles.statusMuted}>
-                Penempatan {profile.placement_status}
-              </span>
-            </div>
+            <span className={`${styles.statusPill} ${profile.placement_status === 'Aktif' ? styles.statusActive : styles.statusMuted}`}>
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="m8.8 12.2 2.2 2.2 4.3-4.6" />
+              </svg>
+              {profile.jenis_prakerin} · {profile.placement_status}
+            </span>
           )}
+        </section>
+
+        <section className={styles.metrics} aria-label="Ringkasan identitas dan penempatan">
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.tonePurple}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M5 20a7 7 0 0 1 14 0" />
+              </svg>
+            </span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Nama peserta</span>
+              <strong className={styles.metricValue}>{profile?.nama_lengkap ?? '-'}</strong>
+            </div>
+          </article>
+
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.toneTeal}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M3 9 12 4l9 5-9 5-9-5Z" />
+                <path d="M6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
+              </svg>
+            </span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>{profile?.jenis_institut_pendidikan ?? 'Institut'}</span>
+              <strong className={styles.metricValue}>{profile?.nama_institut_pendidikan ?? '-'}</strong>
+            </div>
+          </article>
+
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.toneGold}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <line x1="16" y1="3" x2="16" y2="7" />
+                <line x1="8" y1="3" x2="8" y2="7" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Periode penempatan</span>
+              <strong className={styles.metricValue}>
+                {profile ? `${formatDate(profile.mulai_prakerin)} – ${formatDate(profile.selesai_prakerin)}` : '-'}
+              </strong>
+            </div>
+          </article>
+
+          <article className={styles.metric}>
+            <span className={`${styles.metricIcon} ${styles.toneNavy}`} aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="9" />
+                <polyline points="12 7 12 12 15 14" />
+              </svg>
+            </span>
+            <div className={styles.metricBody}>
+              <span className={styles.metricLabel}>Shift aktif</span>
+              <strong className={styles.metricValue}>{shiftSummary}</strong>
+            </div>
+          </article>
         </section>
 
         {feedback && <p className={styles.feedbackSuccess} role="status">{feedback}</p>}
@@ -176,59 +239,84 @@ export default function PesertaProfilePage() {
 
         <section className={styles.contentGrid}>
           <article className={styles.card}>
-            <div>
-              <p className={styles.kicker}>DATA AKUN &amp; PENEMPATAN</p>
-              <h2 className={styles.cardTitle}>Identitas Terdaftar</h2>
+            <div className={styles.cardHeading}>
+              <span className={styles.cardBadgeIcon} aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="3" y="4" width="18" height="16" rx="2" />
+                  <circle cx="9" cy="10.5" r="2" />
+                  <path d="M6.5 16a3.5 3.5 0 0 1 5 0" />
+                  <line x1="14" y1="10" x2="18.5" y2="10" />
+                  <line x1="14" y1="14" x2="17.5" y2="14" />
+                </svg>
+              </span>
+              <h2 className={styles.cardTitle}>Detail &amp; kontak</h2>
             </div>
 
-            <p className={styles.readOnlyNote}>
-              Nama, username, email identitas, institut pendidikan, dan periode prakerin dikelola oleh Staff Presensi dan tidak dapat diubah mandiri.
-            </p>
-
-            {profile && (
+            {profile ? (
               <>
-                <div className={styles.infoGrid}>
-                  <div className={styles.infoItem}>
-                    <small>Nama Lengkap</small>
-                    <strong>{profile.nama_lengkap}</strong>
-                  </div>
-                  <div className={styles.infoItem}>
-                    <small>Username</small>
-                    <strong>{profile.user_name}</strong>
-                  </div>
-                  <div className={`${styles.infoItem} ${styles.infoItemFull}`}>
-                    <small>Email Identitas</small>
-                    <strong>{profile.email}</strong>
-                  </div>
-                  <div className={styles.infoItem}>
-                    <small>Jenis Institut</small>
-                    <strong>{profile.jenis_institut_pendidikan}</strong>
-                  </div>
-                  <div className={styles.infoItem}>
-                    <small>Nama Institut</small>
-                    <strong>{profile.nama_institut_pendidikan}</strong>
-                  </div>
-                  <div className={styles.infoItem}>
-                    <small>Periode Penempatan</small>
-                    <strong>{formatDate(profile.mulai_prakerin)} – {formatDate(profile.selesai_prakerin)}</strong>
-                  </div>
-                  <div className={styles.infoItem}>
-                    <small>Pembimbing Lapangan</small>
-                    <strong>{profile.staff_name ?? '-'}</strong>
-                  </div>
-                  {data?.activeShift && (
-                    <div className={`${styles.infoItem} ${styles.infoItemFull}`}>
-                      <small>Shift &amp; Lokasi Aktif</small>
-                      <strong>
-                        {data.activeShift.nama_shift} ({data.activeShift.start_shift.slice(0, 5)} – {data.activeShift.end_shift.slice(0, 5)} WIB) · {data.activeShift.alamat}
-                      </strong>
+                <div className={styles.detailList}>
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailIcon} aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="4" />
+                        <path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-4 7.5" />
+                      </svg>
+                    </span>
+                    <div className={styles.detailBody}>
+                      <small>Username</small>
+                      <strong>{profile.user_name}</strong>
                     </div>
-                  )}
+                  </div>
+
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailIcon} aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <rect x="3" y="5" width="18" height="14" rx="2" />
+                        <polyline points="3 7 12 13 21 7" />
+                      </svg>
+                    </span>
+                    <div className={styles.detailBody}>
+                      <small>Email</small>
+                      <strong>{profile.email}</strong>
+                    </div>
+                  </div>
+
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailIcon} aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                        <circle cx="9" cy="7" r="3.5" />
+                        <path d="m16 11 2 2 4-4" />
+                      </svg>
+                    </span>
+                    <div className={styles.detailBody}>
+                      <small>Pembimbing lapangan</small>
+                      <strong>{profile.staff_name ?? '-'}</strong>
+                    </div>
+                  </div>
+
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailIcon} aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M12 21s-6-5.3-6-10.5a6 6 0 1 1 12 0C18 15.7 12 21 12 21z" />
+                        <circle cx="12" cy="10.5" r="2" />
+                      </svg>
+                    </span>
+                    <div className={styles.detailBody}>
+                      <small>Lokasi penempatan</small>
+                      <strong>{data?.activeShift?.alamat ?? '-'}</strong>
+                    </div>
+                  </div>
                 </div>
 
                 <form className={styles.form} onSubmit={savePhone}>
                   <label className={styles.field}>
-                    <span className={styles.fieldLabel}>Nomor Telepon Aktif</span>
+                    <span className={styles.fieldLabel}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6.1 6.1l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9z" />
+                      </svg>
+                      Nomor telepon aktif
+                    </span>
                     <input
                       type="tel"
                       className={styles.input}
@@ -238,31 +326,47 @@ export default function PesertaProfilePage() {
                       placeholder="081234567890 atau +6281234567890"
                     />
                   </label>
-                  <button type="submit" className={styles.primaryButton} disabled={savingPhone}>
-                    {savingPhone ? 'Menyimpan...' : 'Perbarui Nomor Telepon'}
-                  </button>
+                  <div className={styles.formActions}>
+                    <button type="submit" className={styles.primaryButton} disabled={savingPhone}>
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                        <polyline points="20 6 9 17 4 12" />
+                      </svg>
+                      {savingPhone ? 'Menyimpan...' : 'Perbarui nomor'}
+                    </button>
+                  </div>
                 </form>
               </>
+            ) : (
+              <p className={styles.emptyState}>
+                {loading ? 'Memuat data profil...' : 'Data profil belum tersedia.'}
+              </p>
             )}
           </article>
 
           <article className={styles.card}>
-            <div>
-              <p className={styles.kicker}>KEAMANAN AKUN</p>
-              <h2 className={styles.cardTitle}>Ganti Password</h2>
+            <div className={styles.cardHeading}>
+              <span className={styles.cardBadgeIcon} aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                  <rect x="4" y="11" width="16" height="9" rx="2" />
+                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                </svg>
+              </span>
+              <h2 className={styles.cardTitle}>Ganti password</h2>
             </div>
-
-            <p className={styles.readOnlyNote}>
-              Gunakan minimal 8 karakter unik dan jangan membagikan password Anda kepada orang lain.
-            </p>
 
             <form className={styles.form} onSubmit={savePassword}>
               <label className={styles.field}>
-                <span className={styles.fieldLabel}>Password Saat Ini</span>
-                <div className={styles.passwordWrap}>
+                <span className={styles.fieldLabel}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <circle cx="8.5" cy="14.5" r="3.5" />
+                    <path d="M11 12 20 3l2 2-2 2-1.5-1.5-2 2 1.5 1.5" />
+                  </svg>
+                  Password saat ini
+                </span>
+                <div className={styles.passwordField}>
                   <input
                     type={showCurrent ? 'text' : 'password'}
-                    className={styles.input}
+                    className={`${styles.input} ${styles.passwordInput}`}
                     autoComplete="current-password"
                     required
                     value={currentPassword}
@@ -271,20 +375,29 @@ export default function PesertaProfilePage() {
                   />
                   <button
                     type="button"
-                    className={styles.toggleButton}
+                    className={styles.eyeButton}
                     onClick={() => setShowCurrent((current) => !current)}
+                    aria-label={showCurrent ? 'Sembunyikan password saat ini' : 'Lihat password saat ini'}
+                    title={showCurrent ? 'Sembunyikan password' : 'Lihat password'}
+                    aria-pressed={showCurrent}
                   >
-                    {showCurrent ? 'Sembunyikan' : 'Lihat'}
+                    <EyeIcon visible={showCurrent} />
                   </button>
                 </div>
               </label>
 
               <label className={styles.field}>
-                <span className={styles.fieldLabel}>Password Baru</span>
-                <div className={styles.passwordWrap}>
+                <span className={styles.fieldLabel}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <rect x="4" y="11" width="16" height="9" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                  Password baru
+                </span>
+                <div className={styles.passwordField}>
                   <input
                     type={showNew ? 'text' : 'password'}
-                    className={styles.input}
+                    className={`${styles.input} ${styles.passwordInput}`}
                     autoComplete="new-password"
                     required
                     minLength={8}
@@ -295,16 +408,25 @@ export default function PesertaProfilePage() {
                   />
                   <button
                     type="button"
-                    className={styles.toggleButton}
+                    className={styles.eyeButton}
                     onClick={() => setShowNew((current) => !current)}
+                    aria-label={showNew ? 'Sembunyikan password baru' : 'Lihat password baru'}
+                    title={showNew ? 'Sembunyikan password' : 'Lihat password'}
+                    aria-pressed={showNew}
                   >
-                    {showNew ? 'Sembunyikan' : 'Lihat'}
+                    <EyeIcon visible={showNew} />
                   </button>
                 </div>
               </label>
 
               <label className={styles.field}>
-                <span className={styles.fieldLabel}>Konfirmasi Password Baru</span>
+                <span className={styles.fieldLabel}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z" />
+                    <path d="m9 12 2 2 4-4" />
+                  </svg>
+                  Konfirmasi password baru
+                </span>
                 <input
                   type={showNew ? 'text' : 'password'}
                   className={styles.input}
@@ -318,9 +440,14 @@ export default function PesertaProfilePage() {
                 />
               </label>
 
-              <button type="submit" className={styles.primaryButton} disabled={savingPassword}>
-                {savingPassword ? 'Menyimpan...' : 'Simpan Password Baru'}
-              </button>
+              <div className={styles.formActions}>
+                <button type="submit" className={styles.primaryButton} disabled={savingPassword}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" />
+                  </svg>
+                  {savingPassword ? 'Menyimpan...' : 'Simpan password'}
+                </button>
+              </div>
             </form>
           </article>
         </section>
