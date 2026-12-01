@@ -331,8 +331,44 @@
 .actionRow {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 10px;
   margin-top: auto;
+}
+
+.iconActionButton {
+  display: inline-grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 9px;
+  cursor: pointer;
+}
+
+.iconActionButton svg {
+  width: 20px;
+  height: 20px;
+}
+
+.iconButtonRetry {
+  border: 1px solid var(--sigma-border-sub);
+  background: #ffffff;
+  color: var(--sigma-navy);
+}
+
+.iconButtonRetry:hover:not(:disabled) {
+  border-color: var(--sigma-navy);
+  background: #f4f7fc;
+}
+
+.iconButtonConfirm {
+  border: 0;
+  background: #2f8b61;
+  color: #ffffff;
+}
+
+.iconButtonConfirm:hover:not(:disabled) {
+  background: #256e4d;
 }
 
 .primaryButton {
@@ -399,6 +435,7 @@
 .primaryButton:disabled,
 .secondaryButton:disabled,
 .warningButton:disabled,
+.iconActionButton:disabled,
 .monthButton:disabled,
 .calendarPickerButton:disabled {
   opacity: 0.55;
@@ -408,6 +445,7 @@
 .primaryButton:focus-visible,
 .secondaryButton:focus-visible,
 .warningButton:focus-visible,
+.iconActionButton:focus-visible,
 .photoLinkButton:focus-visible,
 .modalCloseButton:focus-visible,
 .lateTextarea:focus-visible,
@@ -591,9 +629,9 @@
   font-size: 0.7rem;
 }
 
-.emptyCell {
+.table td.emptyCell {
   height: 170px;
-  color: #71809a !important;
+  color: #71809a;
   font-size: 0.78rem;
   text-align: center;
 }

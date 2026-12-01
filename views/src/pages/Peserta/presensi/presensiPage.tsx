@@ -136,7 +136,7 @@ function statusPillClass(status: string): string {
   return styles.toneOff;
 }
 
-function Icon({ name }: { name: 'in' | 'out' | 'count' | 'camera' | 'calendar' }) {
+function Icon({ name }: { name: 'in' | 'out' | 'count' | 'camera' | 'calendar' | 'retry' | 'check' }) {
   if (name === 'camera') {
     return (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -145,14 +145,23 @@ function Icon({ name }: { name: 'in' | 'out' | 'count' | 'camera' | 'calendar' }
       </svg>
     );
   }
-  const paths: Record<'in' | 'out' | 'count' | 'calendar', string> = {
+  if (name === 'retry') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+        <polyline points="3 3 3 8 8 8" />
+      </svg>
+    );
+  }
+  const paths: Record<'in' | 'out' | 'count' | 'calendar' | 'check', string> = {
     in: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0Z',
     out: 'M20 6 9 17l-5-5',
+    check: 'M20 6 9 17l-5-5',
     count: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
     calendar: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
   };
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={paths[name]} />
     </svg>
   );
@@ -187,6 +196,8 @@ export default function PesertaPresensiPage() {
   const streamRef = useRef<MediaStream | null>(null);
   const lateReasonRef = useRef<HTMLTextAreaElement>(null);
   const monthInputRef = useRef<HTMLInputElement>(null);
+  const pendingGeoRef = useRef<Promise<GeoSample> | null>(null);
+  const geoAutoAttemptedRef = useRef(false);
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -304,35 +315,58 @@ export default function PesertaPresensiPage() {
     stopCameraStream();
   }
 
-  function detectLocation() {
+  const requestGeoSample = useCallback((): Promise<GeoSample> => {
+    if (pendingGeoRef.current) return pendingGeoRef.current;
+
     setGeoError('');
     if (!navigator.geolocation) {
-      setGeoError('Browser tidak mendukung Geolocation API.');
-      return;
+      const msg = 'Browser tidak mendukung Geolocation API.';
+      setGeoError(msg);
+      return Promise.reject(new Error(msg));
     }
+
     setGeoLoading(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        setGeo({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          accuracyMeters: position.coords.accuracy,
-        });
-        setGeoLoading(false);
-      },
-      (geoErr) => {
-        setGeoLoading(false);
-        if (geoErr.code === geoErr.PERMISSION_DENIED) {
-          setGeoError('Izin akses lokasi ditolak. Aktifkan lokasi di pengaturan browser.');
-        } else if (geoErr.code === geoErr.TIMEOUT) {
-          setGeoError('Deteksi lokasi melebihi batas waktu. Coba lagi di tempat dengan sinyal GPS lebih baik.');
-        } else {
-          setGeoError('Gagal mendeteksi koordinat lokasi perangkat.');
-        }
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 },
-    );
+    const pending = new Promise<GeoSample>((resolve, reject) => {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const sample: GeoSample = {
+            latitude: position.coords.latitude,
+            longitude: position.coords.longitude,
+            accuracyMeters: position.coords.accuracy,
+          };
+          setGeo(sample);
+          setGeoLoading(false);
+          pendingGeoRef.current = null;
+          resolve(sample);
+        },
+        (geoErr) => {
+          const msg = geoErr.code === geoErr.PERMISSION_DENIED
+            ? 'Izin akses lokasi ditolak. Aktifkan lokasi di pengaturan browser.'
+            : geoErr.code === geoErr.TIMEOUT
+              ? 'Deteksi lokasi melebihi batas waktu. Coba lagi di tempat dengan sinyal GPS lebih baik.'
+              : 'Gagal mendeteksi koordinat lokasi perangkat.';
+          setGeoLoading(false);
+          setGeoError(msg);
+          pendingGeoRef.current = null;
+          reject(new Error(msg));
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 },
+      );
+    });
+
+    pendingGeoRef.current = pending;
+    return pending;
+  }, []);
+
+  function detectLocation() {
+    void requestGeoSample().catch(() => undefined);
   }
+
+  useEffect(() => {
+    if (!actionMode || geo || geoAutoAttemptedRef.current) return;
+    geoAutoAttemptedRef.current = true;
+    void requestGeoSample().catch(() => undefined);
+  }, [actionMode, geo, requestGeoSample]);
 
   async function submitAttendance() {
     if (!actionMode) return;
@@ -341,10 +375,6 @@ export default function PesertaPresensiPage() {
 
     if (!photoDataUrl) {
       setError('Ambil foto bukti terlebih dahulu.');
-      return;
-    }
-    if (!geo) {
-      setError('Deteksi lokasi perangkat terlebih dahulu sebelum mengirim presensi.');
       return;
     }
     if ((estimatedLate || requireLateReason) && actionMode === 'check_in' && !lateReason.trim()) {
@@ -359,6 +389,7 @@ export default function PesertaPresensiPage() {
 
     setSubmitting(true);
     try {
+      const activeGeo = geo ?? await requestGeoSample();
       const endpoint = actionMode === 'check_in' ? '/api/peserta/presensi/check-in' : '/api/peserta/presensi/check-out';
       const response = await fetch(endpoint, {
         method: 'POST',
@@ -370,9 +401,9 @@ export default function PesertaPresensiPage() {
         body: JSON.stringify({
           photoDataUrl,
           capturedAt: photoCapturedAt,
-          latitude: geo.latitude,
-          longitude: geo.longitude,
-          accuracyMeters: geo.accuracyMeters,
+          latitude: activeGeo.latitude,
+          longitude: activeGeo.longitude,
+          accuracyMeters: activeGeo.accuracyMeters,
           lateReason: actionMode === 'check_in' && lateReason.trim() ? lateReason.trim() : undefined,
           idempotencyKey: txKey,
         }),
@@ -393,8 +424,8 @@ export default function PesertaPresensiPage() {
       setIdempotencyKey('');
       setFeedback(
         actionMode === 'check_in'
-          ? 'Presensi masuk berhasil dicatat oleh server.'
-          : 'Presensi pulang berhasil dicatat oleh server.',
+          ? 'Presensi masuk berhasil dicatat.'
+          : 'Presensi pulang berhasil dicatat.',
       );
       await loadOverview(month);
     } catch (reason) {
@@ -543,6 +574,11 @@ export default function PesertaPresensiPage() {
                   <span className={styles.kicker}>LANGKAH 1 · KAMERA</span>
                   <h2>Foto bukti ({actionMode === 'check_in' ? 'Masuk' : 'Pulang'})</h2>
                 </div>
+                {actionMode === 'check_out' && data?.today.check_in_at && (
+                  <span className={`${styles.statusPill} ${styles.toneOk}`}>
+                    Masuk {formatClock(data.today.check_in_at)}
+                  </span>
+                )}
               </div>
 
               <div className={styles.cameraStage}>
@@ -569,7 +605,9 @@ export default function PesertaPresensiPage() {
               </div>
 
               <p className={styles.subtleCaption}>
-                Foto disimpan privat sebagai bukti dokumentasi kehadiran, bukan pengenalan biometrik wajah.
+                {photoDataUrl
+                  ? 'Tekan ikon ulangi untuk foto ulang atau ikon ceklis untuk konfirmasi & mencatat presensi.'
+                  : 'Foto disimpan privat sebagai bukti dokumentasi kehadiran, bukan pengenalan biometrik wajah.'}
               </p>
 
               {cameraError && <p className={styles.feedbackError} role="alert">{cameraError}</p>}
@@ -591,9 +629,29 @@ export default function PesertaPresensiPage() {
                   </>
                 )}
                 {photoDataUrl && (
-                  <button type="button" className={styles.secondaryButton} onClick={() => void startCamera()}>
-                    Ulangi foto
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      className={`${styles.iconActionButton} ${styles.iconButtonRetry}`}
+                      onClick={() => void startCamera()}
+                      disabled={submitting}
+                      aria-label="Ulangi foto"
+                      title="Ulangi foto"
+                    >
+                      <Icon name="retry" />
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.iconActionButton} ${styles.iconButtonConfirm}`}
+                      onClick={() => void submitAttendance()}
+                      disabled={submitting}
+                      aria-busy={submitting}
+                      aria-label={submitting ? 'Memproses presensi' : 'Konfirmasi foto dan catat presensi'}
+                      title={submitting ? 'Memproses presensi...' : 'Konfirmasi foto & presensi'}
+                    >
+                      <Icon name="check" />
+                    </button>
+                  </>
                 )}
               </div>
             </article>
@@ -601,8 +659,8 @@ export default function PesertaPresensiPage() {
             <article className={styles.card}>
               <div className={styles.cardHeading}>
                 <div>
-                  <span className={styles.kicker}>LANGKAH 2 · LOKASI &amp; KIRIM</span>
-                  <h2>Validasi GPS &amp; konfirmasi</h2>
+                  <span className={styles.kicker}>LANGKAH 2 · LOKASI</span>
+                  <h2>Validasi GPS &amp; jarak kantor</h2>
                 </div>
               </div>
 
@@ -622,7 +680,7 @@ export default function PesertaPresensiPage() {
               <div className={styles.geoSummary}>
                 <div className={styles.geoCell}>
                   <small>Koordinat</small>
-                  <strong>{geo ? `${geo.latitude.toFixed(5)}, ${geo.longitude.toFixed(5)}` : 'Belum terdeteksi'}</strong>
+                  <strong>{geo ? `${geo.latitude.toFixed(5)}, ${geo.longitude.toFixed(5)}` : geoLoading ? 'Mendeteksi...' : 'Belum terdeteksi'}</strong>
                 </div>
                 <div className={styles.geoCell}>
                   <small>Akurasi GPS</small>
@@ -666,18 +724,6 @@ export default function PesertaPresensiPage() {
                   disabled={geoLoading || submitting}
                 >
                   {geoLoading ? 'Mendeteksi...' : geo ? 'Perbarui lokasi' : 'Deteksi lokasi'}
-                </button>
-                <button
-                  type="button"
-                  className={styles.primaryButton}
-                  onClick={() => void submitAttendance()}
-                  disabled={submitting || !photoDataUrl || !geo}
-                >
-                  {submitting
-                    ? 'Mengirim...'
-                    : actionMode === 'check_in'
-                      ? 'Kirim presensi masuk'
-                      : 'Kirim presensi pulang'}
                 </button>
               </div>
             </article>
