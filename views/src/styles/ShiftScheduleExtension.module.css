@@ -78,6 +78,17 @@
   background: #e7eef8;
 }
 
+.systemBannerEmbedded {
+  margin-top: 14px;
+}
+
+.toolbarMeta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
 .systemBannerActive {
   border-left-color: var(--sigma-navy);
 }

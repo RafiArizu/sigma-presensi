@@ -6,6 +6,7 @@ import AttendanceCalendarCard from './AttendanceCalendarCard';
 import { formatShiftDaysSummary, type ShiftDay } from '../jadwal-lokasi/jadwalLokasiCreatePage';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import '../../../styles/AdminDashboard.css';
+import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 
 type TodayParticipantStatus = 'Hadir' | 'Hadir (Telat)' | 'Belum Presensi Pulang' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi';
 type AttendanceModeValue = 'check_in' | 'check_out';
@@ -87,13 +88,13 @@ function formatClock(value: string | null): string {
   }).format(parsed);
 }
 
-function statusPillClass(status: TodayParticipantStatus): string {
-  if (status === 'Hadir') return 'staff-monitor-status staff-monitor-status-present';
-  if (status === 'Hadir (Telat)') return 'staff-monitor-status staff-monitor-status-late';
-  if (status === 'Belum Presensi Pulang') return 'staff-monitor-status staff-monitor-status-pending-checkout';
-  if (status === 'Izin') return 'staff-monitor-status staff-monitor-status-leave';
-  if (status === 'Tidak Hadir') return 'staff-monitor-status staff-monitor-status-absent';
-  return 'staff-monitor-status staff-monitor-status-pending';
+function statusClass(status: TodayParticipantStatus): string {
+  if (status === 'Hadir') return 'staff-monitor-badge staff-monitor-status-present';
+  if (status === 'Hadir (Telat)') return 'staff-monitor-badge staff-monitor-status-late';
+  if (status === 'Belum Presensi Pulang') return 'staff-monitor-badge staff-monitor-status-pending-checkout';
+  if (status === 'Izin') return 'staff-monitor-badge staff-monitor-status-leave';
+  if (status === 'Tidak Hadir') return 'staff-monitor-badge staff-monitor-status-absent';
+  return 'staff-monitor-badge staff-monitor-status-pending';
 }
 
 function formatStatusLabel(participant: TodayParticipant): string {
@@ -182,6 +183,7 @@ export default function StaffAttendanceMonitorPage() {
   const [saveError, setSaveError] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
   const [calendarRefreshTrigger, setCalendarRefreshTrigger] = useState(0);
+  const [calendarFocus, setCalendarFocus] = useState<{ participantId: string; seq: number } | null>(null);
 
   const loadStats = useCallback(async () => {
     try {
@@ -228,9 +230,22 @@ export default function StaffAttendanceMonitorPage() {
 
   const activeShift = stats?.activeShift ?? null;
 
+  function focusCalendarOnParticipant(participantUserId: string) {
+    setCalendarFocus((current) => ({
+      participantId: participantUserId,
+      seq: (current?.seq ?? 0) + 1,
+    }));
+  }
+
+  function openDetailModal(participant: TodayParticipant) {
+    focusCalendarOnParticipant(participant.participant_user_id);
+    setViewParticipant(participant);
+  }
+
   function openUpdateModal(participant: TodayParticipant) {
     setViewParticipant(null);
     setSaveError('');
+    focusCalendarOnParticipant(participant.participant_user_id);
     setForm(initialUpdateForm(participant, activeShift?.late_tolerance_minutes ?? 5));
     setEditParticipant(participant);
   }
@@ -353,7 +368,7 @@ export default function StaffAttendanceMonitorPage() {
         </section>
 
         <section className="staff-monitor-layout">
-          <article className="staff-monitor-table-card">
+          <article className="staff-monitor-table-card staff-participants-card">
             <div className="staff-monitor-card-heading">
               <div>
                 <span className="admin-kicker">KELOLA PRESENSI HARI INI</span>
@@ -378,16 +393,16 @@ export default function StaffAttendanceMonitorPage() {
                 <option value="all">Semua status</option>
                 <option value="Hadir">Hadir</option>
                 <option value="Hadir (Telat)">Hadir (Telat)</option>
-                <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
                 <option value="Izin">Izin</option>
-                <option value="Tidak Hadir">Tidak Hadir</option>
                 <option value="Belum Presensi">Belum Presensi</option>
+                <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
+                <option value="Tidak Hadir">Tidak Hadir</option>
               </select>
             </div>
 
-            {visibleParticipants.length ? (
-              <BlueScrollArea className="staff-monitor-table-wrap">
-                <table className="staff-monitor-table staff-monitor-manage-table">
+            <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-monitor-table-wrap">
+              <div className="staff-participants-hscroll">
+                <table className="staff-participants-table staff-monitor-manage-table">
                   <thead>
                     <tr>
                       <th>Peserta</th>
@@ -398,7 +413,7 @@ export default function StaffAttendanceMonitorPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleParticipants.map((participant) => (
+                    {visibleParticipants.length ? visibleParticipants.map((participant) => (
                       <tr key={participant.participant_user_id}>
                         <td>
                           <strong>{participant.name}</strong>
@@ -408,7 +423,7 @@ export default function StaffAttendanceMonitorPage() {
                           <small>{participant.program_type}</small>
                         </td>
                         <td>
-                          <span className={statusPillClass(participant.status)}>
+                          <span className={statusClass(participant.status)}>
                             {formatStatusLabel(participant)}
                           </span>
                           {participant.status === 'Belum Presensi Pulang' && participant.is_late && (
@@ -423,35 +438,35 @@ export default function StaffAttendanceMonitorPage() {
                           <small>Pulang {formatClock(participant.check_out_at)}</small>
                         </td>
                         <td>
-                          <div className="staff-monitor-actions">
-                            <button type="button" onClick={() => setViewParticipant(participant)}>
-                              View
+                          <div className="staff-participant-actions staff-monitor-link-actions">
+                            <button type="button" onClick={() => openDetailModal(participant)}>
+                              Detail
                             </button>
                             <button
                               type="button"
-                              className="staff-monitor-action-primary"
+                              className="staff-action-icon-btn staff-action-edit-icon"
                               onClick={() => openUpdateModal(participant)}
+                              aria-label={`Update presensi ${participant.name}`}
+                              title="Update"
                             >
-                              Update
+                              <img src={editOrUpdateIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
                             </button>
                           </div>
                         </td>
                       </tr>
-                    ))}
+                    )) : (
+                      <tr>
+                        <td className="staff-participants-empty" colSpan={5}>
+                          {stats?.todayParticipants.length
+                            ? 'Peserta tidak ditemukan. Coba ubah pencarian atau filter status.'
+                            : 'Belum ada peserta aktif hari ini.'}
+                        </td>
+                      </tr>
+                    )}
                   </tbody>
                 </table>
-              </BlueScrollArea>
-            ) : (
-              <div className="staff-monitor-empty">
-                <MonitorIcon type="check" />
-                <strong>{stats?.todayParticipants.length ? 'Peserta tidak ditemukan' : 'Belum ada peserta aktif hari ini'}</strong>
-                <span>
-                  {stats?.todayParticipants.length
-                    ? 'Coba ubah kata kunci pencarian atau filter status.'
-                    : 'Peserta dengan penempatan aktif akan tampil di tabel ini.'}
-                </span>
               </div>
-            )}
+            </BlueScrollArea>
           </article>
 
           <aside className="staff-monitor-absent-card">
@@ -480,7 +495,11 @@ export default function StaffAttendanceMonitorPage() {
           </aside>
         </section>
 
-        <AttendanceCalendarCard refreshTrigger={calendarRefreshTrigger} onAttendanceUpdated={() => { void loadStats(); }} />
+        <AttendanceCalendarCard
+          refreshTrigger={calendarRefreshTrigger}
+          focusParticipant={calendarFocus}
+          onAttendanceUpdated={() => { void loadStats(); }}
+        />
       </div>
 
       {viewParticipant && (
@@ -495,7 +514,7 @@ export default function StaffAttendanceMonitorPage() {
             <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="today-status-view-title">
               <div className="staff-participant-modal-heading">
                 <div>
-                  <span className="admin-kicker">STATUS PRESENSI HARI INI</span>
+                  <span className="admin-kicker">DETAIL PRESENSI HARI INI</span>
                   <h2 id="today-status-view-title">{viewParticipant.name}</h2>
                 </div>
                 <button type="button" onClick={() => setViewParticipant(null)} aria-label="Tutup">×</button>
@@ -503,10 +522,10 @@ export default function StaffAttendanceMonitorPage() {
 
               <div className="staff-participant-detail-profile">
                 <span className="staff-participant-profile-icon">
-                  <MonitorIcon type="users" />
+                  <MonitorIcon type="clock" />
                 </span>
                 <div>
-                  <span>Peserta aktif</span>
+                  <span>Detail presensi</span>
                   <strong>{viewParticipant.name}</strong>
                 </div>
               </div>
@@ -527,21 +546,19 @@ export default function StaffAttendanceMonitorPage() {
                 </span>
                 <span className="staff-participant-detail-item">
                   <div>
-                    <small>Institusi pendidikan</small>
-                    <strong>{viewParticipant.institution_name}</strong>
-                  </div>
-                </span>
-                <span className="staff-participant-detail-item">
-                  <div>
-                    <small>Program &amp; No. Telp</small>
-                    <strong>{viewParticipant.program_type} · {viewParticipant.phone}</strong>
-                  </div>
-                </span>
-                <span className="staff-participant-detail-item">
-                  <div>
                     <small>Keterlambatan</small>
                     <strong>
                       {viewParticipant.is_late ? `${viewParticipant.late_minutes} menit` : 'Tidak telat'}
+                    </strong>
+                  </div>
+                </span>
+                <span className="staff-participant-detail-item">
+                  <div>
+                    <small>Lokasi presensi pulang</small>
+                    <strong>
+                      {viewParticipant.check_out_at
+                        ? (viewParticipant.checkout_outside_radius ? 'Di Luar Kantor' : 'Di Kantor')
+                        : '-'}
                     </strong>
                   </div>
                 </span>
@@ -555,16 +572,8 @@ export default function StaffAttendanceMonitorPage() {
                           ? 'Presensi masuk tercatat, tidak melakukan presensi pulang'
                           : viewParticipant.status === 'Belum Presensi Pulang'
                             ? 'Sudah presensi masuk, menunggu presensi pulang'
-                            : viewParticipant.check_out_at
-                              ? (viewParticipant.checkout_outside_radius ? 'Pulang di luar area kantor' : 'Pulang di area kantor')
-                              : '-')}
+                            : '-')}
                     </strong>
-                  </div>
-                </span>
-                <span className="staff-participant-detail-item">
-                  <div>
-                    <small>Username</small>
-                    <strong>{viewParticipant.user_name}</strong>
                   </div>
                 </span>
                 <span className="staff-participant-detail-item">

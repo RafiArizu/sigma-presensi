@@ -8,6 +8,8 @@ import StaffScheduleLocationEditPage from './jadwalLokasiEditPage';
 import StaffScheduleLocationCreatePage, { formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
 import styles from '../../../styles/lokasiPage.module.css';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
+import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
+import deleteIcon from '../../../assets/icons/icon-delete.svg';
 
 type Shift = {
   shift_id: string;
@@ -24,17 +26,38 @@ type Shift = {
 };
 type ActiveShift = Shift & { is_open_today: boolean; today_day: string };
 type Location = { id: string; alamat: string; radius_meters: string; status: string };
+type LocationMetrics = { total: number; active: number; inactive: number };
+
+function MapIcon() {
+  return (
+    <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21" />
+      <line x1="9" y1="3" x2="9" y2="18" />
+      <line x1="15" y1="6" x2="15" y2="21" />
+    </svg>
+  );
+}
+
+function LocationPinIcon() {
+  return (
+    <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
+      <circle cx="12" cy="11" r="2.2" />
+    </svg>
+  );
+}
 
 function timeValue(value: string) { return value.slice(0, 5); }
 async function readResponse(response: Response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.message === 'string' ? data.message : 'Permintaan gagal diproses');
-  return data as { schedules?: Shift[]; locations?: Location[]; activeShift?: ActiveShift | null };
+  return data as { schedules?: Shift[]; locations?: Location[]; locationMetrics?: LocationMetrics; activeShift?: ActiveShift | null };
 }
 
 export default function StaffScheduleLocationPage() {
   const [shifts, setShifts] = useState<Shift[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
+  const [locationMetrics, setLocationMetrics] = useState<LocationMetrics>({ total: 0, active: 0, inactive: 0 });
   const [activeShift, setActiveShift] = useState<ActiveShift | null>(null);
   const [modal, setModal] = useState<'create' | null>(null);
   const [detailShift, setDetailShift] = useState<Shift | null>(null);
@@ -42,6 +65,8 @@ export default function StaffScheduleLocationPage() {
   const [pendingDelete, setPendingDelete] = useState<Shift | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [filter, setFilter] = useState('');
+  const [dayFilter, setDayFilter] = useState<'Semua' | ShiftDay>('Semua');
+  const [statusFilter, setStatusFilter] = useState<'Semua' | 'Aktif' | 'Non Aktif'>('Semua');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
@@ -50,8 +75,15 @@ export default function StaffScheduleLocationPage() {
     try {
       setError('');
       const data = await readResponse(await fetch('/api/staff/schedules', { credentials: 'include', cache: 'no-store' }));
+      const nextLocations = data.locations ?? [];
+      const activeFallback = nextLocations.filter((location) => location.status === 'Aktif').length;
       setShifts(data.schedules ?? []);
-      setLocations(data.locations ?? []);
+      setLocations(nextLocations);
+      setLocationMetrics(data.locationMetrics ?? {
+        total: nextLocations.length,
+        active: activeFallback,
+        inactive: nextLocations.length - activeFallback,
+      });
       setActiveShift(data.activeShift ?? null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Data shift gagal dimuat');
@@ -82,11 +114,14 @@ export default function StaffScheduleLocationPage() {
     }
   }
 
-  const visible = shifts.filter((shift) => (
-    `${shift.nama_shift} ${shift.alamat} ${shift.shift_status} ${formatShiftDaysSummary(shift.hari ?? [])}`
+  const visible = shifts.filter((shift) => {
+    const matchesQuery = `${shift.nama_shift} ${shift.alamat} ${shift.shift_status} ${formatShiftDaysSummary(shift.hari ?? [])}`
       .toLowerCase()
-      .includes(filter.toLowerCase())
-  ));
+      .includes(filter.toLowerCase());
+    const matchesDay = dayFilter === 'Semua' || (shift.hari ?? []).includes(dayFilter);
+    const matchesStatus = statusFilter === 'Semua' || shift.shift_status === statusFilter;
+    return matchesQuery && matchesDay && matchesStatus;
+  });
 
   return (
     <UsersPageShell role="staff_presensi" eyebrow="STAFF PRESENSI" title="Jadwal dan Lokasi" description="Kelola shift presensi dan lokasi pemeriksaan peserta.">
@@ -102,110 +137,184 @@ export default function StaffScheduleLocationPage() {
           </button>
         </section>
 
-        {!loading && (
-          <section
-            className={`${extStyles.systemBanner} ${activeShift ? extStyles.systemBannerActive : extStyles.systemBannerInactive}`}
-            aria-label="Status sistem presensi"
-          >
-            <div className={extStyles.systemBannerLead}>
-              <span className={extStyles.systemBannerMark} aria-hidden="true">
-                {activeShift ? 'i' : '!'}
-              </span>
-              <div className={extStyles.systemBannerInfo}>
-                <strong>
-                  {activeShift
-                    ? `Shift Aktif: ${activeShift.nama_shift}`
-                    : 'Sistem Presensi Non Aktif'}
-                </strong>
-                <span>
-                  {activeShift
-                    ? `${formatShiftDaysSummary(activeShift.hari)} · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${activeShift.late_tolerance_minutes ?? 5} mnt · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
-                    : 'Aktifkan 1 shift pada daftar di bawah untuk mengaktifkan jadwal & lokasi presensi peserta.'}
-                </span>
-              </div>
-            </div>
-            <span
-              className={`${extStyles.systemPill} ${
-                !activeShift
-                  ? extStyles.systemPillInactive
-                  : activeShift.is_open_today
-                    ? extStyles.systemPillOpen
-                    : extStyles.systemPillClosed
-              }`}
-            >
-              {!activeShift
-                ? 'Presensi Non Aktif'
-                : activeShift.is_open_today
-                  ? `Berlaku Hari Ini (${activeShift.today_day})`
-                  : `Tutup Hari Ini (${activeShift.today_day})`}
-            </span>
-          </section>
-        )}
-
         {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
-        <section className={styles.listCard}>
-          <div className={styles.listHeading}>
+        <section className="staff-participants-metrics" aria-label="Ringkasan lokasi">
+          <article>
+            <span className="staff-participants-icon"><MapIcon /></span>
             <div>
-              <span className={styles.kicker}>DAFTAR SHIFT</span>
+              <span>Total Lokasi</span>
+              <strong>{locationMetrics.total}</strong>
+            </div>
+          </article>
+          <article>
+            <span className="staff-participants-icon staff-participants-icon-active"><LocationPinIcon /></span>
+            <div>
+              <span>Lokasi Aktif</span>
+              <strong>{locationMetrics.active}</strong>
+            </div>
+          </article>
+          <article>
+            <span className="staff-participants-icon staff-participants-icon-muted"><LocationPinIcon /></span>
+            <div>
+              <span>Lokasi Non Aktif</span>
+              <strong>{locationMetrics.inactive}</strong>
+            </div>
+          </article>
+        </section>
+
+        <section className="staff-recap-filters staff-participant-filters staff-institution-filters" aria-label="Sortir data shift">
+          <label>
+            <span>Cari Nama Shift</span>
+            <input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Nama shift, hari, atau lokasi" />
+          </label>
+          <label>
+            <span>Hari Berlaku</span>
+            <select value={dayFilter} onChange={(event) => setDayFilter(event.target.value as 'Semua' | ShiftDay)}>
+              <option value="Semua">Semua hari</option>
+              <option value="Senin">Senin</option>
+              <option value="Selasa">Selasa</option>
+              <option value="Rabu">Rabu</option>
+              <option value="Kamis">Kamis</option>
+              <option value="Jumat">Jumat</option>
+              <option value="Sabtu">Sabtu</option>
+            </select>
+          </label>
+          <label>
+            <span>Status Shift</span>
+            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'Semua' | 'Aktif' | 'Non Aktif')}>
+              <option value="Semua">Semua status</option>
+              <option value="Aktif">Aktif</option>
+              <option value="Non Aktif">Non Aktif</option>
+            </select>
+          </label>
+        </section>
+
+        <section className="staff-participants-card">
+          <div className="staff-participants-toolbar">
+            <div>
+              <span className="admin-kicker">DAFTAR SHIFT</span>
               <h2>Shift yang dikelola</h2>
             </div>
-            <span className={styles.resultCount}>{visible.length} shift</span>
-          </div>
-
-          <div className={styles.toolbar}>
-            <label className={styles.search}>
-              <span className={styles.srOnly}>Cari shift</span>
-              <span aria-hidden="true" className={styles.glyph}>⌕</span>
-              <input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Cari nama shift, hari, atau lokasi" />
-            </label>
-          </div>
-
-          <BlueScrollArea className={styles.locationList}>
-            {loading && <div className={styles.emptyState}><strong>Memuat shift...</strong></div>}
-            {!loading && visible.map((shift) => (
-              <article className={styles.locationRow} key={shift.shift_id}>
-                <span className={styles.locationMarker} aria-hidden="true">
-                  <svg className={styles.glyph} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                    <path d="M12 21s7-6.1 7-12a7 7 0 1 0-14 0c0 5.9 7 12 7 12Z" />
-                    <circle cx="12" cy="9" r="2.2" />
-                  </svg>
+            <div className={extStyles.toolbarMeta}>
+              {!loading && (
+                <span
+                  className={`${extStyles.systemPill} ${
+                    !activeShift
+                      ? extStyles.systemPillInactive
+                      : activeShift.is_open_today
+                        ? extStyles.systemPillOpen
+                        : extStyles.systemPillClosed
+                  }`}
+                >
+                  {!activeShift
+                    ? 'Presensi Non Aktif'
+                    : activeShift.is_open_today
+                      ? `Berlaku Hari Ini (${activeShift.today_day})`
+                      : `Tutup Hari Ini (${activeShift.today_day})`}
                 </span>
-                <div className={styles.locationInfo}>
-                  <div className={styles.locationTitle}>
-                    <h3>{shift.nama_shift}</h3>
-                    <span className={`${styles.status} ${shift.shift_status === 'Aktif' ? styles.statusActive : styles.statusInactive}`}>
-                      {shift.shift_status}
-                    </span>
-                  </div>
-                  <p>{shift.alamat}</p>
-                  <small>
-                    {formatShiftDaysSummary(shift.hari ?? [])} · Radius {Number(shift.radius_meters).toLocaleString('id-ID')} m · Toleransi telat {shift.late_tolerance_minutes ?? 5} mnt · {shift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'}
-                  </small>
+              )}
+              <span className={styles.resultCount}>{visible.length} shift</span>
+            </div>
+          </div>
+
+          {!loading && (
+            <section
+              className={`${extStyles.systemBanner} ${extStyles.systemBannerEmbedded} ${activeShift ? extStyles.systemBannerActive : extStyles.systemBannerInactive}`}
+              aria-label="Informasi shift aktif"
+            >
+              <div className={extStyles.systemBannerLead}>
+                <span className={extStyles.systemBannerMark} aria-hidden="true">
+                  {activeShift ? 'i' : '!'}
+                </span>
+                <div className={extStyles.systemBannerInfo}>
+                  <strong>
+                    {activeShift
+                      ? `Shift Aktif: ${activeShift.nama_shift}`
+                      : 'Sistem Presensi Non Aktif'}
+                  </strong>
+                  <span>
+                    {activeShift
+                      ? `${formatShiftDaysSummary(activeShift.hari)} · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${activeShift.late_tolerance_minutes ?? 5} mnt · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
+                      : 'Aktifkan 1 shift pada daftar di bawah untuk mengaktifkan jadwal & lokasi presensi peserta.'}
+                  </span>
                 </div>
-                <dl className={styles.locationStats}>
-                  <div><dt>Jam masuk</dt><dd>{timeValue(shift.start_shift)}</dd></div>
-                  <div><dt>Jam pulang</dt><dd>{timeValue(shift.end_shift)}</dd></div>
-                </dl>
-                <div className={styles.rowActions}>
-                  <button className={styles.detailButton} type="button" onClick={() => setDetailShift(shift)}>
-                    Detail
-                  </button>
-                  <button className={styles.detailButton} type="button" onClick={() => setEditShift(shift)}>
-                    Edit <span aria-hidden="true">↗</span>
-                  </button>
-                  <button className={`${styles.detailButton} ${styles.deleteButton}`} type="button" onClick={() => setPendingDelete(shift)}>
-                    Hapus
-                  </button>
-                </div>
-              </article>
-            ))}
-            {!loading && !visible.length && (
-              <div className={styles.emptyState}>
-                <strong>{shifts.length ? 'Shift tidak ditemukan' : 'Belum ada shift terkelola'}</strong>
-                <span>{shifts.length ? 'Coba ubah kata kunci pencarian.' : 'Tambah shift pertama untuk mulai mengatur jadwal presensi.'}</span>
               </div>
-            )}
+            </section>
+          )}
+
+          <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-shift-table-wrap">
+            <div className="staff-participants-hscroll">
+              <table className="staff-participants-table staff-shift-table">
+                <thead>
+                  <tr>
+                    <th>Nama shift</th>
+                    <th>Hari &amp; jam</th>
+                    <th>Lokasi</th>
+                    <th>Status</th>
+                    <th>Aksi</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading ? (
+                    <tr>
+                      <td className="staff-participants-empty" colSpan={5}>Memuat shift...</td>
+                    </tr>
+                  ) : visible.length ? visible.map((shift) => (
+                    <tr key={shift.shift_id} className={shift.shift_status === 'Aktif' ? 'staff-shift-row-active' : undefined}>
+                      <td>
+                        <strong>{shift.nama_shift}</strong>
+                        <small>
+                          Toleransi {shift.late_tolerance_minutes ?? 5} mnt · {shift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'}
+                        </small>
+                      </td>
+                      <td>
+                        <strong>{formatShiftDaysSummary(shift.hari ?? [])}</strong>
+                        <small>{timeValue(shift.start_shift)} – {timeValue(shift.end_shift)} WIB</small>
+                      </td>
+                      <td className="staff-shift-address-cell">
+                        <strong>{shift.alamat}</strong>
+                        <small>Radius {Number(shift.radius_meters).toLocaleString('id-ID')} m</small>
+                      </td>
+                      <td>
+                        <span className={`staff-placement-status staff-placement-status-${shift.shift_status === 'Aktif' ? 'active' : 'completed'}`}>
+                          {shift.shift_status}
+                        </span>
+                      </td>
+                      <td>
+                        <div className="staff-participant-actions">
+                          <button type="button" onClick={() => setDetailShift(shift)}>Detail</button>
+                          <button
+                            type="button"
+                            className="staff-action-icon-btn staff-action-edit-icon"
+                            onClick={() => setEditShift(shift)}
+                            aria-label={`Edit shift ${shift.nama_shift}`}
+                            title="Edit"
+                          >
+                            <img src={editOrUpdateIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
+                          </button>
+                          <button
+                            type="button"
+                            className="staff-action-icon-btn staff-action-delete-icon"
+                            onClick={() => setPendingDelete(shift)}
+                            aria-label={`Hapus shift ${shift.nama_shift}`}
+                            title="Hapus"
+                          >
+                            <img src={deleteIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  )) : (
+                    <tr>
+                      <td className="staff-participants-empty" colSpan={5}>
+                        {shifts.length ? 'Shift tidak ditemukan.' : 'Belum ada shift terkelola.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
           </BlueScrollArea>
         </section>
       </div>
