@@ -218,7 +218,6 @@ export default function UserListPage() {
         </div>
         {error && <p className="form-error">{error}</p>}
         <BlueScrollArea className="staff-participants-table-wrap admin-users-table-wrap">
-          <div className="staff-participants-hscroll">
           <table className="staff-participants-table admin-users-table">
             <thead>
               <tr>
@@ -287,7 +286,6 @@ export default function UserListPage() {
               )}
             </tbody>
           </table>
-          </div>
         </BlueScrollArea>
       </section>
       {viewingUser && <div className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setViewingUser(null); }}><BlueScrollArea className="staff-participant-modal-scroll"><section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="detail-user-title"><UserDetailCard userId={viewingUser.id} onClose={() => setViewingUser(null)} /></section></BlueScrollArea></div>}

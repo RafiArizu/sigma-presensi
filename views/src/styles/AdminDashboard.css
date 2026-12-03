@@ -9444,10 +9444,18 @@ body::-webkit-scrollbar {
 }
 
 .staff-participants-table.admin-users-table {
-  min-width: 900px;
+  width: 100%;
+  min-width: 1160px;
+  table-layout: auto;
 }
 
-.sigma-blue-scroll.admin-users-table-wrap,
+.sigma-blue-scroll.admin-users-table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: auto;
+}
+
 .sigma-blue-scroll.staff-participants-list-wrap {
   overflow-x: hidden;
   overflow-y: auto;
@@ -9469,50 +9477,49 @@ body::-webkit-scrollbar {
 
 .staff-participants-table.admin-users-table th,
 .staff-participants-table.admin-users-table td {
-  padding-left: 11px;
-  padding-right: 11px;
+  padding-left: 16px;
+  padding-right: 16px;
+  white-space: nowrap;
 }
 
 .staff-participants-table.admin-users-table th:nth-child(1),
 .staff-participants-table.admin-users-table td:nth-child(1) {
-  width: 15%;
-  min-width: 130px;
+  min-width: 180px;
 }
 
 .staff-participants-table.admin-users-table th:nth-child(2),
 .staff-participants-table.admin-users-table td:nth-child(2) {
-  width: 15%;
-  min-width: 130px;
+  min-width: 170px;
 }
 
 .staff-participants-table.admin-users-table th:nth-child(3),
 .staff-participants-table.admin-users-table td:nth-child(3) {
-  width: 22%;
-  min-width: 155px;
+  min-width: 220px;
 }
 
 .staff-participants-table.admin-users-table th:nth-child(4),
 .staff-participants-table.admin-users-table td:nth-child(4) {
-  width: 13%;
-  min-width: 115px;
+  min-width: 145px;
 }
 
 .staff-participants-table.admin-users-table th:nth-child(5),
 .staff-participants-table.admin-users-table td:nth-child(5) {
-  width: 11%;
-  min-width: 95px;
+  min-width: 120px;
 }
 
 .staff-participants-table.admin-users-table th:nth-child(6),
 .staff-participants-table.admin-users-table td:nth-child(6) {
-  width: 8%;
-  min-width: 82px;
+  min-width: 110px;
 }
 
 .staff-participants-table.admin-users-table th:nth-child(7),
 .staff-participants-table.admin-users-table td:nth-child(7) {
-  width: 16%;
-  min-width: 185px;
+  min-width: 250px;
+}
+
+.staff-participants-table.admin-institutions-table th:nth-child(4),
+.staff-participants-table.admin-institutions-table td:nth-child(4) {
+  min-width: 260px;
 }
 
 .admin-user-actions {
@@ -9563,12 +9570,6 @@ body::-webkit-scrollbar {
   width: 16px;
   height: 16px;
   display: block;
-}
-
-@media (max-width: 700px) {
-  .staff-participants-table.admin-users-table {
-    min-width: 780px;
-  }
 }
 
 .users-toolbar.admin-users-toolbar {
