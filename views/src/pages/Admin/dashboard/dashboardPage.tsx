@@ -11,7 +11,7 @@ Chart.register(ArcElement, BarController, BarElement, CategoryScale, Legend, Lin
 
 type SuperAdminUser = { id: string; name: string; email: string | null; role: string };
 type AuthResponse = { user: SuperAdminUser };
-type DashboardIconName = 'users' | 'person' | 'folder' | 'alert' | 'clock' | 'check';
+type DashboardIconName = 'users' | 'person' | 'folder' | 'alert' | 'clock' | 'check' | 'building';
 type DashboardStats = {
   metrics: { participants: number; staff: number; photos: number; overload: 'safe' | 'warning' | 'danger' };
   attendanceTrend: { day: string; total: number }[];
@@ -33,6 +33,7 @@ function DashboardIcon({ name }: { name: DashboardIconName }) {
     alert: 'M12 3 22 20H2L12 3Zm0 6v5m0 3h.01',
     check: 'm5 12 4 4L19 6',
     clock: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+    building: 'M3 20.5H21M5 20.5V8.5L12 4L19 8.5V20.5M8 20.5V14.5H16V20.5M8 9.5H8.01M12 9.5H12.01M16 9.5H16.01',
   };
 
   return <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
@@ -112,7 +113,7 @@ export default function AdminDashboard() {
             <article className="dashboard-chart-card dashboard-deviation-card"><div className="dashboard-card-heading"><h2>Grafik Penyimpanan Data</h2><span className="dashboard-chart-caption">Status foto</span></div><div className="dashboard-chart-canvas dashboard-pie-canvas"><canvas ref={storageChartRef} aria-label="Grafik status penyimpanan data foto" role="img" /></div></article>
           </section>
           {statsError && <p className="dashboard-stats-note">Data statistik belum dapat dimuat. Nilai kartu menampilkan data sementara.</p>}
-          <section className="dashboard-bottom-grid"><article className="dashboard-activity-panel"><h2>Log Activity</h2><div className="dashboard-activity-list">{activityItems.map((item) => <div className="dashboard-activity-row" key={`${item.label}-${item.time}`}><DashboardIcon name={item.icon} /><span>{item.label}</span><time>{item.time}</time></div>)}</div></article><article className="dashboard-actions-panel"><h2>Aksi Cepat</h2><div className="dashboard-action-list"><a href="/super-admin/users"><span className="dashboard-action-icon"><DashboardIcon name="users" /></span><span className="dashboard-action-copy">Tambah User</span><b aria-hidden="true">↗</b></a><a href="/super-admin/data-governance"><span className="dashboard-action-icon"><DashboardIcon name="clock" /></span><span className="dashboard-action-copy">Atur Retensi</span><b aria-hidden="true">↗</b></a><a href="/super-admin/data-governance"><span className="dashboard-action-icon"><DashboardIcon name="folder" /></span><span className="dashboard-action-copy">Hapus Foto</span><b aria-hidden="true">↗</b></a></div></article></section>
+          <section className="dashboard-bottom-grid"><article className="dashboard-activity-panel"><h2>Log Activity</h2><div className="dashboard-activity-list">{activityItems.map((item) => <div className="dashboard-activity-row" key={`${item.label}-${item.time}`}><DashboardIcon name={item.icon} /><span>{item.label}</span><time>{item.time}</time></div>)}</div></article><article className="dashboard-actions-panel"><h2>Aksi Cepat</h2><div className="dashboard-action-list"><a href="/super-admin/users/create"><span className="dashboard-action-icon"><DashboardIcon name="users" /></span><span className="dashboard-action-copy">Tambah User</span><b aria-hidden="true">↗</b></a><a href="/super-admin/institut-pendidikan/create"><span className="dashboard-action-icon"><DashboardIcon name="building" /></span><span className="dashboard-action-copy">Tambah Institut Pendidikan</span><b aria-hidden="true">↗</b></a><a href="/super-admin/data-governance"><span className="dashboard-action-icon"><DashboardIcon name="clock" /></span><span className="dashboard-action-copy">Atur Retensi</span><b aria-hidden="true">↗</b></a></div></article></section>
         </div>
       </main>
     </div>
