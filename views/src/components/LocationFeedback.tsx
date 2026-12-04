@@ -1,10 +1,10 @@
 import { useEffect } from 'react';
 import styles from '../styles/LocationFeedback.module.css'
 
-type LocationFeedbackProps = { message: string; variant?: 'success' | 'danger'; resource?: 'location' | 'shift' | 'participant' | 'user'; onClose: () => void };
+type LocationFeedbackProps = { message: string; variant?: 'success' | 'danger'; resource?: 'location' | 'shift' | 'participant' | 'user' | 'institution' | 'governance'; onClose: () => void };
 
 export default function LocationFeedback({ message, variant = 'success', resource = 'location', onClose }: LocationFeedbackProps) {
-  const label = resource === 'shift' ? 'SHIFT' : resource === 'participant' ? 'PESERTA' : resource === 'user' ? 'PENGGUNA' : 'LOKASI';
+  const label = resource === 'shift' ? 'SHIFT' : resource === 'participant' ? 'PESERTA' : resource === 'user' ? 'PENGGUNA' : resource === 'institution' ? 'INSTITUT' : resource === 'governance' ? 'DATA' : 'LOKASI';
   useEffect(() => {
     const timer = window.setTimeout(onClose, 3600);
     const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape') onClose(); };

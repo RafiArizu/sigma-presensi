@@ -14,9 +14,10 @@ type UsersPageShellProps = {
   title: string;
   description: string;
   role?: UserRole;
+  immersiveMobile?: boolean;
 };
 
-export default function UsersPageShell({ children, eyebrow, title, description, role = 'super_admin' }: UsersPageShellProps) {
+export default function UsersPageShell({ children, eyebrow, title, description, role = 'super_admin', immersiveMobile = false }: UsersPageShellProps) {
   const [user, setUser] = useState<CurrentUser | null>(() => getCachedUser<CurrentUser>());
   const [error, setError] = useState('');
   const [isSidebarOpen, setSidebarOpen] = useState(false);
@@ -41,9 +42,9 @@ export default function UsersPageShell({ children, eyebrow, title, description, 
   if (!user) return <main className="admin-shell admin-shell-message"><section className="admin-panel"><p className="admin-kicker">{role === 'peserta' ? 'SIGMA / PESERTA' : role === 'staff_presensi' ? 'SIGMA / STAFF PRESENSI' : 'SIGMA / SUPER ADMIN'}</p><h1>Memuat halaman...</h1><p>Memeriksa sesi dan akses pengguna.</p></section></main>;
 
   return (
-    <div className="admin-shell">
-      <Sidebar currentPath={window.location.pathname} isOpen={isSidebarOpen} onClose={() => setSidebarOpen(false)} role={role} />
-      <div className="admin-main">
+    <div className={immersiveMobile ? 'admin-shell admin-shell-immersive-mobile' : 'admin-shell'}>
+      <Sidebar currentPath={window.location.pathname} isOpen={isSidebarOpen} onClose={() => setSidebarOpen(false)} role={role} hideMobileBottomNav={immersiveMobile} />
+      <div className={role === 'peserta' ? 'admin-main admin-main-peserta' : 'admin-main'}>
         <Header userName={user.name} role={role} onMenuToggle={() => setSidebarOpen(true)} />
         <main className="admin-content">
           {children}

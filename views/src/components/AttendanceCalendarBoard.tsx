@@ -1,0 +1,329 @@
+import { useMemo, type ReactNode } from 'react';
+import styles from '../styles/AttendanceCalendarCard.module.css';
+
+export type SharedCalendarDayStatus =
+  | 'Hadir'
+  | 'Izin'
+  | 'Tidak Hadir'
+  | 'Belum Presensi'
+  | 'Belum Presensi Pulang'
+  | 'Non Aktif'
+  | 'Tidak Ada Jadwal';
+
+export type SharedCalendarDayRecord = {
+  date: string;
+  day: number;
+  status: SharedCalendarDayStatus;
+  check_in_at: string | null;
+  check_out_at: string | null;
+  is_late?: boolean;
+  late_minutes?: number;
+  late_reason?: string | null;
+  checkout_outside_radius?: boolean;
+  leave_type: string | null;
+  leave_reason: string | null;
+  attendance_note?: string | null;
+  can_late_checkout?: boolean;
+};
+
+export type SharedCalendarSummary = {
+  hadir: number;
+  izin: number;
+  tidakHadir: number;
+  belumPresensi: number;
+  totalTerjadwal: number;
+};
+
+type StatusMeta = {
+  cellClass: string;
+  badgeClass: string;
+  label: string;
+};
+
+const WEEKDAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as const;
+
+export const CALENDAR_STATUS_STYLE_MAP: Record<SharedCalendarDayStatus, StatusMeta> = {
+  'Hadir': { cellClass: styles.cellPresent, badgeClass: styles.badgePresent, label: 'Hadir' },
+  'Izin': { cellClass: styles.cellLeave, badgeClass: styles.badgeLeave, label: 'Izin' },
+  'Tidak Hadir': { cellClass: styles.cellAbsent, badgeClass: styles.badgeAbsent, label: 'Tidak Hadir' },
+  'Belum Presensi': { cellClass: styles.cellPending, badgeClass: styles.badgePending, label: 'Belum' },
+  'Belum Presensi Pulang': { cellClass: styles.cellPendingCheckout, badgeClass: styles.badgePendingCheckout, label: 'Belum Pulang' },
+  'Non Aktif': { cellClass: styles.cellInactive, badgeClass: styles.badgeInactive, label: 'Non Aktif' },
+  'Tidak Ada Jadwal': { cellClass: styles.cellEmpty, badgeClass: '', label: '' },
+};
+
+export function getCurrentJakartaMonth(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()).slice(0, 7);
+}
+
+export function shiftCalendarMonth(month: string, delta: number): string {
+  const [yearStr, monthStr] = month.split('-');
+  const date = new Date(Date.UTC(Number(yearStr), Number(monthStr) - 1 + delta, 1));
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+export function formatCalendarMonthTitle(month: string): string {
+  const date = new Date(`${month}-01T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return month;
+  return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
+}
+
+export function formatCalendarFullDate(value: string): string {
+  const date = new Date(`${value}T00:00:00+07:00`);
+  if (Number.isNaN(date.getTime())) return value;
+  return new Intl.DateTimeFormat('id-ID', {
+    weekday: 'long',
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(date);
+}
+
+export function formatCalendarTime(value: string | null): string {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Jakarta',
+  }).format(date);
+}
+
+function buildCalendarSlots(month: string, days: SharedCalendarDayRecord[]): Array<SharedCalendarDayRecord | null> {
+  if (!days.length) return [];
+  const firstDate = new Date(`${month}-01T00:00:00Z`);
+  const mondayFirstOffset = (firstDate.getUTCDay() + 6) % 7;
+  const slots: Array<SharedCalendarDayRecord | null> = Array.from({ length: mondayFirstOffset }, () => null);
+  for (const day of days) slots.push(day);
+  while (slots.length % 7 !== 0) slots.push(null);
+  return slots;
+}
+
+export function MonthNavigatorField({
+  month,
+  disabled,
+  onChange,
+}: {
+  month: string;
+  disabled: boolean;
+  onChange: (nextMonth: string) => void;
+}) {
+  return (
+    <div className={styles.controlField}>
+      <span>Bulan</span>
+      <div className={styles.monthNavigator}>
+        <button
+          type="button"
+          className={styles.navButton}
+          aria-label="Bulan sebelumnya"
+          disabled={disabled}
+          onClick={() => onChange(shiftCalendarMonth(month, -1))}
+        >
+          ‹
+        </button>
+        <input
+          aria-label="Pilih bulan rekap"
+          className={styles.monthInput}
+          type="month"
+          value={month}
+          disabled={disabled}
+          onChange={(event) => {
+            if (event.target.value) onChange(event.target.value);
+          }}
+        />
+        <button
+          type="button"
+          className={styles.navButton}
+          aria-label="Bulan berikutnya"
+          disabled={disabled}
+          onClick={() => onChange(shiftCalendarMonth(month, 1))}
+        >
+          ›
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export default function AttendanceCalendarBoard({
+  month,
+  today,
+  days,
+  summary,
+  selectedDate,
+  onSelectDate,
+  inactiveNotice,
+  renderExtraDetailItems,
+  showOverview = true,
+}: {
+  month: string;
+  today: string;
+  days: SharedCalendarDayRecord[];
+  summary: SharedCalendarSummary;
+  selectedDate: string;
+  onSelectDate: (date: string) => void;
+  inactiveNotice?: ReactNode;
+  renderExtraDetailItems?: (activeDay: SharedCalendarDayRecord) => ReactNode;
+  showOverview?: boolean;
+}) {
+  const calendarSlots = useMemo(
+    () => buildCalendarSlots(month, days),
+    [days, month],
+  );
+
+  const activeDay = useMemo(
+    () => days.find((item) => item.date === selectedDate) ?? days[0] ?? null,
+    [days, selectedDate],
+  );
+
+  const statItems = [
+    { label: 'Hadir', count: summary.hadir, dotClass: styles.dotPresent },
+    { label: 'Izin', count: summary.izin, dotClass: styles.dotLeave },
+    { label: 'Tidak Hadir', count: summary.tidakHadir, dotClass: styles.dotAbsent },
+    { label: 'Belum Presensi', count: summary.belumPresensi, dotClass: styles.dotPending },
+  ];
+
+  return (
+    <>
+      {showOverview && (
+        <div className={styles.overviewGrid} aria-label="Ringkasan status bulan ini">
+          <div className={styles.monthBadgeCard}>
+            <span>Periode</span>
+            <strong>{formatCalendarMonthTitle(month)}</strong>
+          </div>
+          {statItems.map((item) => (
+            <div className={styles.statTile} key={item.label}>
+              <span className={styles.statLabelGroup}>
+                <span className={`${styles.statDot} ${item.dotClass}`} aria-hidden="true" />
+                <span className={styles.statLabel}>{item.label}</span>
+              </span>
+              <strong className={styles.statCount}>{item.count}</strong>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {inactiveNotice}
+
+      <div className={styles.calendarFrame}>
+        <div className={styles.calendarScroll}>
+          <div className={styles.calendarGrid} role="grid" aria-label={`Kalender presensi ${formatCalendarMonthTitle(month)}`}>
+            <div className={styles.weekdayRow} role="row">
+              {WEEKDAY_LABELS.map((weekday, idx) => (
+                <div
+                  key={weekday}
+                  className={`${styles.weekdayCell} ${idx >= 5 ? styles.weekdayWeekend : ''}`}
+                  role="columnheader"
+                >
+                  {weekday}
+                </div>
+              ))}
+            </div>
+
+            <div className={styles.daysGrid}>
+              {calendarSlots.map((slot, index) => {
+                if (!slot) {
+                  return <div key={`empty-${index}`} className={styles.emptySlot} aria-hidden="true" />;
+                }
+                const meta = CALENDAR_STATUS_STYLE_MAP[slot.status] ?? CALENDAR_STATUS_STYLE_MAP['Tidak Ada Jadwal'];
+                const isToday = slot.date === today;
+                const isSelected = activeDay?.date === slot.date;
+                return (
+                  <button
+                    key={slot.date}
+                    type="button"
+                    className={`${styles.dayCell} ${meta.cellClass} ${isSelected ? styles.dayCellSelected : ''}`}
+                    aria-pressed={isSelected}
+                    aria-label={`${formatCalendarFullDate(slot.date)}, status ${slot.status}`}
+                    onClick={() => onSelectDate(slot.date)}
+                  >
+                    <div className={styles.dayTop}>
+                      <span className={`${styles.dayNumber} ${isToday ? styles.dayNumberToday : ''}`}>
+                        {slot.day}
+                      </span>
+                      {isToday && <span className={styles.todayDot}>Hari ini</span>}
+                    </div>
+                    <div className={styles.dayBody}>
+                      {meta.label ? (
+                        <span className={`${styles.statusPill} ${meta.badgeClass}`}>{meta.label}</span>
+                      ) : (
+                        <span className={styles.dayRestMark} aria-hidden="true">·</span>
+                      )}
+                      {slot.check_in_at && (
+                        <span className={styles.dayTime}>{formatCalendarTime(slot.check_in_at)}</span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {activeDay && (
+        <div className={styles.detailBar} aria-live="polite">
+          <div className={styles.detailDateBox}>
+            <span className={styles.detailDayNum} aria-hidden="true">{activeDay.day}</span>
+            <div className={styles.detailDateGroup}>
+              <small>Detail tanggal terpilih</small>
+              <strong>{formatCalendarFullDate(activeDay.date)}</strong>
+            </div>
+          </div>
+          <div className={styles.detailMetrics}>
+            <div className={styles.detailItem}>
+              <span>Status</span>
+              <span className={`${styles.statusPill} ${(CALENDAR_STATUS_STYLE_MAP[activeDay.status]?.badgeClass) || styles.badgeEmpty}`}>
+                {activeDay.status}
+              </span>
+            </div>
+            <div className={styles.detailItem}>
+              <span>Jam masuk</span>
+              <strong>{formatCalendarTime(activeDay.check_in_at)}</strong>
+            </div>
+            <div className={styles.detailItem}>
+              <span>Jam pulang</span>
+              <strong>{formatCalendarTime(activeDay.check_out_at)}</strong>
+            </div>
+            {activeDay.is_late && (
+              <div className={styles.detailItem}>
+                <span>Keterangan telat ({activeDay.late_minutes ?? 0} mnt)</span>
+                <strong>{activeDay.late_reason || '-'}</strong>
+              </div>
+            )}
+            {activeDay.checkout_outside_radius && (
+              <div className={styles.detailItem}>
+                <span>Lokasi pulang</span>
+                <strong>Di luar area kantor</strong>
+              </div>
+            )}
+            {activeDay.attendance_note && (
+              <div className={styles.detailItem}>
+                <span>Keterangan presensi</span>
+                <strong>{activeDay.attendance_note}</strong>
+              </div>
+            )}
+            {activeDay.leave_type && (
+              <div className={styles.detailItem}>
+                <span>Keterangan izin</span>
+                <strong>
+                  {activeDay.leave_type}
+                  {activeDay.leave_reason ? ` — ${activeDay.leave_reason}` : ''}
+                </strong>
+              </div>
+            )}
+            {activeDay.status === 'Non Aktif' && (
+              <div className={styles.detailItem}>
+                <span>Keterangan</span>
+                <strong>Akun Non Aktif (tidak terhitung Tidak Hadir)</strong>
+              </div>
+            )}
+            {renderExtraDetailItems?.(activeDay)}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

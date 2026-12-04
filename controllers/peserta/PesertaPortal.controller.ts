@@ -149,6 +149,20 @@ export const pesertaProfileGetController: RequestHandler = async (request, respo
   }
 };
 
+export const pesertaScheduleController: RequestHandler = async (request, response, next) => {
+  try {
+    const participantUserId = Number(request.session.userId);
+    const data = await PesertaPortalModel.getParticipantSchedules(participantUserId);
+    if (!data) {
+      response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Data peserta tidak ditemukan.' });
+      return;
+    }
+    response.json(data);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export const pesertaProfileUpdateController: RequestHandler = async (request, response, next) => {
   const parsed = updatePhoneSchema.safeParse(request.body);
   if (!parsed.success) {

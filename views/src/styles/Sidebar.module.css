@@ -325,3 +325,66 @@
 
 .accountActions { display: flex; flex-direction: column; gap: 12px; }
 .accountActions .accountLink { min-height: 48px; padding: 0 14px; }
+
+.mobileBottomNav {
+  display: none;
+}
+
+@media (max-width: 800px) {
+  .mobileBottomNav {
+    position: fixed;
+    right: 14px;
+    bottom: 12px;
+    left: 14px;
+    z-index: 18;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+    padding: 8px 10px;
+    border: 1px solid var(--sigma-border-sub);
+    border-radius: 16px;
+    background: var(--sigma-card-background);
+    box-shadow: 0 10px 26px rgba(36, 78, 150, 0.14);
+  }
+
+  .mobileNavLink {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 0;
+    padding: 6px 4px;
+    border-radius: 11px;
+    color: #5b6f91;
+    font-size: 0.64rem;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-align: center;
+    text-decoration: none;
+  }
+
+  .mobileNavLink span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobileNavLink:focus-visible {
+    outline: 2px solid var(--sigma-navy);
+    outline-offset: 2px;
+  }
+
+  .mobileNavLinkActive {
+    background: #dce8f8;
+    color: var(--sigma-navy);
+    font-weight: 700;
+  }
+
+  .mobileNavSvg {
+    width: 20px;
+    height: 20px;
+    flex-shrink: 0;
+  }
+}

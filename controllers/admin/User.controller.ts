@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { UserModel, type UserRole, type UserStatus } from '../../models/UserModel.js';
+import { SuperAdminActivityModel } from '../../models/SuperAdminActivityModel.js';
 import { DEFAULT_ACCOUNT_PASSWORD } from '../../services/accountCredentials.js';
 import { runDailyAttendanceCycle } from '../../services/DailyWorkSession.service.js';
 import { hashPassword, verifyPassword } from '../../services/password.js';
@@ -87,6 +88,14 @@ const create: RequestHandler = async (request, response, next) => {
       role: input.data.role,
       status: input.data.status,
     });
+    await SuperAdminActivityModel.record({
+      actorUserId: request.session.userId,
+      action: 'user_created',
+      entityType: 'user',
+      entityId: user.id,
+      label: `Menambah user ${user.account_name ?? user.user_name}`,
+      category: 'users',
+    });
     response.status(201).json({ user: publicUser(user, false) });
   } catch (error) {
     if (isDuplicateError(error)) { response.status(409).json({ code: 'USER_EMAIL_EXISTS', message: 'Email user sudah digunakan' }); return; }
@@ -116,6 +125,14 @@ const update: RequestHandler = async (request, response, next) => {
     if (user.role === 'peserta' && user.status === 'active') {
       await runDailyAttendanceCycle();
     }
+    await SuperAdminActivityModel.record({
+      actorUserId: request.session.userId,
+      action: 'user_updated',
+      entityType: 'user',
+      entityId: user.id,
+      label: `Memperbarui user ${user.account_name ?? user.user_name}`,
+      category: 'users',
+    });
     response.json({ user: publicUser(user) });
   } catch (error) {
     if (isUsernameDuplicateError(error)) { response.status(409).json({ code: 'USER_USERNAME_EXISTS', message: 'Username sudah digunakan' }); return; }
@@ -133,6 +150,14 @@ const remove: RequestHandler = async (request, response, next) => {
     if (!existing || existing.role === 'super_admin') { response.status(404).json({ code: 'USER_NOT_FOUND', message: 'User tidak ditemukan' }); return; }
     const deleted = await UserModel.delete(id.data);
     if (!deleted) { response.status(404).json({ code: 'USER_NOT_FOUND', message: 'User tidak ditemukan' }); return; }
+    await SuperAdminActivityModel.record({
+      actorUserId: request.session.userId,
+      action: 'user_deleted',
+      entityType: 'user',
+      entityId: id.data,
+      label: `Menonaktifkan user ${existing.account_name ?? existing.user_name}`,
+      category: 'users',
+    });
     response.status(204).send();
   } catch (error) { next(error); }
 };
@@ -149,6 +174,14 @@ const restore: RequestHandler = async (request, response, next) => {
     if (restored.role === 'peserta' && restored.status === 'active') {
       await runDailyAttendanceCycle();
     }
+    await SuperAdminActivityModel.record({
+      actorUserId: request.session.userId,
+      action: 'user_restored',
+      entityType: 'user',
+      entityId: restored.id,
+      label: `Memulihkan user ${restored.account_name ?? restored.user_name}`,
+      category: 'users',
+    });
     response.json({ user: publicUser(restored) });
   } catch (error) { next(error); }
 };
@@ -162,6 +195,14 @@ const permanentRemove: RequestHandler = async (request, response, next) => {
     if (!existing || existing.role === 'super_admin') { response.status(404).json({ code: 'USER_NOT_FOUND', message: 'User tidak ditemukan' }); return; }
     const deleted = await UserModel.permanentDelete(id.data);
     if (!deleted) { response.status(404).json({ code: 'USER_NOT_FOUND', message: 'User tidak ditemukan' }); return; }
+    await SuperAdminActivityModel.record({
+      actorUserId: request.session.userId,
+      action: 'user_permanent_deleted',
+      entityType: 'user',
+      entityId: id.data,
+      label: `Menghapus permanen user ${existing.account_name ?? existing.user_name}`,
+      category: 'users',
+    });
     response.status(204).send();
   } catch (error) {
     if (isForeignKeyError(error)) {

@@ -9,7 +9,7 @@ import { staffAttendanceCalendarController } from '../controllers/admin/StaffAtt
 import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
 import { staffScheduleCreateController, staffScheduleDeleteController, staffScheduleUpdateController, staffSchedulesController } from '../controllers/admin/StaffSchedule.controller.js';
 import { locationController } from '../controllers/admin/Location.controller.js';
-import { staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
+import { adminInstitutPendidikanController, staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
 import { pesertaMissedCheckoutStatusController, pesertaMissedCheckoutSubmitController } from '../controllers/peserta/MissedCheckout.controller.js';
 import {
   pesertaDashboardController,
@@ -19,6 +19,7 @@ import {
   pesertaPasswordChangeController,
   pesertaProfileGetController,
   pesertaProfileUpdateController,
+  pesertaScheduleController,
 } from '../controllers/peserta/PesertaPortal.controller.js';
 import {
   pesertaCheckInController,
@@ -68,6 +69,7 @@ healthRouter.get('/peserta/leave-requests', ...pesertaOnly, pesertaLeaveListCont
 healthRouter.post('/peserta/leave-requests', ...pesertaOnly, pesertaLeaveCreateController);
 healthRouter.post('/peserta/leave-requests/:id/cancel', ...pesertaOnly, pesertaLeaveCancelController);
 healthRouter.get('/peserta/profile', ...pesertaOnly, pesertaProfileGetController);
+healthRouter.get('/peserta/schedules', ...pesertaOnly, pesertaScheduleController);
 healthRouter.patch('/peserta/profile', ...pesertaOnly, pesertaProfileUpdateController);
 healthRouter.post('/peserta/profile/password', ...pesertaOnly, pesertaPasswordChangeController);
 healthRouter.get('/admin/users', ...superAdminOnly, userController.list);
@@ -82,6 +84,13 @@ healthRouter.get('/admin/locations/:id', ...superAdminOnly, locationController.d
 healthRouter.post('/admin/locations', ...superAdminOnly, locationController.create);
 healthRouter.put('/admin/locations/:id', ...superAdminOnly, locationController.update);
 healthRouter.delete('/admin/locations/:id', ...superAdminOnly, locationController.remove);
+healthRouter.get('/admin/institutions', ...superAdminOnly, adminInstitutPendidikanController.list);
+healthRouter.get('/admin/institutions/:id', ...superAdminOnly, adminInstitutPendidikanController.detail);
+healthRouter.post('/admin/institutions', ...superAdminOnly, adminInstitutPendidikanController.create);
+healthRouter.put('/admin/institutions/:id', ...superAdminOnly, adminInstitutPendidikanController.update);
+healthRouter.post('/admin/institutions/:id/restore', ...superAdminOnly, adminInstitutPendidikanController.restore);
+healthRouter.delete('/admin/institutions/:id/permanent', ...superAdminOnly, adminInstitutPendidikanController.permanentRemove);
+healthRouter.delete('/admin/institutions/:id', ...superAdminOnly, adminInstitutPendidikanController.remove);
 
 healthRouter.get('/pages/login', (_request, response) => {
   response.json({ path: '/auth/login', page: 'Login' });
