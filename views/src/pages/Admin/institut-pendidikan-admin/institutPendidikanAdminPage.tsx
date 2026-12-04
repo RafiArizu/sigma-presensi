@@ -60,7 +60,7 @@ export default function InstitutPendidikanAdminPage() {
   const [pendingPermanentDelete, setPendingPermanentDelete] = useState<InstitutionAdminRecord | null>(null);
   const [restoredInstitution, setRestoredInstitution] = useState<InstitutionAdminRecord | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
-  const [isCreateOpen, setCreateOpen] = useState(false);
+  const [isCreateOpen, setCreateOpen] = useState(() => new URLSearchParams(window.location.search).get('create') === '1');
   const [isLoading, setLoading] = useState(true);
   const [isDeleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
@@ -85,6 +85,9 @@ export default function InstitutPendidikanAdminPage() {
   }, []);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('create') === '1') {
+      window.history.replaceState({}, '', '/super-admin/institut-pendidikan');
+    }
     void loadInstitutions();
     const message = window.sessionStorage.getItem('sigma-institution-feedback');
     if (message) {

@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import AttendanceCalendarBoard, {
+  MonthNavigatorField,
+  formatCalendarMonthTitle,
+  getCurrentJakartaMonth,
+  type SharedCalendarDayRecord,
+  type SharedCalendarSummary,
+} from '../../../components/AttendanceCalendarBoard';
 import styles from '../../../styles/AttendanceCalendarCard.module.css';
-
-type CalendarDayStatus = 'Hadir' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi' | 'Belum Presensi Pulang' | 'Non Aktif' | 'Tidak Ada Jadwal';
 
 type CalendarParticipantOption = {
   participant_user_id: string;
@@ -17,70 +22,14 @@ type CalendarParticipantOption = {
   inactive_since: string | null;
 };
 
-type CalendarDayRecord = {
-  date: string;
-  day: number;
-  status: CalendarDayStatus;
-  check_in_at: string | null;
-  check_out_at: string | null;
-  is_late?: boolean;
-  late_minutes?: number;
-  late_reason?: string | null;
-  checkout_outside_radius?: boolean;
-  leave_type: string | null;
-  leave_reason: string | null;
-  attendance_note?: string | null;
-  can_late_checkout?: boolean;
-};
-
 type CalendarResponse = {
   month: string;
   today: string;
   participants: CalendarParticipantOption[];
   selectedParticipant: CalendarParticipantOption | null;
-  summary: {
-    hadir: number;
-    izin: number;
-    tidakHadir: number;
-    belumPresensi: number;
-    totalTerjadwal: number;
-  };
-  days: CalendarDayRecord[];
+  summary: SharedCalendarSummary;
+  days: SharedCalendarDayRecord[];
 };
-
-type StatusMeta = {
-  cellClass: string;
-  badgeClass: string;
-  label: string;
-};
-
-const WEEKDAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as const;
-
-const STATUS_STYLE_MAP: Record<CalendarDayStatus, StatusMeta> = {
-  'Hadir': { cellClass: styles.cellPresent, badgeClass: styles.badgePresent, label: 'Hadir' },
-  'Izin': { cellClass: styles.cellLeave, badgeClass: styles.badgeLeave, label: 'Izin' },
-  'Tidak Hadir': { cellClass: styles.cellAbsent, badgeClass: styles.badgeAbsent, label: 'Tidak Hadir' },
-  'Belum Presensi': { cellClass: styles.cellPending, badgeClass: styles.badgePending, label: 'Belum' },
-  'Belum Presensi Pulang': { cellClass: styles.cellPendingCheckout, badgeClass: styles.badgePendingCheckout, label: 'Belum Pulang' },
-  'Non Aktif': { cellClass: styles.cellInactive, badgeClass: styles.badgeInactive, label: 'Non Aktif' },
-  'Tidak Ada Jadwal': { cellClass: styles.cellEmpty, badgeClass: '', label: '' },
-};
-
-function getCurrentJakartaMonth(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()).slice(0, 7);
-}
-
-function shiftMonth(month: string, delta: number): string {
-  const [yearStr, monthStr] = month.split('-');
-  const date = new Date(Date.UTC(Number(yearStr), Number(monthStr) - 1 + delta, 1));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-function formatMonthTitle(month: string): string {
-  const date = new Date(`${month}-01T00:00:00+07:00`);
-  if (Number.isNaN(date.getTime())) return month;
-  return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
-}
 
 function formatShortDate(value: string): string {
   const date = new Date(`${value}T00:00:00+07:00`);
@@ -93,44 +42,11 @@ function formatShortDate(value: string): string {
   }).format(date);
 }
 
-function formatFullDate(value: string): string {
-  const date = new Date(`${value}T00:00:00+07:00`);
-  if (Number.isNaN(date.getTime())) return value;
-  return new Intl.DateTimeFormat('id-ID', {
-    weekday: 'long',
-    day: '2-digit',
-    month: 'long',
-    year: 'numeric',
-    timeZone: 'Asia/Jakarta',
-  }).format(date);
-}
-
-function formatTime(value: string | null): string {
-  if (!value) return '-';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '-';
-  return new Intl.DateTimeFormat('id-ID', {
-    hour: '2-digit',
-    minute: '2-digit',
-    timeZone: 'Asia/Jakarta',
-  }).format(date);
-}
-
 function getInitials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'P';
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
-}
-
-function buildCalendarSlots(month: string, days: CalendarDayRecord[]): Array<CalendarDayRecord | null> {
-  if (!days.length) return [];
-  const firstDate = new Date(`${month}-01T00:00:00Z`);
-  const mondayFirstOffset = (firstDate.getUTCDay() + 6) % 7;
-  const slots: Array<CalendarDayRecord | null> = Array.from({ length: mondayFirstOffset }, () => null);
-  for (const day of days) slots.push(day);
-  while (slots.length % 7 !== 0) slots.push(null);
-  return slots;
 }
 
 type ParticipantComboboxProps = {
@@ -387,16 +303,6 @@ export default function AttendanceCalendarCard({
     return () => controller.abort();
   }, [month, participantId, reloadTick, refreshTrigger]);
 
-  const calendarSlots = useMemo(
-    () => (data ? buildCalendarSlots(data.month, data.days) : []),
-    [data],
-  );
-
-  const activeDay = useMemo(
-    () => data?.days.find((item) => item.date === selectedDate) ?? data?.days[0] ?? null,
-    [data, selectedDate],
-  );
-
   const selectedParticipant = data?.selectedParticipant ?? null;
   const hasInactiveDaysInMonth = useMemo(
     () => Boolean(data?.days.some((item) => item.status === 'Non Aktif')),
@@ -443,92 +349,23 @@ export default function AttendanceCalendarCard({
           )}
 
           <div className={styles.controls}>
-          <ParticipantSearchDropdown
-            participants={data?.participants ?? []}
-            selectedId={participantId}
-            selectedName={selectedParticipant?.name ?? ''}
-            disabled={loading && !data}
-            onSelect={setParticipantId}
-          />
+            <ParticipantSearchDropdown
+              participants={data?.participants ?? []}
+              selectedId={participantId}
+              selectedName={selectedParticipant?.name ?? ''}
+              disabled={loading && !data}
+              onSelect={setParticipantId}
+            />
 
-          <div className={styles.controlField}>
-            <span>Bulan</span>
-            <div className={styles.monthNavigator}>
-              <button
-                type="button"
-                className={styles.navButton}
-                aria-label="Bulan sebelumnya"
-                disabled={loading}
-                onClick={() => setMonth((current) => shiftMonth(current, -1))}
-              >
-                ‹
-              </button>
-              <input
-                aria-label="Pilih bulan rekap"
-                className={styles.monthInput}
-                type="month"
-                value={month}
-                disabled={loading}
-                onChange={(event) => {
-                  if (event.target.value) setMonth(event.target.value);
-                }}
-              />
-              <button
-                type="button"
-                className={styles.navButton}
-                aria-label="Bulan berikutnya"
-                disabled={loading}
-                onClick={() => setMonth((current) => shiftMonth(current, 1))}
-              >
-                ›
-              </button>
-            </div>
+            <MonthNavigatorField month={month} disabled={loading} onChange={setMonth} />
           </div>
-        </div>
         </div>
       </div>
-
-      {data && selectedParticipant && (
-        <div className={styles.overviewGrid} aria-label="Ringkasan status bulan ini">
-          <div className={styles.monthBadgeCard}>
-            <span>Periode</span>
-            <strong>{formatMonthTitle(data.month)}</strong>
-          </div>
-          <div className={styles.statTile}>
-            <span className={styles.statLabelGroup}>
-              <span className={`${styles.statDot} ${styles.dotPresent}`} aria-hidden="true" />
-              <span className={styles.statLabel}>Hadir</span>
-            </span>
-            <strong className={styles.statCount}>{data.summary.hadir}</strong>
-          </div>
-          <div className={styles.statTile}>
-            <span className={styles.statLabelGroup}>
-              <span className={`${styles.statDot} ${styles.dotLeave}`} aria-hidden="true" />
-              <span className={styles.statLabel}>Izin</span>
-            </span>
-            <strong className={styles.statCount}>{data.summary.izin}</strong>
-          </div>
-          <div className={styles.statTile}>
-            <span className={styles.statLabelGroup}>
-              <span className={`${styles.statDot} ${styles.dotAbsent}`} aria-hidden="true" />
-              <span className={styles.statLabel}>Tidak Hadir</span>
-            </span>
-            <strong className={styles.statCount}>{data.summary.tidakHadir}</strong>
-          </div>
-          <div className={styles.statTile}>
-            <span className={styles.statLabelGroup}>
-              <span className={`${styles.statDot} ${styles.dotPending}`} aria-hidden="true" />
-              <span className={styles.statLabel}>Belum Presensi</span>
-            </span>
-            <strong className={styles.statCount}>{data.summary.belumPresensi}</strong>
-          </div>
-        </div>
-      )}
 
       {loading && (
         <div className={styles.stateBox} role="status">
           <strong>Memuat kalender presensi...</strong>
-          <span>Mengambil catatan kehadiran bulan {formatMonthTitle(month)}.</span>
+          <span>Mengambil catatan kehadiran bulan {formatCalendarMonthTitle(month)}.</span>
         </div>
       )}
 
@@ -554,8 +391,14 @@ export default function AttendanceCalendarCard({
       )}
 
       {!loading && !error && data && selectedParticipant && (
-        <>
-          {(selectedParticipant.account_status === 'Non Aktif' || hasInactiveDaysInMonth) && (
+        <AttendanceCalendarBoard
+          month={data.month}
+          today={data.today}
+          days={data.days}
+          summary={data.summary}
+          selectedDate={selectedDate}
+          onSelectDate={setSelectedDate}
+          inactiveNotice={(selectedParticipant.account_status === 'Non Aktif' || hasInactiveDaysInMonth) ? (
             <aside className={styles.inactiveNotice} role="note">
               <span className={styles.inactiveNoticeMark} aria-hidden="true">i</span>
               <p>
@@ -572,178 +415,61 @@ export default function AttendanceCalendarCard({
                 )}
               </p>
             </aside>
-          )}
-
-          <div className={styles.calendarFrame}>
-            <div className={styles.calendarScroll}>
-              <div className={styles.calendarGrid} role="grid" aria-label={`Kalender presensi ${formatMonthTitle(data.month)}`}>
-                <div className={styles.weekdayRow} role="row">
-                  {WEEKDAY_LABELS.map((weekday, idx) => (
-                    <div
-                      key={weekday}
-                      className={`${styles.weekdayCell} ${idx >= 5 ? styles.weekdayWeekend : ''}`}
-                      role="columnheader"
-                    >
-                      {weekday}
-                    </div>
-                  ))}
-                </div>
-
-                <div className={styles.daysGrid}>
-                  {calendarSlots.map((slot, index) => {
-                    if (!slot) {
-                      return <div key={`empty-${index}`} className={styles.emptySlot} aria-hidden="true" />;
+          ) : undefined}
+          renderExtraDetailItems={(activeDay) => activeDay.can_late_checkout ? (
+            <div className={styles.detailItem}>
+              <span>Pulang Susulan H+1</span>
+              <div className={styles.lateCheckoutRow}>
+                <select
+                  aria-label="Lokasi absen pulang susulan H+1"
+                  value={lateCheckoutLocation}
+                  disabled={lateCheckoutSaving}
+                  onChange={(event) => {
+                    setLateCheckoutError('');
+                    setLateCheckoutLocation(event.target.value as 'in_office' | 'outside_office');
+                  }}
+                >
+                  <option value="in_office">Di Kantor</option>
+                  <option value="outside_office">Di Luar Kantor</option>
+                </select>
+                <button
+                  type="button"
+                  className={styles.lateCheckoutButton}
+                  disabled={lateCheckoutSaving}
+                  onClick={async () => {
+                    setLateCheckoutSaving(true);
+                    setLateCheckoutError('');
+                    try {
+                      const response = await fetch(`/api/staff/attendance-today/${selectedParticipant.participant_user_id}`, {
+                        method: 'PUT',
+                        credentials: 'include',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          attendanceMode: 'check_out',
+                          workDate: activeDay.date,
+                          checkoutLocation: lateCheckoutLocation,
+                        }),
+                      });
+                      const body = await response.json().catch(() => ({})) as { message?: string };
+                      if (!response.ok) {
+                        throw new Error(typeof body.message === 'string' ? body.message : 'Gagal menyimpan presensi pulang H+1');
+                      }
+                      setReloadTick((tick) => tick + 1);
+                      onAttendanceUpdated?.();
+                    } catch (reason) {
+                      setLateCheckoutError(reason instanceof Error ? reason.message : 'Gagal menyimpan presensi pulang H+1');
+                    } finally {
+                      setLateCheckoutSaving(false);
                     }
-                    const meta = STATUS_STYLE_MAP[slot.status];
-                    const isToday = slot.date === data.today;
-                    const isSelected = activeDay?.date === slot.date;
-                    return (
-                      <button
-                        key={slot.date}
-                        type="button"
-                        className={`${styles.dayCell} ${meta.cellClass} ${isSelected ? styles.dayCellSelected : ''}`}
-                        aria-pressed={isSelected}
-                        aria-label={`${formatFullDate(slot.date)}, status ${slot.status}`}
-                        onClick={() => setSelectedDate(slot.date)}
-                      >
-                        <div className={styles.dayTop}>
-                          <span className={`${styles.dayNumber} ${isToday ? styles.dayNumberToday : ''}`}>
-                            {slot.day}
-                          </span>
-                          {isToday && <span className={styles.todayDot}>Hari ini</span>}
-                        </div>
-                        <div className={styles.dayBody}>
-                          {meta.label ? (
-                            <span className={`${styles.statusPill} ${meta.badgeClass}`}>{meta.label}</span>
-                          ) : (
-                            <span className={styles.dayRestMark} aria-hidden="true">·</span>
-                          )}
-                          {slot.check_in_at && (
-                            <span className={styles.dayTime}>{formatTime(slot.check_in_at)}</span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
+                  }}
+                >
+                  {lateCheckoutSaving ? 'Menyimpan...' : 'Catat Pulang H+1'}
+                </button>
               </div>
+              {lateCheckoutError && <small className={styles.lateCheckoutError}>{lateCheckoutError}</small>}
             </div>
-          </div>
-
-          {activeDay && (
-            <div className={styles.detailBar} aria-live="polite">
-              <div className={styles.detailDateBox}>
-                <span className={styles.detailDayNum} aria-hidden="true">{activeDay.day}</span>
-                <div className={styles.detailDateGroup}>
-                  <small>Detail tanggal terpilih</small>
-                  <strong>{formatFullDate(activeDay.date)}</strong>
-                </div>
-              </div>
-              <div className={styles.detailMetrics}>
-                <div className={styles.detailItem}>
-                  <span>Status</span>
-                  <span className={`${styles.statusPill} ${STATUS_STYLE_MAP[activeDay.status].badgeClass || styles.badgeEmpty}`}>
-                    {activeDay.status}
-                  </span>
-                </div>
-                <div className={styles.detailItem}>
-                  <span>Jam masuk</span>
-                  <strong>{formatTime(activeDay.check_in_at)}</strong>
-                </div>
-                <div className={styles.detailItem}>
-                  <span>Jam pulang</span>
-                  <strong>{formatTime(activeDay.check_out_at)}</strong>
-                </div>
-                {activeDay.is_late && (
-                  <div className={styles.detailItem}>
-                    <span>Keterangan telat ({activeDay.late_minutes ?? 0} mnt)</span>
-                    <strong>{activeDay.late_reason || '-'}</strong>
-                  </div>
-                )}
-                {activeDay.checkout_outside_radius && (
-                  <div className={styles.detailItem}>
-                    <span>Lokasi pulang</span>
-                    <strong>Di luar area kantor</strong>
-                  </div>
-                )}
-                {activeDay.attendance_note && (
-                  <div className={styles.detailItem}>
-                    <span>Keterangan presensi</span>
-                    <strong>{activeDay.attendance_note}</strong>
-                  </div>
-                )}
-                {activeDay.leave_type && (
-                  <div className={styles.detailItem}>
-                    <span>Keterangan izin</span>
-                    <strong>
-                      {activeDay.leave_type}
-                      {activeDay.leave_reason ? ` — ${activeDay.leave_reason}` : ''}
-                    </strong>
-                  </div>
-                )}
-                {activeDay.status === 'Non Aktif' && (
-                  <div className={styles.detailItem}>
-                    <span>Keterangan</span>
-                    <strong>Akun Non Aktif (tidak terhitung Tidak Hadir)</strong>
-                  </div>
-                )}
-                {activeDay.can_late_checkout && (
-                  <div className={styles.detailItem}>
-                    <span>Pulang Susulan H+1</span>
-                    <div className={styles.lateCheckoutRow}>
-                      <select
-                        aria-label="Lokasi absen pulang susulan H+1"
-                        value={lateCheckoutLocation}
-                        disabled={lateCheckoutSaving}
-                        onChange={(event) => {
-                          setLateCheckoutError('');
-                          setLateCheckoutLocation(event.target.value as 'in_office' | 'outside_office');
-                        }}
-                      >
-                        <option value="in_office">Di Kantor</option>
-                        <option value="outside_office">Di Luar Kantor</option>
-                      </select>
-                      <button
-                        type="button"
-                        className={styles.lateCheckoutButton}
-                        disabled={lateCheckoutSaving}
-                        onClick={async () => {
-                          setLateCheckoutSaving(true);
-                          setLateCheckoutError('');
-                          try {
-                            const response = await fetch(`/api/staff/attendance-today/${selectedParticipant.participant_user_id}`, {
-                              method: 'PUT',
-                              credentials: 'include',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({
-                                attendanceMode: 'check_out',
-                                workDate: activeDay.date,
-                                checkoutLocation: lateCheckoutLocation,
-                              }),
-                            });
-                            const body = await response.json().catch(() => ({})) as { message?: string };
-                            if (!response.ok) {
-                              throw new Error(typeof body.message === 'string' ? body.message : 'Gagal menyimpan presensi pulang H+1');
-                            }
-                            setReloadTick((tick) => tick + 1);
-                            onAttendanceUpdated?.();
-                          } catch (reason) {
-                            setLateCheckoutError(reason instanceof Error ? reason.message : 'Gagal menyimpan presensi pulang H+1');
-                          } finally {
-                            setLateCheckoutSaving(false);
-                          }
-                        }}
-                      >
-                        {lateCheckoutSaving ? 'Menyimpan...' : 'Catat Pulang H+1'}
-                      </button>
-                    </div>
-                    {lateCheckoutError && <small className={styles.lateCheckoutError}>{lateCheckoutError}</small>}
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </>
+          ) : null}
+        />
       )}
     </section>
   );

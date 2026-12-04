@@ -18,7 +18,7 @@ import {
 import { jakartaToday } from '../services/accountCredentials.js';
 import { evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
 import { getParticipantEligibleMissedCheckout, type MissedCheckoutCandidate } from '../services/MissedCheckout.service.js';
-import { StaffScheduleModel, type ActiveShiftInfo } from './StaffScheduleModel.js';
+import { StaffScheduleModel, type ActiveShiftInfo, type StaffScheduleRow } from './StaffScheduleModel.js';
 import {
   buildParticipantActivityProfile,
   findMatchingInactiveInterval,
@@ -636,6 +636,29 @@ export const PesertaPortalModel = {
       id: String(row.id),
       mime_type: row.mimeType,
       private_storage_key: row.privateStorageKey,
+    };
+  },
+
+  async getParticipantSchedules(participantUserId: number): Promise<{
+    activeShift: ActiveShiftInfo | null;
+    schedules: StaffScheduleRow[];
+    summary: { total: number; active: number; inactive: number };
+    currentMonth: string;
+  } | null> {
+    const profile = await this.getParticipantProfile(participantUserId);
+    if (!profile) return null;
+
+    const { schedules, activeShift } = await StaffScheduleModel.findAll(String(participantUserId));
+    const active = schedules.filter((item) => item.shift_status === 'Aktif').length;
+    return {
+      activeShift,
+      schedules,
+      summary: {
+        total: schedules.length,
+        active,
+        inactive: schedules.length - active,
+      },
+      currentMonth: jakartaToday().slice(0, 7),
     };
   },
 };

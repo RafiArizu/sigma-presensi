@@ -1,0 +1,348 @@
+.page {
+  display: grid;
+  gap: 20px;
+}
+
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 4px 0 2px;
+}
+
+.introTitle {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: clamp(1.5rem, 3vw, 2.1rem);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  min-width: 0;
+}
+
+.metric {
+  display: flex;
+  min-width: 0;
+  min-height: 96px;
+  align-items: center;
+  gap: 12px;
+  padding: 18px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 10px;
+  background: var(--sigma-card-background);
+}
+
+.metricIcon {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  place-items: center;
+  border-radius: 11px;
+  color: #ffffff;
+}
+
+.metricIcon svg {
+  width: 22px;
+  height: 22px;
+}
+
+.tonePurple {
+  background: var(--sigma-purple);
+}
+
+.toneTeal {
+  background: #4dc4b6;
+}
+
+.toneMuted {
+  background: #b5bfcf;
+}
+
+.metricBody {
+  min-width: 0;
+}
+
+.metricLabel {
+  display: block;
+  color: #71809a;
+  font-size: 0.7rem;
+  letter-spacing: 0.03em;
+}
+
+.metricValue {
+  display: block;
+  margin-top: 5px;
+  color: var(--sigma-navy);
+  font-size: 1.45rem;
+  font-weight: 600;
+  line-height: 1.15;
+}
+
+.errorNote {
+  margin: 0;
+  padding: 14px 18px;
+  border: 1px solid #eab6bb;
+  border-left: 4px solid #b44747;
+  border-radius: 10px;
+  background: #fdf2f3;
+  color: #b44747;
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.activeShiftCard {
+  display: grid;
+  gap: 12px;
+  padding: 22px 26px;
+  border: 1px solid var(--sigma-border-sub);
+  border-left: 4px solid var(--sigma-navy);
+  border-radius: 12px;
+  background: var(--sigma-card-background);
+}
+
+.activeShiftHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.infoBadge {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 30px;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--sigma-navy);
+  color: #ffffff;
+  font-size: 0.88rem;
+  font-weight: 700;
+}
+
+.activeShiftTitle {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.activeShiftSpecs {
+  display: grid;
+  gap: 7px;
+  padding-left: 42px;
+}
+
+.specRow {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: 0.86rem;
+  line-height: 1.5;
+}
+
+.specRow strong {
+  font-weight: 700;
+}
+
+.activeShiftEmpty {
+  margin: 0;
+  padding-left: 42px;
+  color: #71809a;
+  font-size: 0.82rem;
+}
+
+.card {
+  display: grid;
+  gap: 16px;
+  padding: 24px 28px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 12px;
+  background: var(--sigma-card-background);
+}
+
+.cardHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.kicker {
+  display: block;
+  margin: 0;
+  color: var(--sigma-sub-navy);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.cardHeading h2 {
+  margin: 6px 0 0;
+  color: var(--sigma-navy);
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.monthTag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--sigma-navy);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.monthTag svg {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.tableWrap {
+  max-height: 410px;
+}
+
+.table {
+  width: 100%;
+  min-width: 540px;
+  border-collapse: collapse;
+}
+
+.table th {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--sigma-border-sub);
+  background: #dce8f8;
+  color: var(--sigma-navy);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table thead th:first-child {
+  border-top-left-radius: 8px;
+}
+
+.table thead th:last-child {
+  border-top-right-radius: 8px;
+}
+
+.table td {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--sigma-border-sub);
+  background: transparent;
+  color: var(--sigma-navy);
+  font-size: 0.78rem;
+  vertical-align: middle;
+}
+
+.table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.table td strong {
+  display: block;
+  color: var(--sigma-navy);
+  font-weight: 600;
+}
+
+.table td small {
+  display: block;
+  margin-top: 2px;
+  color: #71809a;
+  font-size: 0.7rem;
+}
+
+.addressSub {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.statusText {
+  display: inline-flex;
+  align-items: center;
+  font-size: 0.76rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.statusActive {
+  color: #1f8a5b;
+}
+
+.statusInactive {
+  color: #71809a;
+}
+
+.emptyCell {
+  height: 140px;
+  color: #71809a;
+  font-size: 0.78rem;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .metrics {
+    gap: 8px;
+  }
+
+  .metric {
+    min-height: 74px;
+    padding: 10px 10px;
+    gap: 8px;
+  }
+
+  .metricIcon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    border-radius: 8px;
+  }
+
+  .metricIcon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .metricLabel {
+    font-size: 0.6rem;
+    line-height: 1.2;
+  }
+
+  .metricValue {
+    margin-top: 2px;
+    font-size: 1.15rem;
+  }
+
+  .activeShiftCard,
+  .card {
+    padding: 18px;
+  }
+
+  .activeShiftSpecs,
+  .activeShiftEmpty {
+    padding-left: 0;
+  }
+
+  .addressSub {
+    display: none;
+  }
+}

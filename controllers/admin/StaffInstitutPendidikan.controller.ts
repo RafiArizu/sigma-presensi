@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { InstitutPendidikanModel, normalizeInstitutionName } from '../../models/InstitutPendidikanModel.js';
+import { SuperAdminActivityModel } from '../../models/SuperAdminActivityModel.js';
 
 const idSchema = z.string().regex(/^\d+$/, 'ID institut tidak valid');
 const inputSchema = z.object({
@@ -63,6 +64,16 @@ const create: RequestHandler = async (request, response, next) => {
       return;
     }
     const institution = await InstitutPendidikanModel.create({ ...input.data, ownerId: request.session.userId! });
+    if (request.session?.role === 'super_admin') {
+      await SuperAdminActivityModel.record({
+        actorUserId: request.session.userId,
+        action: 'institution_created',
+        entityType: 'institution',
+        entityId: institution.id,
+        label: `Menambah institut ${institution.name}`,
+        category: 'building',
+      });
+    }
     response.status(201).json({ institution: publicInstitution(institution) });
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505') {
@@ -90,6 +101,16 @@ const update: RequestHandler = async (request, response, next) => {
       response.status(404).json({ code: 'INSTITUTION_NOT_FOUND', message: 'Institut tidak ditemukan' });
       return;
     }
+    if (request.session?.role === 'super_admin') {
+      await SuperAdminActivityModel.record({
+        actorUserId: request.session.userId,
+        action: 'institution_updated',
+        entityType: 'institution',
+        entityId: institution.id,
+        label: `Memperbarui institut ${institution.name}`,
+        category: 'building',
+      });
+    }
     response.json({ institution: publicInstitution(institution) });
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505') {
@@ -107,9 +128,20 @@ const remove: RequestHandler = async (request, response, next) => {
       response.status(400).json({ code: 'INVALID_INSTITUTION_ID', message: 'ID institut tidak valid' });
       return;
     }
+    const existing = await InstitutPendidikanModel.findByIdIncludingDeleted(id.data);
     if (!(await InstitutPendidikanModel.remove(id.data, request.session.userId!))) {
       response.status(404).json({ code: 'INSTITUTION_NOT_FOUND', message: 'Institut tidak ditemukan' });
       return;
+    }
+    if (request.session?.role === 'super_admin') {
+      await SuperAdminActivityModel.record({
+        actorUserId: request.session.userId,
+        action: 'institution_deleted',
+        entityType: 'institution',
+        entityId: id.data,
+        label: `Menonaktifkan institut ${existing?.name ?? id.data}`,
+        category: 'building',
+      });
     }
     response.status(204).send();
   } catch (error) {
@@ -138,6 +170,16 @@ const restore: RequestHandler = async (request, response, next) => {
       response.status(404).json({ code: 'INSTITUTION_NOT_FOUND', message: 'Institut tidak ditemukan' });
       return;
     }
+    if (request.session?.role === 'super_admin') {
+      await SuperAdminActivityModel.record({
+        actorUserId: request.session.userId,
+        action: 'institution_restored',
+        entityType: 'institution',
+        entityId: restored.id,
+        label: `Memulihkan institut ${restored.name}`,
+        category: 'building',
+      });
+    }
     response.json({ institution: publicInstitution(restored) });
   } catch (error) {
     if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505') {
@@ -155,9 +197,20 @@ const permanentRemove: RequestHandler = async (request, response, next) => {
       response.status(400).json({ code: 'INVALID_INSTITUTION_ID', message: 'ID institut tidak valid' });
       return;
     }
+    const existing = await InstitutPendidikanModel.findByIdIncludingDeleted(id.data);
     if (!(await InstitutPendidikanModel.permanentDelete(id.data))) {
       response.status(404).json({ code: 'INSTITUTION_NOT_FOUND', message: 'Institut tidak ditemukan' });
       return;
+    }
+    if (request.session?.role === 'super_admin') {
+      await SuperAdminActivityModel.record({
+        actorUserId: request.session.userId,
+        action: 'institution_permanent_deleted',
+        entityType: 'institution',
+        entityId: id.data,
+        label: `Menghapus permanen institut ${existing?.name ?? id.data}`,
+        category: 'building',
+      });
     }
     response.status(204).send();
   } catch (error) {

@@ -4,6 +4,7 @@ import { ArcElement, BarController, BarElement, CategoryScale, Chart, Legend, Li
 import Sidebar from '../../../components/sidebar';
 import type { UserRole } from '../../../components/sidebar';
 import Header from '../../../components/header';
+import BlueScrollArea from '../../../components/BlueScrollArea';
 import { cacheUser, getCachedUser } from '../../../api/authSession';
 import '../../../styles/AdminDashboard.css';
 
@@ -11,19 +12,43 @@ Chart.register(ArcElement, BarController, BarElement, CategoryScale, Legend, Lin
 
 type SuperAdminUser = { id: string; name: string; email: string | null; role: string };
 type AuthResponse = { user: SuperAdminUser };
-type DashboardIconName = 'users' | 'person' | 'folder' | 'alert' | 'clock' | 'check' | 'building';
+type DashboardIconName = 'users' | 'person' | 'folder' | 'alert' | 'clock' | 'check' | 'building' | 'pin';
+type SuperAdminActivity = {
+  id: string;
+  action: string;
+  label: string;
+  category: DashboardIconName;
+  actorName: string;
+  occurredAt: string;
+};
 type DashboardStats = {
   metrics: { participants: number; staff: number; photos: number; overload: 'safe' | 'warning' | 'danger' };
   attendanceTrend: { day: string; total: number }[];
   storage: { status: string; total: number }[];
+  activities?: SuperAdminActivity[];
 };
 
 type DashboardMetric = { label: string; value: number; icon: DashboardIconName; tone: 'amber' | 'teal' | 'gold' | 'navy' };
-const activityItems = [
-  { label: 'Mengatur Retensi Waktu', time: '09:00', icon: 'clock' as DashboardIconName },
-  { label: 'Menambah Users', time: '08:58', icon: 'users' as DashboardIconName },
-  { label: 'Mengatur Retensi Waktu', time: '08:56', icon: 'folder' as DashboardIconName },
-];
+
+function formatActivityTime(occurredAt: string): string {
+  const date = new Date(occurredAt);
+  if (Number.isNaN(date.getTime())) return '-';
+  const todayIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+  const eventIso = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date);
+  const timeText = new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Jakarta',
+  }).format(date);
+  if (todayIso === eventIso) return timeText;
+  const dateText = new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    timeZone: 'Asia/Jakarta',
+  }).format(date);
+  return `${dateText} · ${timeText}`;
+}
 
 function DashboardIcon({ name }: { name: DashboardIconName }) {
   const paths: Record<DashboardIconName, string> = {
@@ -34,6 +59,7 @@ function DashboardIcon({ name }: { name: DashboardIconName }) {
     check: 'm5 12 4 4L19 6',
     clock: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
     building: 'M3 20.5H21M5 20.5V8.5L12 4L19 8.5V20.5M8 20.5V14.5H16V20.5M8 9.5H8.01M12 9.5H12.01M16 9.5H16.01',
+    pin: 'M12 21s7-6.2 7-12A7 7 0 0 0 5 9c0 5.8 7 12 7 12Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z',
   };
 
   return <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[name]} /></svg>;
@@ -96,6 +122,7 @@ export default function AdminDashboard() {
   ];
   const overload = stats?.metrics.overload ?? 'safe';
   const overloadIcon: DashboardIconName = overload === 'safe' ? 'check' : 'alert';
+  const activities = stats?.activities ?? [];
 
   return <div className="admin-shell">
     <Sidebar currentPath={window.location.pathname} isOpen={isSidebarOpen} onClose={() => setSidebarOpen(false)} role={user.role as UserRole} />
@@ -113,7 +140,7 @@ export default function AdminDashboard() {
             <article className="dashboard-chart-card dashboard-deviation-card"><div className="dashboard-card-heading"><h2>Grafik Penyimpanan Data</h2><span className="dashboard-chart-caption">Status foto</span></div><div className="dashboard-chart-canvas dashboard-pie-canvas"><canvas ref={storageChartRef} aria-label="Grafik status penyimpanan data foto" role="img" /></div></article>
           </section>
           {statsError && <p className="dashboard-stats-note">Data statistik belum dapat dimuat. Nilai kartu menampilkan data sementara.</p>}
-          <section className="dashboard-bottom-grid"><article className="dashboard-activity-panel"><h2>Log Activity</h2><div className="dashboard-activity-list">{activityItems.map((item) => <div className="dashboard-activity-row" key={`${item.label}-${item.time}`}><DashboardIcon name={item.icon} /><span>{item.label}</span><time>{item.time}</time></div>)}</div></article><article className="dashboard-actions-panel"><h2>Aksi Cepat</h2><div className="dashboard-action-list"><a href="/super-admin/users/create"><span className="dashboard-action-icon"><DashboardIcon name="users" /></span><span className="dashboard-action-copy">Tambah User</span><b aria-hidden="true">↗</b></a><a href="/super-admin/institut-pendidikan/create"><span className="dashboard-action-icon"><DashboardIcon name="building" /></span><span className="dashboard-action-copy">Tambah Institut Pendidikan</span><b aria-hidden="true">↗</b></a><a href="/super-admin/data-governance"><span className="dashboard-action-icon"><DashboardIcon name="clock" /></span><span className="dashboard-action-copy">Atur Retensi</span><b aria-hidden="true">↗</b></a></div></article></section>
+          <section className="dashboard-bottom-grid"><article className="dashboard-activity-panel"><h2>Log Activity</h2><BlueScrollArea className="dashboard-activity-list">{activities.length ? activities.map((item) => <div className="dashboard-activity-row" key={item.id} title={`Oleh ${item.actorName}`}><DashboardIcon name={item.category} /><span>{item.label}</span><time dateTime={item.occurredAt}>{formatActivityTime(item.occurredAt)}</time></div>) : <p className="dashboard-activity-empty">Belum ada riwayat aktivitas Super Admin.</p>}</BlueScrollArea></article><article className="dashboard-actions-panel"><h2>Aksi Cepat</h2><div className="dashboard-action-list"><a href="/super-admin/users?create=1"><span className="dashboard-action-icon"><DashboardIcon name="users" /></span><span className="dashboard-action-copy">Tambah User</span><b aria-hidden="true">↗</b></a><a href="/super-admin/institut-pendidikan?create=1"><span className="dashboard-action-icon"><DashboardIcon name="building" /></span><span className="dashboard-action-copy">Tambah Institut Pendidikan</span><b aria-hidden="true">↗</b></a><a href="/super-admin/data-governance"><span className="dashboard-action-icon"><DashboardIcon name="clock" /></span><span className="dashboard-action-copy">Atur Retensi</span><b aria-hidden="true">↗</b></a></div></article></section>
         </div>
       </main>
     </div>

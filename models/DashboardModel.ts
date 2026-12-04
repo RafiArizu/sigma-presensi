@@ -1,16 +1,18 @@
 import { asc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import { attendanceInSigmaPresensi as attendance, attendancePhotosInSigmaPresensi as photos, usersInSigmaPresensi as users } from '../db/schema/schema.js';
+import { SuperAdminActivityModel, type SuperAdminActivityItem } from './SuperAdminActivityModel.js';
 
 export type DashboardStats = {
   metrics: { participants: number; staff: number; photos: number; overload: 'safe' | 'warning' | 'danger' };
   attendanceTrend: Array<{ day: string; total: number }>;
   storage: Array<{ status: string; total: number }>;
+  activities: SuperAdminActivityItem[];
 };
 
 export const DashboardModel = {
   async getStats(): Promise<DashboardStats> {
-    const [counts, attendanceTrend, storage] = await Promise.all([
+    const [counts, attendanceTrend, storage, activities] = await Promise.all([
       db
         .select({
           participants: sql<number>`count(*) filter (where ${users.role} = 'peserta')`.mapWith(Number),
@@ -37,6 +39,7 @@ export const DashboardModel = {
         .where(isNull(photos.deletedAt))
         .groupBy(photos.status)
         .orderBy(asc(photos.status)),
+      SuperAdminActivityModel.listRecent(15),
     ]);
 
     const photoCount = await db
@@ -56,6 +59,7 @@ export const DashboardModel = {
       },
       attendanceTrend: trendRows.map((item) => ({ day: item.day, total: Number(item.total) })),
       storage: storage.map((item) => ({ status: item.status, total: Number(item.total) })),
+      activities,
     };
   },
 };

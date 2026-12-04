@@ -19,6 +19,7 @@ import {
   pesertaPasswordChangeController,
   pesertaProfileGetController,
   pesertaProfileUpdateController,
+  pesertaScheduleController,
 } from '../controllers/peserta/PesertaPortal.controller.js';
 import {
   pesertaCheckInController,
@@ -68,6 +69,7 @@ healthRouter.get('/peserta/leave-requests', ...pesertaOnly, pesertaLeaveListCont
 healthRouter.post('/peserta/leave-requests', ...pesertaOnly, pesertaLeaveCreateController);
 healthRouter.post('/peserta/leave-requests/:id/cancel', ...pesertaOnly, pesertaLeaveCancelController);
 healthRouter.get('/peserta/profile', ...pesertaOnly, pesertaProfileGetController);
+healthRouter.get('/peserta/schedules', ...pesertaOnly, pesertaScheduleController);
 healthRouter.patch('/peserta/profile', ...pesertaOnly, pesertaProfileUpdateController);
 healthRouter.post('/peserta/profile/password', ...pesertaOnly, pesertaPasswordChangeController);
 healthRouter.get('/admin/users', ...superAdminOnly, userController.list);

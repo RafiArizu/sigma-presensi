@@ -17,7 +17,8 @@
   min-width: 0;
 }
 
-.toolbarRow {
+.toolbarRow,
+.headerInline {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;

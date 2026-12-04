@@ -35,9 +35,6 @@
 }
 
 .actionLink:focus-visible,
-.monthButton:focus-visible,
-.calendarPickerButton:focus-visible,
-.dayCell:focus-visible,
 .alertLink:focus-visible {
   outline: 3px solid rgba(44, 88, 162, 0.28);
   outline-offset: 2px;
@@ -270,172 +267,6 @@
   white-space: nowrap;
 }
 
-.monthControls {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.calendarPickerAnchor {
-  position: relative;
-  display: inline-flex;
-}
-
-.calendarPickerButton {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--sigma-navy);
-  cursor: pointer;
-}
-
-.calendarPickerButton svg {
-  width: 16px;
-  height: 16px;
-}
-
-.calendarPickerButton:hover:not(:disabled) {
-  border-color: var(--sigma-navy);
-  background: #f4f7fc;
-}
-
-.calendarPickerButton:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.hiddenMonthInput {
-  position: absolute;
-  inset: 0;
-  width: 32px;
-  height: 32px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.monthButton {
-  display: grid;
-  width: 32px;
-  height: 32px;
-  place-items: center;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--sigma-navy);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.monthButton:hover:not(:disabled) {
-  border-color: var(--sigma-navy);
-  background: #f4f7fc;
-}
-
-.monthLabel {
-  min-width: 120px;
-  color: var(--sigma-navy);
-  font-size: 0.78rem;
-  font-weight: 600;
-  text-align: center;
-}
-
-.calendarScroll {
-  overflow-x: auto;
-  margin-top: 18px;
-}
-
-.calendarFrame {
-  min-width: 560px;
-}
-
-.weekdays {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-  margin-bottom: 6px;
-  color: #71809a;
-  font-size: 0.68rem;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-align: center;
-  text-transform: uppercase;
-}
-
-.calendarGrid {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.daySpacer {
-  min-height: 52px;
-}
-
-.dayCell {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  min-height: 52px;
-  padding: 6px 8px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 8px;
-  background: #f8fafd;
-  text-align: left;
-  cursor: pointer;
-}
-
-.dayCell:hover {
-  border-color: var(--sigma-navy);
-  background: #ffffff;
-}
-
-.dayCellSelected {
-  border-color: var(--sigma-navy);
-  background: #ffffff;
-  box-shadow: 0 0 0 2px rgba(36, 78, 150, 0.16);
-}
-
-.dayNumber {
-  color: var(--sigma-navy);
-  font-size: 0.75rem;
-  font-weight: 600;
-}
-
-.dayStatusText {
-  font-size: 0.64rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.dayDetailStrip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 18px;
-  margin-top: 14px;
-  padding: 11px 14px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 9px;
-  background: #f8fafd;
-  color: var(--sigma-text-card);
-  font-size: 0.75rem;
-}
-
-.dayDetailStrip strong {
-  color: var(--sigma-navy);
-}
-
 .statusPill {
   display: inline-flex;
   align-items: center;
@@ -468,26 +299,6 @@
 .toneOff {
   background: #e2e8f0;
   color: #5b6b84;
-}
-
-.textOk {
-  color: #1f6e4b;
-}
-
-.textWarn {
-  color: #966316;
-}
-
-.textAlert {
-  color: #b44747;
-}
-
-.textPending {
-  color: var(--sigma-navy);
-}
-
-.textOff {
-  color: #7b899e;
 }
 
 .leaveList {

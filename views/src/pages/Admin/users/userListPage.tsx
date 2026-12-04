@@ -76,12 +76,15 @@ export default function UserListPage() {
   const [restoredUser, setRestoredUser] = useState<UserRecord | null>(null);
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
   const [restoringId, setRestoringId] = useState<string | null>(null);
-  const [isCreateOpen, setCreateOpen] = useState(false);
+  const [isCreateOpen, setCreateOpen] = useState(() => new URLSearchParams(window.location.search).get('create') === '1');
   const [editingUser, setEditingUser] = useState<UserRecord | null>(null);
   const [viewingUser, setViewingUser] = useState<UserRecord | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('create') === '1') {
+      window.history.replaceState({}, '', '/super-admin/users');
+    }
     fetch('/api/admin/users', { credentials: 'include' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Gagal mengambil daftar user');

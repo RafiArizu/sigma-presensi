@@ -1,30 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import AttendanceCalendarBoard, {
+  MonthNavigatorField,
+  formatCalendarMonthTitle,
+  getCurrentJakartaMonth,
+  type SharedCalendarDayRecord,
+  type SharedCalendarSummary,
+} from '../../../components/AttendanceCalendarBoard';
 import UsersPageShell from '../../Admin/users/usersPageShell';
+import calendarStyles from '../../../styles/AttendanceCalendarCard.module.css';
 import styles from '../../../styles/HomePage.module.css';
-
-type CalendarDayStatus =
-  | 'Hadir'
-  | 'Izin'
-  | 'Tidak Hadir'
-  | 'Belum Presensi'
-  | 'Belum Presensi Pulang'
-  | 'Non Aktif'
-  | 'Tidak Ada Jadwal';
-
-type CalendarDayRecord = {
-  date: string;
-  day: number;
-  status: CalendarDayStatus;
-  check_in_at: string | null;
-  check_out_at: string | null;
-  is_late: boolean;
-  late_minutes: number;
-  late_reason: string | null;
-  checkout_outside_radius: boolean;
-  leave_type: string | null;
-  leave_reason: string | null;
-  attendance_note: string | null;
-};
 
 type LeaveItem = {
   id: string;
@@ -79,34 +63,10 @@ type DashboardResponse = {
     check_in_at: string;
     location: { alamat: string };
   } | null;
-  summary: {
-    hadir: number;
-    izin: number;
-    tidakHadir: number;
-    belumPresensi: number;
-    totalTerjadwal: number;
-  };
-  days: CalendarDayRecord[];
+  summary: SharedCalendarSummary;
+  days: SharedCalendarDayRecord[];
   recentLeaves: LeaveItem[];
 };
-
-const WEEKDAYS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as const;
-
-function currentJakartaMonth(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()).slice(0, 7);
-}
-
-function shiftMonth(month: string, delta: number): string {
-  const [y, m] = month.split('-').map(Number);
-  const date = new Date(Date.UTC(y, m - 1 + delta, 1));
-  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, '0')}`;
-}
-
-function formatMonthTitle(month: string): string {
-  const date = new Date(`${month}-01T00:00:00+07:00`);
-  if (Number.isNaN(date.getTime())) return month;
-  return new Intl.DateTimeFormat('id-ID', { month: 'long', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
-}
 
 function formatDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00+07:00`);
@@ -129,24 +89,6 @@ function statusToneClass(status: string): string {
   return styles.toneOff;
 }
 
-function dayTextToneClass(status: CalendarDayStatus): string {
-  if (status === 'Hadir') return styles.textOk;
-  if (status === 'Izin' || status === 'Belum Presensi Pulang') return styles.textWarn;
-  if (status === 'Tidak Hadir') return styles.textAlert;
-  if (status === 'Belum Presensi') return styles.textPending;
-  return styles.textOff;
-}
-
-function dayShortLabel(status: CalendarDayStatus): string {
-  if (status === 'Hadir') return 'Hadir';
-  if (status === 'Izin') return 'Izin';
-  if (status === 'Tidak Hadir') return 'Absen';
-  if (status === 'Belum Presensi Pulang') return 'Pulang';
-  if (status === 'Belum Presensi') return 'Belum';
-  if (status === 'Non Aktif') return 'Off';
-  return 'Libur';
-}
-
 function leaveStatusLabel(status: LeaveItem['status']): string {
   if (status === 'approved') return 'Disetujui';
   if (status === 'rejected') return 'Ditolak';
@@ -154,14 +96,13 @@ function leaveStatusLabel(status: LeaveItem['status']): string {
   return 'Menunggu';
 }
 
-function Icon({ name }: { name: 'clock' | 'check' | 'alert' | 'request' | 'profile' | 'calendar' }) {
+function Icon({ name }: { name: 'clock' | 'check' | 'alert' | 'request' | 'profile' }) {
   const paths: Record<typeof name, string> = {
     clock: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0a9 9 0 0 1 18 0Z',
     check: 'M20 6 9 17l-5-5',
     alert: 'M12 9v4m0 4h.01M10.3 3.9 2.5 17.5a1.8 1.8 0 0 0 1.5 2.7h16a1.8 1.8 0 0 0 1.5-2.7L13.7 3.9a1.9 1.9 0 0 0-3.4 0Z',
     request: 'M5 4h14v16H5zM8 8h8M8 12h8M8 16h5',
     profile: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0',
-    calendar: 'M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z',
   };
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -171,12 +112,11 @@ function Icon({ name }: { name: 'clock' | 'check' | 'alert' | 'request' | 'profi
 }
 
 export default function PesertaHomePage() {
-  const [month, setMonth] = useState(currentJakartaMonth);
+  const [month, setMonth] = useState(getCurrentJakartaMonth);
   const [data, setData] = useState<DashboardResponse | null>(null);
-  const [selectedDay, setSelectedDay] = useState<CalendarDayRecord | null>(null);
+  const [selectedDate, setSelectedDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const monthInputRef = useRef<HTMLInputElement>(null);
 
   const loadDashboard = useCallback(async (targetMonth: string) => {
     setLoading(true);
@@ -192,8 +132,8 @@ export default function PesertaHomePage() {
       }
       const payload = json as DashboardResponse;
       setData(payload);
-      const todayCell = payload.days.find((day) => day.date === payload.today_date) ?? payload.days[0] ?? null;
-      setSelectedDay(todayCell);
+      const todayCell = payload.days.find((day) => day.date === payload.today_date) ?? payload.days[0];
+      setSelectedDate(todayCell?.date ?? '');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Statistik dashboard peserta gagal dimuat');
     } finally {
@@ -204,15 +144,6 @@ export default function PesertaHomePage() {
   useEffect(() => {
     void loadDashboard(month);
   }, [loadDashboard, month]);
-
-  const calendarSlots = useMemo(() => {
-    if (!data?.days.length) return [];
-    const first = new Date(`${data.month}-01T00:00:00Z`);
-    const offset = (first.getUTCDay() + 6) % 7;
-    const slots: Array<CalendarDayRecord | null> = Array.from({ length: offset }, () => null);
-    for (const day of data.days) slots.push(day);
-    return slots;
-  }, [data]);
 
   const attendanceRate = useMemo(() => {
     if (!data || data.summary.totalTerjadwal === 0) return 0;
@@ -381,108 +312,47 @@ export default function PesertaHomePage() {
         {error && <p className={styles.errorNote} role="alert">{error}. Coba muat ulang halaman.</p>}
 
         <section className={styles.grid}>
-          <article className={`${styles.card} ${styles.calendarCard}`}>
-            <div className={styles.cardHeading}>
-              <div>
-                <span className={styles.kicker}>REKAP BULANAN</span>
-                <h2>Kalender kehadiran</h2>
+          <article className={`${calendarStyles.card} ${styles.calendarCard}`} aria-labelledby="peserta-calendar-title">
+            <div className={calendarStyles.headerInline}>
+              <div className={calendarStyles.titleHeader}>
+                <span className={calendarStyles.kicker}>REKAP BULANAN</span>
+                <h2 id="peserta-calendar-title" className={calendarStyles.title}>
+                  Kalender kehadiran
+                </h2>
               </div>
-              <div className={styles.monthControls}>
-                <div className={styles.calendarPickerAnchor}>
-                  <button
-                    type="button"
-                    className={styles.calendarPickerButton}
-                    disabled={loading}
-                    aria-label="Pilih bulan dari kalender"
-                    title="Pilih bulan"
-                    onClick={() => {
-                      const input = monthInputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
-                      if (!input) return;
-                      try {
-                        if (typeof input.showPicker === 'function') input.showPicker();
-                        else input.click();
-                      } catch {
-                        input.focus();
-                        input.click();
-                      }
-                    }}
-                  >
-                    <Icon name="calendar" />
-                  </button>
-                  <input
-                    ref={monthInputRef}
-                    type="month"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    className={styles.hiddenMonthInput}
-                    value={month}
-                    disabled={loading}
-                    onChange={(event) => {
-                      if (event.target.value) setMonth(event.target.value);
-                    }}
-                  />
-                </div>
-                <button
-                  type="button"
-                  className={styles.monthButton}
-                  onClick={() => setMonth((current) => shiftMonth(current, -1))}
-                  disabled={loading}
-                  aria-label="Bulan sebelumnya"
-                >
-                  ‹
-                </button>
-                <span className={styles.monthLabel}>{formatMonthTitle(month)}</span>
-                <button
-                  type="button"
-                  className={styles.monthButton}
-                  onClick={() => setMonth((current) => shiftMonth(current, 1))}
-                  disabled={loading}
-                  aria-label="Bulan berikutnya"
-                >
-                  ›
-                </button>
-              </div>
+              <MonthNavigatorField month={month} disabled={loading} onChange={setMonth} />
             </div>
 
-            <div className={styles.calendarScroll}>
-              <div className={styles.calendarFrame}>
-                <div className={styles.weekdays} aria-hidden="true">
-                  {WEEKDAYS.map((dayName) => <span key={dayName}>{dayName}</span>)}
-                </div>
-                <div className={styles.calendarGrid}>
-                  {calendarSlots.map((slot, index) => (
-                    slot ? (
-                      <button
-                        type="button"
-                        key={slot.date}
-                        className={`${styles.dayCell} ${selectedDay?.date === slot.date ? styles.dayCellSelected : ''}`}
-                        onClick={() => setSelectedDay(slot)}
-                        aria-label={`${formatDate(slot.date)}: ${slot.status}`}
-                      >
-                        <span className={styles.dayNumber}>{slot.day}</span>
-                        <span className={`${styles.dayStatusText} ${dayTextToneClass(slot.status)}`}>
-                          {dayShortLabel(slot.status)}
-                        </span>
-                      </button>
-                    ) : (
-                      <span className={styles.daySpacer} key={`empty-${index}`} aria-hidden="true" />
-                    )
-                  ))}
-                </div>
+            {loading && (
+              <div className={calendarStyles.stateBox} role="status">
+                <strong>Memuat kalender presensi...</strong>
+                <span>Mengambil catatan kehadiran bulan {formatCalendarMonthTitle(month)}.</span>
               </div>
-            </div>
+            )}
 
-            {selectedDay && (
-              <div className={styles.dayDetailStrip}>
-                <span>
-                  <strong>{formatDate(selectedDay.date)}</strong> · {selectedDay.status}
-                </span>
-                <span>
-                  Masuk {formatClock(selectedDay.check_in_at)} · Pulang {formatClock(selectedDay.check_out_at)}
-                  {selectedDay.is_late ? ` · Telat ${selectedDay.late_minutes} mnt` : ''}
-                  {selectedDay.leave_reason ? ` · ${selectedDay.leave_type ?? 'Izin'}: ${selectedDay.leave_reason}` : ''}
-                </span>
+            {!loading && error && (
+              <div className={calendarStyles.stateBox} role="alert">
+                <strong>Gagal memuat kalender presensi</strong>
+                <span>{error}</span>
+                <button
+                  type="button"
+                  className={calendarStyles.retryButton}
+                  onClick={() => void loadDashboard(month)}
+                >
+                  Muat ulang
+                </button>
               </div>
+            )}
+
+            {!loading && !error && data && (
+              <AttendanceCalendarBoard
+                month={data.month}
+                today={data.today_date}
+                days={data.days}
+                summary={data.summary}
+                selectedDate={selectedDate}
+                onSelectDate={setSelectedDate}
+              />
             )}
           </article>
 
