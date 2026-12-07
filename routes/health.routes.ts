@@ -7,8 +7,17 @@ import { dashboardStatsController } from '../controllers/admin/Dashboard.control
 import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/admin/StaffDashboard.controller.js';
 import { staffAttendanceCalendarController } from '../controllers/admin/StaffAttendanceCalendar.controller.js';
 import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
-import { staffScheduleCreateController, staffScheduleDeleteController, staffScheduleUpdateController, staffSchedulesController } from '../controllers/admin/StaffSchedule.controller.js';
-import { locationController } from '../controllers/admin/Location.controller.js';
+import {
+  staffLocationCreateController,
+  staffLocationDetailController,
+  staffLocationRemoveController,
+  staffLocationsListController,
+  staffLocationUpdateController,
+  staffScheduleCreateController,
+  staffScheduleDeleteController,
+  staffScheduleUpdateController,
+  staffSchedulesController,
+} from '../controllers/admin/StaffSchedule.controller.js';
 import { adminInstitutPendidikanController, staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
 import { pesertaMissedCheckoutStatusController, pesertaMissedCheckoutSubmitController } from '../controllers/peserta/MissedCheckout.controller.js';
 import {
@@ -54,6 +63,11 @@ healthRouter.get('/staff/schedules', ...staffOnly, staffSchedulesController);
 healthRouter.post('/staff/schedules', ...staffOnly, staffScheduleCreateController);
 healthRouter.put('/staff/schedules/:id', ...staffOnly, staffScheduleUpdateController);
 healthRouter.delete('/staff/schedules/:id', ...staffOnly, staffScheduleDeleteController);
+healthRouter.get('/staff/locations', ...staffOnly, staffLocationsListController);
+healthRouter.get('/staff/locations/:id', ...staffOnly, staffLocationDetailController);
+healthRouter.post('/staff/locations', ...staffOnly, staffLocationCreateController);
+healthRouter.put('/staff/locations/:id', ...staffOnly, staffLocationUpdateController);
+healthRouter.delete('/staff/locations/:id', ...staffOnly, staffLocationRemoveController);
 healthRouter.get('/staff/institutions', ...staffOnly, staffInstitutPendidikanController.list);
 healthRouter.post('/staff/institutions', ...staffOnly, staffInstitutPendidikanController.create);
 healthRouter.put('/staff/institutions/:id', ...staffOnly, staffInstitutPendidikanController.update);
@@ -79,11 +93,6 @@ healthRouter.put('/admin/users/:id', ...superAdminOnly, userController.update);
 healthRouter.post('/admin/users/:id/restore', ...superAdminOnly, userController.restore);
 healthRouter.delete('/admin/users/:id/permanent', ...superAdminOnly, userController.permanentRemove);
 healthRouter.delete('/admin/users/:id', ...superAdminOnly, userController.remove);
-healthRouter.get('/admin/locations', ...superAdminOnly, locationController.list);
-healthRouter.get('/admin/locations/:id', ...superAdminOnly, locationController.detail);
-healthRouter.post('/admin/locations', ...superAdminOnly, locationController.create);
-healthRouter.put('/admin/locations/:id', ...superAdminOnly, locationController.update);
-healthRouter.delete('/admin/locations/:id', ...superAdminOnly, locationController.remove);
 healthRouter.get('/admin/institutions', ...superAdminOnly, adminInstitutPendidikanController.list);
 healthRouter.get('/admin/institutions/:id', ...superAdminOnly, adminInstitutPendidikanController.detail);
 healthRouter.post('/admin/institutions', ...superAdminOnly, adminInstitutPendidikanController.create);

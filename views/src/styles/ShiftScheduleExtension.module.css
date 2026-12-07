@@ -180,3 +180,350 @@
     display: none;
   }
 }
+
+.pageRoot,
+.panelContent {
+  display: grid;
+  gap: 20px;
+  width: 100%;
+  min-width: 0;
+}
+
+.pageRoot > *,
+.panelContent > * {
+  min-width: 0;
+}
+
+.tabBar {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 10px;
+  background: var(--sigma-card-background);
+}
+
+.tabButton {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--sigma-text-card);
+  font-size: .78rem;
+  font-weight: 600;
+  letter-spacing: .03em;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.tabButton:hover {
+  background: rgba(36, 78, 150, .08);
+  color: var(--sigma-navy);
+}
+
+.tabButton:focus-visible {
+  outline: 3px solid rgba(44, 88, 162, .28);
+  outline-offset: 2px;
+}
+
+.tabButtonActive {
+  background: var(--sigma-navy);
+  color: #fff;
+}
+
+.tabButtonActive:hover {
+  background: var(--sigma-sub-navy);
+  color: #fff;
+}
+
+.tabBadge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: rgba(36, 78, 150, .12);
+  color: var(--sigma-navy);
+  font-size: .68rem;
+  font-weight: 700;
+}
+
+.tabButtonActive .tabBadge {
+  background: rgba(255, 255, 255, .2);
+  color: #fff;
+}
+
+.locationFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(190px, .7fr);
+  align-items: end;
+  gap: 14px;
+  padding: 18px 20px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 12px;
+  background: var(--sigma-card-background);
+}
+
+.locationFilters label {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--sigma-navy);
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+
+.locationFilters input,
+.locationFilters select {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: var(--sigma-background);
+  color: var(--sigma-text-card);
+  font: inherit;
+  font-size: .78rem;
+  letter-spacing: .02em;
+}
+
+.locationFilters input:focus,
+.locationFilters select:focus {
+  border-color: var(--sigma-navy);
+  background: #fff;
+  outline: 2px solid rgba(36, 78, 150, .2);
+  outline-offset: 1px;
+}
+
+.locationWorkspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.38fr) minmax(320px, .82fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.locationTableCard {
+  min-width: 0;
+}
+
+.locationTableCard .locationTable {
+  width: 100%;
+  min-width: 0;
+}
+
+.locationRowSelectable {
+  cursor: pointer;
+}
+
+.locationTableCard .locationTable tbody tr.locationRowSelected td {
+  background: #e9f1fc;
+}
+
+.locationMapBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  border: 1px solid rgba(36, 78, 150, .24);
+  border-radius: 7px;
+  background: #ffffff;
+  color: var(--sigma-navy);
+  font: inherit;
+  font-size: .68rem;
+  font-weight: 600;
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.locationMapBtn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.locationMapBtn:hover {
+  border-color: var(--sigma-navy);
+  background: #dce8f8;
+}
+
+.locationMapBtn:focus-visible {
+  outline: 3px solid rgba(44, 88, 162, .28);
+  outline-offset: 2px;
+}
+
+.locationMapBtnActive {
+  border-color: var(--sigma-navy);
+  background: var(--sigma-navy);
+  color: #ffffff;
+}
+
+.locationMapBtnActive:hover {
+  border-color: var(--sigma-sub-navy);
+  background: var(--sigma-sub-navy);
+  color: #ffffff;
+}
+
+.mapPreviewCard {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  padding: 26px 28px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 12px;
+  background: var(--sigma-card-background);
+}
+
+.mapPreviewBody {
+  display: grid;
+  gap: 14px;
+}
+
+.mapPreviewCanvas {
+  height: 320px;
+}
+
+.mapPreviewSummary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.mapPreviewStat {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.mapPreviewStat span {
+  color: #71809a;
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.mapPreviewStat strong {
+  color: var(--sigma-navy);
+  font-size: .78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mapEmptyState {
+  display: grid;
+  place-items: center;
+  gap: 8px;
+  min-height: 260px;
+  padding: 24px 16px;
+  border: 1px dashed var(--sigma-border-sub);
+  border-radius: 10px;
+  background: #f8fbff;
+  color: #71809a;
+  font-size: .78rem;
+  text-align: center;
+}
+
+.mapEmptyState strong {
+  color: var(--sigma-navy);
+  font-size: .88rem;
+}
+
+.locationModal {
+  width: 100%;
+}
+
+.locationModalMap {
+  min-height: 290px;
+  height: 290px;
+}
+
+.locationDetailBody {
+  display: grid;
+  gap: 14px;
+  padding: 0 28px 28px;
+}
+
+.locationMapSection {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.locationMapHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.locationMapHeader span {
+  color: var(--sigma-navy);
+  font-size: .74rem;
+  font-weight: 700;
+}
+
+.locationDetailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 1120px) {
+  .locationWorkspace {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 640px) {
+  .tabBar {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .tabButton {
+    justify-content: center;
+    padding: 0 10px;
+    font-size: .74rem;
+  }
+
+  .locationFilters {
+    grid-template-columns: 1fr;
+    padding: 16px;
+  }
+
+  .mapPreviewCard {
+    padding: 20px 18px;
+  }
+
+  .mapPreviewSummary {
+    grid-template-columns: 1fr;
+  }
+
+  .locationDetailGrid {
+    grid-template-columns: 1fr;
+  }
+}
