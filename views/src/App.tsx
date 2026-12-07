@@ -10,10 +10,6 @@ import UserListPage from './pages/Admin/users/userListPage';
 import UserCreatePage from './pages/Admin/users/userCreatePage';
 import UserEditPage from './pages/Admin/users/userEditPage';
 import SettingPage from './pages/Admin/settings/settingPage';
-import LokasiPage from './pages/Admin/lokasi/lokasiPage';
-import LokasiCreatePage from './pages/Admin/lokasi/lokasiCreatePage';
-import LokasiDetailPage from './pages/Admin/lokasi/lokasiDetailPage';
-import LokasiEditPage from './pages/Admin/lokasi/lokasiEditPage';
 import Login from './pages/Auth/loginPage';
 import ForgetPasswordPage from './pages/Auth/forget-password';
 import ResetPasswordPage from './pages/Auth/reset-password';
@@ -28,7 +24,7 @@ import PesertaPengajuanIzinPage from './pages/Peserta/pengajuan-izin/pengajuanIz
 import PesertaProfilePage from './pages/Peserta/profile/profilePage';
 import PesertaJadwalPage from './pages/Peserta/jadwal/jadwalPage';
 
-type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'admin-institutions-create' | 'admin-institutions-edit' | 'staff-leave' | 'staff-schedule-location' | 'data-governance' | 'lokasi' | 'lokasi-create' | 'lokasi-detail' | 'lokasi-edit' | 'users' | 'user-create' | 'user-edit' | 'settings' | 'peserta-home' | 'peserta-presensi' | 'peserta-kamera-presensi' | 'peserta-leave' | 'peserta-profile' | 'peserta-jadwal' | 'not-found';
+type Page = 'forgot-password' | 'reset-password' | 'login' | 'admin-dashboard' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'admin-institutions' | 'admin-institutions-create' | 'admin-institutions-edit' | 'staff-leave' | 'staff-schedule-location' | 'data-governance' | 'users' | 'user-create' | 'user-edit' | 'settings' | 'peserta-home' | 'peserta-presensi' | 'peserta-kamera-presensi' | 'peserta-leave' | 'peserta-profile' | 'peserta-jadwal' | 'not-found';
 
 function getPage(pathname: string): Page {
   const path = pathname.toLowerCase();
@@ -46,10 +42,6 @@ function getPage(pathname: string): Page {
   if (path === '/staff/izin-kehadiran' || path === '/staff/izin-kehadiran/') return 'staff-leave';
   if (path === '/staff/jadwal-lokasi' || path === '/staff/jadwal-lokasi/') return 'staff-schedule-location';
   if (path === '/super-admin/data-governance' || path === '/super-admin/data-governance/') return 'data-governance';
-  if (path === '/super-admin/lokasi/create') return 'lokasi-create';
-  if (/^\/super-admin\/lokasi\/[^/]+\/edit$/.test(path)) return 'lokasi-edit';
-  if (/^\/super-admin\/lokasi\/[^/]+$/.test(path)) return 'lokasi-detail';
-  if (path === '/super-admin/lokasi' || path === '/super-admin/lokasi/') return 'lokasi';
   if (path === '/super-admin/users' || path === '/super-admin/users/') return 'users';
   if (path === '/super-admin/users/create') return 'user-create';
   if (path === '/super-admin/settings' || path === '/admin/settings') return 'settings';
@@ -104,10 +96,6 @@ export function App() {
   if (page === 'staff-leave') return <PengajuanIzinPage />;
   if (page === 'staff-schedule-location') return <StaffScheduleLocationPage />;
   if (page === 'data-governance') return <DataGovernancePage />;
-  if (page === 'lokasi-create') return <LokasiCreatePage />;
-  if (page === 'lokasi-detail') return <LokasiDetailPage />;
-  if (page === 'lokasi-edit') return <LokasiEditPage />;
-  if (page === 'lokasi') return <LokasiPage />;
   if (page === 'users') return <UserListPage />;
   if (page === 'user-create') return <UserCreatePage />;
   if (page === 'user-edit') return <UserEditPage />;

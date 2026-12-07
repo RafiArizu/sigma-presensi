@@ -6,6 +6,7 @@ import LocationFeedback from '../../../components/LocationFeedback';
 import StaffScheduleLocationDetailPage from './jadwalLokasiDetailPage';
 import StaffScheduleLocationEditPage from './jadwalLokasiEditPage';
 import StaffScheduleLocationCreatePage, { formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
+import LokasiPresensiSection from './LokasiPresensiSection';
 import styles from '../../../styles/lokasiPage.module.css';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
@@ -60,7 +61,9 @@ export default function StaffScheduleLocationPage() {
   const [locations, setLocations] = useState<Location[]>([]);
   const [locationMetrics, setLocationMetrics] = useState<LocationMetrics>({ total: 0, active: 0, inactive: 0 });
   const [activeShift, setActiveShift] = useState<ActiveShift | null>(null);
+  const [activeTab, setActiveTab] = useState<'shift' | 'lokasi'>('shift');
   const [modal, setModal] = useState<'create' | null>(null);
+  const [isLocationCreateOpen, setLocationCreateOpen] = useState(false);
   const [detailShift, setDetailShift] = useState<Shift | null>(null);
   const [editShift, setEditShift] = useState<Shift | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Shift | null>(null);
@@ -70,7 +73,7 @@ export default function StaffScheduleLocationPage() {
   const [statusFilter, setStatusFilter] = useState<'Semua' | 'Aktif' | 'Non Aktif'>('Semua');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
+  const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger'; resource: 'shift' | 'location' } | null>(null);
 
   async function load() {
     try {
@@ -95,9 +98,18 @@ export default function StaffScheduleLocationPage() {
 
   useEffect(() => { void load(); }, []);
 
-  function openCreate() { setEditShift(null); setError(''); setFeedback(null); setModal('create'); }
-  async function saveCreate() { await load(); setModal(null); setFeedback({ message: 'Shift berhasil dibuat.', variant: 'success' }); }
-  async function saveEdit() { await load(); setEditShift(null); setFeedback({ message: 'Shift berhasil diperbarui.', variant: 'success' }); }
+  function openCreate() {
+    setEditShift(null);
+    setError('');
+    setFeedback(null);
+    if (activeTab === 'lokasi') {
+      setLocationCreateOpen(true);
+      return;
+    }
+    setModal('create');
+  }
+  async function saveCreate() { await load(); setModal(null); setFeedback({ message: 'Shift berhasil dibuat.', variant: 'success', resource: 'shift' }); }
+  async function saveEdit() { await load(); setEditShift(null); setFeedback({ message: 'Shift berhasil diperbarui.', variant: 'success', resource: 'shift' }); }
   async function remove() {
     if (!pendingDelete) return;
     const shift = pendingDelete;
@@ -107,7 +119,7 @@ export default function StaffScheduleLocationPage() {
       await readResponse(await fetch(`/api/staff/schedules/${shift.shift_id}`, { method: 'DELETE', credentials: 'include' }));
       await load();
       setPendingDelete(null);
-      setFeedback({ message: 'Shift berhasil dihapus.', variant: 'danger' });
+      setFeedback({ message: 'Shift berhasil dihapus.', variant: 'danger', resource: 'shift' });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Shift gagal dihapus');
     } finally {
@@ -126,15 +138,15 @@ export default function StaffScheduleLocationPage() {
 
   return (
     <UsersPageShell role="staff_presensi" eyebrow="STAFF PRESENSI" title="Jadwal dan Lokasi" description="Kelola shift presensi dan lokasi pemeriksaan peserta.">
-      <div className="staff-shift-page">
+      <div className={extStyles.pageRoot}>
         <section className="staff-input-card">
           <div>
-            <span className="staff-input-card-kicker">KONTROL SHIFT</span>
+            <span className="staff-input-card-kicker">KONTROL SHIFT &amp; PETA</span>
             <h1>Jadwal dan Lokasi</h1>
-            <p>Kelola nama shift, hari berlaku (Senin–Sabtu), jam presensi, dan lokasi pemeriksaan.</p>
+            <p>Kelola nama shift, hari berlaku (Senin–Sabtu), jam presensi, dan titik peta lokasi pemeriksaan.</p>
           </div>
           <button className={styles.primaryButton} type="button" onClick={openCreate}>
-            <span aria-hidden="true">+</span>Tambah Shift
+            <span aria-hidden="true">+</span>{activeTab === 'lokasi' ? 'Tambah Lokasi' : 'Tambah Shift'}
           </button>
         </section>
 
@@ -164,7 +176,36 @@ export default function StaffScheduleLocationPage() {
           </article>
         </section>
 
-        <section className="staff-recap-filters staff-participant-filters staff-institution-filters" aria-label="Sortir data shift">
+        <div className={extStyles.tabBar} role="tablist" aria-label="Kelola jadwal shift dan peta lokasi">
+          <button
+            type="button"
+            role="tab"
+            id="tab-shift"
+            aria-selected={activeTab === 'shift'}
+            aria-controls="panel-shift"
+            className={`${extStyles.tabButton} ${activeTab === 'shift' ? extStyles.tabButtonActive : ''}`}
+            onClick={() => setActiveTab('shift')}
+          >
+            <span>Shift Presensi</span>
+            <span className={extStyles.tabBadge}>{shifts.length}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-lokasi"
+            aria-selected={activeTab === 'lokasi'}
+            aria-controls="panel-lokasi"
+            className={`${extStyles.tabButton} ${activeTab === 'lokasi' ? extStyles.tabButtonActive : ''}`}
+            onClick={() => setActiveTab('lokasi')}
+          >
+            <span>Lokasi &amp; Peta</span>
+            <span className={extStyles.tabBadge}>{locationMetrics.total}</span>
+          </button>
+        </div>
+
+        {activeTab === 'shift' ? (
+          <div id="panel-shift" role="tabpanel" aria-labelledby="tab-shift" className={extStyles.panelContent}>
+            <section className="staff-recap-filters staff-participant-filters staff-institution-filters" aria-label="Sortir data shift">
           <label>
             <span>Cari Nama Shift</span>
             <input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Nama shift, hari, atau lokasi" />
@@ -326,6 +367,17 @@ export default function StaffScheduleLocationPage() {
             </div>
           </BlueScrollArea>
         </section>
+          </div>
+        ) : (
+          <div id="panel-lokasi" role="tabpanel" aria-labelledby="tab-lokasi" className={extStyles.panelContent}>
+            <LokasiPresensiSection
+              isCreateOpen={isLocationCreateOpen}
+              onCloseCreate={() => setLocationCreateOpen(false)}
+              onLocationsMutated={load}
+              onFeedback={(message, variant) => setFeedback({ message, variant, resource: 'location' })}
+            />
+          </div>
+        )}
       </div>
 
       {modal && <StaffScheduleLocationCreatePage locations={locations} onClose={() => setModal(null)} onSaved={saveCreate} />}
@@ -354,7 +406,7 @@ export default function StaffScheduleLocationPage() {
       )}
       {detailShift && <StaffScheduleLocationDetailPage shift={detailShift} onClose={() => setDetailShift(null)} />}
       {editShift && <StaffScheduleLocationEditPage shift={editShift} locations={locations} onClose={() => setEditShift(null)} onSaved={saveEdit} />}
-      {feedback && <LocationFeedback resource="shift" message={feedback.message} variant={feedback.variant} onClose={() => setFeedback(null)} />}
+      {feedback && <LocationFeedback resource={feedback.resource} message={feedback.message} variant={feedback.variant} onClose={() => setFeedback(null)} />}
     </UsersPageShell>
   );
 }

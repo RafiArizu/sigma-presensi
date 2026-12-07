@@ -3,7 +3,14 @@ import { and, eq, isNull } from 'drizzle-orm';
 import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import { locationInSigmaPresensi as locations, shiftsInSigmaPresensi as shifts, usersInSigmaPresensi as users } from '../db/schema/schema.js';
-import { staffScheduleCreateController } from '../controllers/admin/StaffSchedule.controller.js';
+import {
+  staffLocationCreateController,
+  staffLocationDetailController,
+  staffLocationRemoveController,
+  staffLocationUpdateController,
+  staffScheduleCreateController,
+} from '../controllers/admin/StaffSchedule.controller.js';
+import { LocationModel } from '../models/LocationModel.js';
 import { normalizeShiftDays, StaffScheduleModel } from '../models/StaffScheduleModel.js';
 
 describe('Staff schedule hari, flexible hours, and single active shift', () => {
@@ -86,6 +93,80 @@ describe('Staff schedule hari, flexible hours, and single active shift', () => {
       }
       if (previousActive) {
         await db.update(shifts).set({ status: 'Aktif' }).where(eq(shifts.id, Number(previousActive.shift_id)));
+      }
+    }
+  });
+
+  it('validates staff location inputs and performs create, detail, update, and soft delete', async () => {
+    const runController = async (
+      handler: typeof staffLocationCreateController,
+      params: Record<string, string>,
+      body: Record<string, unknown>,
+      sessionUserId: string,
+    ) => {
+      let statusCode = 200;
+      let payload: unknown = null;
+      await handler(
+        { params, body, session: { userId: sessionUserId } } as never,
+        {
+          status(code: number) { statusCode = code; return this; },
+          json(data: unknown) { payload = data; return this; },
+          send() { return this; },
+        } as never,
+        () => {},
+      );
+      return { statusCode, payload };
+    };
+
+    expect((await runController(staffLocationCreateController, {}, {
+      alamat: 'ab',
+      latitude: -6.2,
+      longitude: 106.8,
+      radiusMeters: 150,
+      status: 'Aktif',
+    }, '1')).statusCode).toBe(400);
+
+    expect((await runController(staffLocationDetailController, { id: 'abc' }, {}, '1')).statusCode).toBe(400);
+    expect((await runController(staffLocationUpdateController, { id: 'abc' }, {}, '1')).statusCode).toBe(400);
+    expect((await runController(staffLocationRemoveController, { id: 'abc' }, {}, '1')).statusCode).toBe(400);
+
+    const staffRow = await db.select({ id: users.id }).from(users).where(and(eq(users.role, 'staff_presensi'), isNull(users.deletedAt))).limit(1);
+    if (!staffRow[0]) return;
+
+    const staffId = String(staffRow[0].id);
+    let createdLocationId: string | null = null;
+    try {
+      const created = await runController(staffLocationCreateController, {}, {
+        alamat: 'Jl. Uji Lokasi Leaflet No. 99',
+        latitude: -6.2088,
+        longitude: 106.8456,
+        radiusMeters: 200,
+        status: 'Aktif',
+      }, staffId);
+      expect(created.statusCode).toBe(201);
+      const createdLoc = (created.payload as { location: { id: string; radiusMeters: number } }).location;
+      createdLocationId = createdLoc.id;
+      expect(createdLoc.radiusMeters).toBe(200);
+
+      const detailed = await runController(staffLocationDetailController, { id: createdLocationId }, {}, staffId);
+      expect(detailed.statusCode).toBe(200);
+
+      const updated = await runController(staffLocationUpdateController, { id: createdLocationId }, {
+        alamat: 'Jl. Uji Lokasi Leaflet Updated',
+        latitude: -6.21,
+        longitude: 106.85,
+        radiusMeters: 300,
+        status: 'Non Aktif',
+      }, staffId);
+      expect(updated.statusCode).toBe(200);
+      expect((updated.payload as { location: { alamat: string; radiusMeters: number } }).location.alamat).toBe('Jl. Uji Lokasi Leaflet Updated');
+
+      const removed = await runController(staffLocationRemoveController, { id: createdLocationId }, {}, staffId);
+      expect(removed.statusCode).toBe(204);
+      expect(await LocationModel.findById(createdLocationId)).toBeNull();
+    } finally {
+      if (createdLocationId) {
+        await db.delete(locations).where(eq(locations.id, Number(createdLocationId)));
       }
     }
   });
