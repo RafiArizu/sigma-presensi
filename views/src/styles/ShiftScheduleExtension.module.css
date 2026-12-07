@@ -326,55 +326,35 @@
   cursor: pointer;
 }
 
+.locationTableCard .locationTable tbody tr.locationRowSelectable td {
+  transition: background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.locationTableCard .locationTable tbody tr.locationRowSelectable:hover td {
+  background: #edf4fd;
+}
+
+.locationTableCard .locationTable tbody tr.locationRowSelectable:active td {
+  background: #dfeafa;
+}
+
+.locationTableCard .locationTable tbody tr.locationRowSelectable:focus-visible {
+  outline: 3px solid rgba(44, 88, 162, .32);
+  outline-offset: -3px;
+}
+
 .locationTableCard .locationTable tbody tr.locationRowSelected td {
-  background: #e9f1fc;
-}
-
-.locationMapBtn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  margin-top: 8px;
-  padding: 4px 10px;
-  border: 1px solid rgba(36, 78, 150, .24);
-  border-radius: 7px;
-  background: #ffffff;
-  color: var(--sigma-navy);
-  font: inherit;
-  font-size: .68rem;
-  font-weight: 600;
-  letter-spacing: .02em;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-.locationMapBtn svg {
-  width: 13px;
-  height: 13px;
-  flex-shrink: 0;
-}
-
-.locationMapBtn:hover {
-  border-color: var(--sigma-navy);
   background: #dce8f8;
+  border-top-color: rgba(36, 78, 150, .28);
+  border-bottom-color: rgba(36, 78, 150, .28);
 }
 
-.locationMapBtn:focus-visible {
-  outline: 3px solid rgba(44, 88, 162, .28);
-  outline-offset: 2px;
+.locationTableCard .locationTable tbody tr.locationRowSelected:hover td {
+  background: #d4e3f6;
 }
 
-.locationMapBtnActive {
-  border-color: var(--sigma-navy);
-  background: var(--sigma-navy);
-  color: #ffffff;
-}
-
-.locationMapBtnActive:hover {
-  border-color: var(--sigma-sub-navy);
-  background: var(--sigma-sub-navy);
-  color: #ffffff;
+.locationTableCard .locationTable tbody tr.locationRowSelected td:first-child {
+  box-shadow: inset 4px 0 0 var(--sigma-navy);
 }
 
 .mapPreviewCard {

@@ -30,6 +30,26 @@ type ActiveShift = Shift & { is_open_today: boolean; today_day: string };
 type Location = { id: string; alamat: string; radius_meters: string; status: string };
 type LocationMetrics = { total: number; active: number; inactive: number };
 
+function ShiftCalendarIcon() {
+  return (
+    <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="3" y1="9.5" x2="21" y2="9.5" />
+    </svg>
+  );
+}
+
+function ShiftClockIcon() {
+  return (
+    <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <polyline points="12 7.5 12 12 15 13.8" />
+    </svg>
+  );
+}
+
 function MapIcon() {
   return (
     <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -127,6 +147,10 @@ export default function StaffScheduleLocationPage() {
     }
   }
 
+  const activeShiftCount = shifts.filter((shift) => shift.shift_status === 'Aktif').length;
+  const inactiveShiftCount = shifts.length - activeShiftCount;
+  const isShiftTab = activeTab === 'shift';
+
   const visible = shifts.filter((shift) => {
     const matchesQuery = `${shift.nama_shift} ${shift.alamat} ${shift.shift_status} ${formatShiftDaysSummary(shift.hari ?? [])}`
       .toLowerCase()
@@ -152,26 +176,30 @@ export default function StaffScheduleLocationPage() {
 
         {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
-        <section className="staff-participants-metrics" aria-label="Ringkasan lokasi">
+        <section className="staff-participants-metrics" aria-label={isShiftTab ? 'Ringkasan shift' : 'Ringkasan lokasi'}>
           <article>
-            <span className="staff-participants-icon"><MapIcon /></span>
+            <span className="staff-participants-icon">{isShiftTab ? <ShiftCalendarIcon /> : <MapIcon />}</span>
             <div>
-              <span>Total Lokasi</span>
-              <strong>{locationMetrics.total}</strong>
+              <span>{isShiftTab ? 'Total Shift' : 'Total Lokasi'}</span>
+              <strong>{isShiftTab ? shifts.length : locationMetrics.total}</strong>
             </div>
           </article>
           <article>
-            <span className="staff-participants-icon staff-participants-icon-active"><LocationPinIcon /></span>
+            <span className="staff-participants-icon staff-participants-icon-active">
+              {isShiftTab ? <ShiftClockIcon /> : <LocationPinIcon />}
+            </span>
             <div>
-              <span>Lokasi Aktif</span>
-              <strong>{locationMetrics.active}</strong>
+              <span>{isShiftTab ? 'Shift Aktif' : 'Lokasi Aktif'}</span>
+              <strong>{isShiftTab ? activeShiftCount : locationMetrics.active}</strong>
             </div>
           </article>
           <article>
-            <span className="staff-participants-icon staff-participants-icon-muted"><LocationPinIcon /></span>
+            <span className="staff-participants-icon staff-participants-icon-muted">
+              {isShiftTab ? <ShiftClockIcon /> : <LocationPinIcon />}
+            </span>
             <div>
-              <span>Lokasi Non Aktif</span>
-              <strong>{locationMetrics.inactive}</strong>
+              <span>{isShiftTab ? 'Shift Non Aktif' : 'Lokasi Non Aktif'}</span>
+              <strong>{isShiftTab ? inactiveShiftCount : locationMetrics.inactive}</strong>
             </div>
           </article>
         </section>
