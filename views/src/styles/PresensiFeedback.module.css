@@ -1,0 +1,149 @@
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(22, 48, 84, 0.52);
+  backdrop-filter: blur(7px);
+  animation: presensiFeedbackBackdropIn 160ms ease-out both;
+}
+
+.modal {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+  width: min(100%, 460px);
+  padding: 24px 26px;
+  border: 1px solid rgba(36, 78, 150, 0.16);
+  border-radius: 16px;
+  background: var(--sigma-card-background, #eef3f9);
+  box-shadow: 0 20px 48px rgba(27, 61, 113, 0.24);
+  animation: presensiFeedbackModalIn 180ms ease-out both;
+}
+
+.icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  place-items: center;
+  border-radius: 13px;
+  background: #dff3e8;
+  color: #2f8b61;
+}
+
+.icon svg {
+  width: 24px;
+  height: 24px;
+}
+
+.content {
+  min-width: 0;
+}
+
+.kicker {
+  display: block;
+  color: var(--sigma-navy, #244e96);
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+}
+
+.title {
+  margin: 6px 30px 0 0;
+  color: var(--sigma-navy, #244e96);
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.25;
+}
+
+.message {
+  margin: 9px 0 0;
+  color: var(--sigma-text-card, #535151);
+  font-size: 0.78rem;
+  line-height: 1.6;
+  letter-spacing: 0.02em;
+}
+
+.detail {
+  display: inline-flex;
+  align-items: center;
+  margin: 10px 0 0;
+  padding: 5px 10px;
+  border-radius: 7px;
+  background: #dce8f8;
+  color: var(--sigma-navy, #244e96);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.closeButton {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #6b7b94;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.closeButton svg {
+  width: 18px;
+  height: 18px;
+}
+
+.closeButton:hover {
+  background: #dfe8f4;
+  color: var(--sigma-navy, #244e96);
+}
+
+.closeButton:focus-visible {
+  outline: 3px solid rgba(44, 88, 162, 0.3);
+  outline-offset: 2px;
+}
+
+@keyframes presensiFeedbackBackdropIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes presensiFeedbackModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (max-width: 520px) {
+  .modal {
+    padding: 20px;
+    gap: 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .modal {
+    animation: none;
+  }
+}

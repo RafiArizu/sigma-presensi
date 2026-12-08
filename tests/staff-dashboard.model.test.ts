@@ -15,7 +15,7 @@ import {
 } from '../db/schema/schema.js';
 import { StaffDashboardModel } from '../models/StaffDashboardModel.js';
 import { StaffAttendanceCalendarModel } from '../models/StaffAttendanceCalendarModel.js';
-import { staffTodayAttendanceUpdateController } from '../controllers/admin/StaffDashboard.controller.js';
+import { staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
 import { updateParticipantTodayAttendance } from '../services/StaffTodayAttendance.service.js';
 import { createStaffParticipant } from '../services/StaffParticipant.service.js';
 import { jakartaToday } from '../services/accountCredentials.js';

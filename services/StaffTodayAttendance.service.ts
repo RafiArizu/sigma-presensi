@@ -7,6 +7,7 @@ import {
   attendanceInSigmaPresensi as attendance,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
   auditEventsInSigmaPresensi as auditEvents,
+  locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   shiftsInSigmaPresensi as shifts,
@@ -86,9 +87,11 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       late_tolerance_minutes: shifts.lateToleranceMinutes,
       allow_checkout_outside_radius: shifts.allowCheckoutOutsideRadius,
       location_id: shifts.locationId,
+      radius_meters: locations.radiusMeters,
     })
     .from(shifts)
-    .where(isNull(shifts.deletedAt))
+    .innerJoin(locations, eq(locations.id, shifts.locationId))
+    .where(and(isNull(shifts.deletedAt), isNull(locations.deletedAt)))
     .limit(1)
     .then((rows) => (rows[0]
       ? {
@@ -100,7 +103,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
           late_tolerance_minutes: rows[0].late_tolerance_minutes,
           allow_checkout_outside_radius: rows[0].allow_checkout_outside_radius,
           location_id: String(rows[0].location_id),
-          radius_meters: '100',
+          radius_meters: rows[0].radius_meters,
         }
       : null));
 
@@ -196,6 +199,16 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
 
     const trimmedReason = typeof input.reason === 'string' ? input.reason.trim() : '';
 
+    const sessionMetadataSync = activeShift
+      ? {
+          shiftId: Number(activeShift.shift_id),
+          locationId: Number(activeShift.location_id),
+          policySnapshot: buildShiftPolicySnapshot(activeShift),
+          startAtUtc: buildJakartaUtcTimestamp(today, activeShift.start_shift),
+          endAtUtc: buildJakartaUtcTimestamp(today, activeShift.end_shift),
+        }
+      : {};
+
     if (mode === 'check_out') {
       const hasCheckIn = previousStatus === 'in_progress' || previousStatus === 'completed' || Boolean(existingCheckInAt);
       if (!hasCheckIn) {
@@ -207,7 +220,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
 
       await tx
         .update(workSessions)
-        .set({ status: 'completed', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+        .set({ ...sessionMetadataSync, status: 'completed', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
         .where(eq(workSessions.id, sessionId));
 
       await tx
@@ -231,7 +244,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
 
       await tx
         .update(workSessions)
-        .set({ status: nextRecordStatus, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+        .set({ ...sessionMetadataSync, status: nextRecordStatus, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
         .where(eq(workSessions.id, sessionId));
 
       await tx

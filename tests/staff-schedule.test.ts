@@ -9,7 +9,7 @@ import {
   staffLocationRemoveController,
   staffLocationUpdateController,
   staffScheduleCreateController,
-} from '../controllers/admin/StaffSchedule.controller.js';
+} from '../controllers/staff/StaffSchedule.controller.js';
 import { LocationModel } from '../models/LocationModel.js';
 import { normalizeShiftDays, StaffScheduleModel } from '../models/StaffScheduleModel.js';
 

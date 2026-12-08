@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import PresensiFeedback, { consumePresensiFeedbackFlash, type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import styles from '../../../styles/PresensiPage.module.css';
 
 type ShiftInfo = {
@@ -135,12 +136,108 @@ function statusPillClass(status: string): string {
   return styles.toneOff;
 }
 
-function Icon({ name }: { name: 'in' | 'out' | 'count' | 'camera' | 'calendar' | 'photo' }) {
+type CameraStageConfig = {
+  tone: 'default' | 'success' | 'warning' | 'danger' | 'muted';
+  icon: 'camera' | 'check' | 'warning';
+  title: string;
+  subtitle: string;
+  mode: 'navigate' | 'missed_checkout' | 'static';
+};
+
+function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
+  if (data.missedCheckout) {
+    return {
+      tone: 'warning',
+      icon: 'camera',
+      title: 'Anda belum presensi pulang kemarin! Lakukan presensi pulang susulan dengan kesempatan maksimal H+1.',
+      subtitle: 'Klik kartu ini atau tombol Selesaikan H+1 untuk mencatat kepulangan kemarin.',
+      mode: 'missed_checkout',
+    };
+  }
+
+  const status = data.today.status;
+  if (status === 'Hadir' || status === 'Hadir (Telat)') {
+    return {
+      tone: 'success',
+      icon: 'check',
+      title: 'Anda sudah presensi masuk',
+      subtitle: `Presensi hari ini tercatat (${status}).`,
+      mode: 'static',
+    };
+  }
+
+  if (status === 'Belum Presensi Pulang') {
+    return {
+      tone: 'warning',
+      icon: 'camera',
+      title: 'Anda Belum Presensi Pulang!',
+      subtitle: 'Lakukan Pemotretan wajah untuk Presensi',
+      mode: 'navigate',
+    };
+  }
+
+  if (status === 'Tidak Hadir') {
+    return {
+      tone: 'danger',
+      icon: 'warning',
+      title: 'Anda tidak melakukan presensi hari ini, Anda dinyatakan tidak hadir.',
+      subtitle: 'Batas waktu sesi presensi hari ini telah berakhir.',
+      mode: 'static',
+    };
+  }
+
+  if (status === 'Belum Presensi' && data.today.is_open_today) {
+    return {
+      tone: 'default',
+      icon: 'camera',
+      title: 'Anda Belum Presensi Masuk!',
+      subtitle: 'Lakukan Pemotretan wajah untuk Presensi',
+      mode: 'navigate',
+    };
+  }
+
+  if (status === 'Izin') {
+    return {
+      tone: 'muted',
+      icon: 'check',
+      title: `Status hari ini: ${data.today.leave_type ?? 'Izin'} disetujui`,
+      subtitle: data.today.leave_reason ?? 'Pengajuan izin Anda telah disetujui.',
+      mode: 'static',
+    };
+  }
+
+  return {
+    tone: 'muted',
+    icon: 'camera',
+    title: data.today.active_shift ? 'Hari ini di luar jadwal operasional shift' : 'Belum ada shift aktif',
+    subtitle: 'Kamera presensi dibuka pada hari operasional shift aktif.',
+    mode: 'static',
+  };
+}
+
+function Icon({ name }: { name: 'in' | 'out' | 'count' | 'camera' | 'calendar' | 'photo' | 'check' | 'warning' }) {
   if (name === 'camera') {
     return (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
         <circle cx="12" cy="13" r="3.4" />
+      </svg>
+    );
+  }
+  if (name === 'check') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.2" />
+        <path d="m8.2 12.3 2.5 2.5 5.1-5.2" />
+      </svg>
+    );
+  }
+  if (name === 'warning') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M10.3 3.9 2.3 18a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z" />
+        <path d="M12 9.2v4.6" />
+        <path d="M12 17h.01" />
       </svg>
     );
   }
@@ -172,7 +269,7 @@ export default function PesertaPresensiPage() {
   const [data, setData] = useState<PresensiOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedbackNotice, setFeedbackNotice] = useState<PresensiFeedbackNotice | null>(() => consumePresensiFeedbackFlash());
   const [missedSubmitting, setMissedSubmitting] = useState(false);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<{ title: string; url: string } | null>(null);
   const monthInputRef = useRef<HTMLInputElement>(null);
@@ -214,10 +311,15 @@ export default function PesertaPresensiPage() {
     return rows.filter((item) => item.status === statusFilter);
   }, [data?.history, statusFilter]);
 
+  const cameraStageConfig = useMemo(
+    () => (data ? resolveCameraStageConfig(data) : null),
+    [data],
+  );
+
   async function submitMissedCheckout() {
     if (!data?.missedCheckout) return;
     setError('');
-    setFeedback('');
+    setFeedbackNotice(null);
 
     const sendRequest = async (coords?: { latitude: number; longitude: number }) => {
       setMissedSubmitting(true);
@@ -236,7 +338,13 @@ export default function PesertaPresensiPage() {
         if (!response.ok) {
           throw new Error(typeof json.message === 'string' ? json.message : 'Presensi pulang susulan gagal diproses.');
         }
-        setFeedback(`Presensi pulang susulan untuk ${formatDate(data.missedCheckout!.work_date)} berhasil dicatat.`);
+        const workDateLabel = formatDate(data.missedCheckout!.work_date);
+        setFeedbackNotice({
+          title: 'Presensi Berhasil',
+          kicker: 'PULANG SUSULAN H+1',
+          message: `Presensi pulang susulan untuk ${workDateLabel} berhasil tercatat.`,
+          detail: workDateLabel,
+        });
         await loadOverview(month);
       } catch (reason) {
         setError(reason instanceof Error ? reason.message : 'Presensi pulang susulan gagal diproses.');
@@ -339,98 +447,151 @@ export default function PesertaPresensiPage() {
           </article>
         </section>
 
-        {feedback && <p className={styles.feedbackSuccess} role="status">{feedback}</p>}
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
-        {actionMode ? (
+        {data && cameraStageConfig && (
           <section className={styles.card} aria-label="Formulir presensi hari ini">
             <div className={styles.cardHeading}>
               <div>
                 <span className={styles.kicker}>Kamera Presensi</span>
                 <h2>Presensi dengan kamera</h2>
               </div>
-              {actionMode === 'check_out' && data?.today.check_in_at && (
+              {actionMode === 'check_out' && data.today.check_in_at ? (
                 <span className={`${styles.statusPill} ${styles.toneOk}`}>
                   Masuk {formatClock(data.today.check_in_at)}
                 </span>
-              )}
+              ) : !actionMode ? (
+                <span className={`${styles.statusPill} ${statusPillClass(data.today.status)}`}>
+                  {data.today.status}
+                </span>
+              ) : null}
             </div>
 
             <div className={styles.cameraWorkspace}>
-              <div className={styles.cameraStage}>
-                <a
-                  className={styles.cameraPromptButton}
-                  href="/peserta/kamera-presensi"
-                  aria-label="Buka halaman kamera presensi"
-                >
-                  <span className={styles.cameraPromptIcon}>
-                    <Icon name="camera" />
+              <div
+                className={`${styles.cameraStage} ${
+                  cameraStageConfig.tone === 'success'
+                    ? styles.cameraStageSuccess
+                    : cameraStageConfig.tone === 'warning'
+                      ? styles.cameraStageWarning
+                      : cameraStageConfig.tone === 'danger'
+                        ? styles.cameraStageDanger
+                        : cameraStageConfig.tone === 'muted'
+                          ? styles.cameraStageMuted
+                          : ''
+                }`}
+              >
+                {cameraStageConfig.mode === 'navigate' ? (
+                  <a
+                    className={styles.cameraPromptButton}
+                    href="/peserta/kamera-presensi"
+                    aria-label={cameraStageConfig.title}
+                  >
+                    <span
+                      className={`${styles.cameraPromptIcon} ${
+                        cameraStageConfig.tone === 'warning' ? styles.cameraPromptIconWarning : ''
+                      }`}
+                    >
+                      <Icon name={cameraStageConfig.icon} />
+                    </span>
+                    <strong
+                      className={cameraStageConfig.tone === 'warning' ? styles.cameraPromptTitleWarning : undefined}
+                    >
+                      {cameraStageConfig.title}
+                    </strong>
+                    <span>{cameraStageConfig.subtitle}</span>
+                  </a>
+                ) : cameraStageConfig.mode === 'missed_checkout' ? (
+                  <button
+                    type="button"
+                    className={styles.cameraPromptButton}
+                    disabled={missedSubmitting}
+                    onClick={() => void submitMissedCheckout()}
+                    aria-label={cameraStageConfig.title}
+                  >
+                    <span className={`${styles.cameraPromptIcon} ${styles.cameraPromptIconWarning}`}>
+                      <Icon name={cameraStageConfig.icon} />
+                    </span>
+                    <strong className={styles.cameraPromptTitleWarning}>{cameraStageConfig.title}</strong>
+                    <span>{missedSubmitting ? 'Memproses presensi pulang susulan...' : cameraStageConfig.subtitle}</span>
+                  </button>
+                ) : (
+                  <div className={styles.cameraPromptStatic} role="status">
+                    <span
+                      className={`${styles.cameraPromptIcon} ${
+                        cameraStageConfig.tone === 'success'
+                          ? styles.cameraPromptIconSuccess
+                          : cameraStageConfig.tone === 'danger'
+                            ? styles.cameraPromptIconDanger
+                            : styles.cameraPromptIconMuted
+                      }`}
+                    >
+                      <Icon name={cameraStageConfig.icon} />
+                    </span>
+                    <strong
+                      className={
+                        cameraStageConfig.tone === 'success'
+                          ? styles.cameraPromptTitleSuccess
+                          : cameraStageConfig.tone === 'danger'
+                            ? styles.cameraPromptTitleDanger
+                            : styles.cameraPromptTitleMuted
+                      }
+                    >
+                      {cameraStageConfig.title}
+                    </strong>
+                    <span>{cameraStageConfig.subtitle}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {!actionMode && (
+              <div className={styles.receiptRow}>
+                <div className={styles.receiptCopy}>
+                  <strong>Masuk {formatClock(data.today.check_in_at)} · Pulang {formatClock(data.today.check_out_at)}</strong>
+                  <span>
+                    {data.today.is_late
+                      ? `Terlambat ${data.today.late_minutes} menit (${data.today.late_reason ?? '-'})`
+                      : data.today.leave_reason
+                        ? `${data.today.leave_type ?? 'Izin'}: ${data.today.leave_reason}`
+                        : data.today.checkout_outside_radius
+                          ? 'Presensi pulang dari luar area kantor diizinkan oleh kebijakan shift.'
+                          : 'Catatan sesi kerja hari ini tersimpan pada server.'}
                   </span>
-                  <strong>
-                    {actionMode === 'check_in' ? 'Anda Belum Presensi Masuk!' : 'Anda Belum Presensi Pulang!'}
-                  </strong>
-                  <span>Lakukan Pemotretan wajah untuk Presensi</span>
-                </a>
-              </div>
-            </div>
-          </section>
-        ) : data ? (
-          <section className={styles.card}>
-            <div className={styles.cardHeading}>
-              <div>
-                <span className={styles.kicker}>SESI HARI INI</span>
-                <h2>Ringkasan sesi {formatDate(data.today.work_date)}</h2>
-              </div>
-              <span className={`${styles.statusPill} ${statusPillClass(data.today.status)}`}>
-                {data.today.status}
-              </span>
-            </div>
-
-            <div className={styles.receiptRow}>
-              <div className={styles.receiptCopy}>
-                <strong>Masuk {formatClock(data.today.check_in_at)} · Pulang {formatClock(data.today.check_out_at)}</strong>
-                <span>
-                  {data.today.is_late
-                    ? `Terlambat ${data.today.late_minutes} menit (${data.today.late_reason ?? '-'})`
-                    : data.today.leave_reason
-                      ? `${data.today.leave_type ?? 'Izin'}: ${data.today.leave_reason}`
-                      : data.today.checkout_outside_radius
-                        ? 'Presensi pulang dari luar area kantor diizinkan oleh kebijakan shift.'
-                        : 'Catatan sesi kerja hari ini tersimpan pada server.'}
-                </span>
-              </div>
-
-              {(data.today.check_in_photo_id || data.today.check_out_photo_id) && (
-                <div className={styles.photoButtons}>
-                  {data.today.check_in_photo_id && (
-                    <button
-                      type="button"
-                      className={styles.photoLinkButton}
-                      onClick={() => setPreviewPhotoUrl({
-                        title: 'Bukti Foto Masuk Hari Ini',
-                        url: `/api/peserta/presensi/photos/${data.today.check_in_photo_id}`,
-                      })}
-                    >
-                      Lihat foto masuk
-                    </button>
-                  )}
-                  {data.today.check_out_photo_id && (
-                    <button
-                      type="button"
-                      className={styles.photoLinkButton}
-                      onClick={() => setPreviewPhotoUrl({
-                        title: 'Bukti Foto Pulang Hari Ini',
-                        url: `/api/peserta/presensi/photos/${data.today.check_out_photo_id}`,
-                      })}
-                    >
-                      Lihat foto pulang
-                    </button>
-                  )}
                 </div>
-              )}
-            </div>
+
+                {(data.today.check_in_photo_id || data.today.check_out_photo_id) && (
+                  <div className={styles.photoButtons}>
+                    {data.today.check_in_photo_id && (
+                      <button
+                        type="button"
+                        className={styles.photoLinkButton}
+                        onClick={() => setPreviewPhotoUrl({
+                          title: 'Bukti Foto Masuk Hari Ini',
+                          url: `/api/peserta/presensi/photos/${data.today.check_in_photo_id}`,
+                        })}
+                      >
+                        Lihat foto masuk
+                      </button>
+                    )}
+                    {data.today.check_out_photo_id && (
+                      <button
+                        type="button"
+                        className={styles.photoLinkButton}
+                        onClick={() => setPreviewPhotoUrl({
+                          title: 'Bukti Foto Pulang Hari Ini',
+                          url: `/api/peserta/presensi/photos/${data.today.check_out_photo_id}`,
+                        })}
+                      >
+                        Lihat foto pulang
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
           </section>
-        ) : null}
+        )}
 
         <section className={styles.card} aria-label="Riwayat presensi peserta">
           <div className={styles.cardHeading}>
@@ -624,6 +785,15 @@ export default function PesertaPresensiPage() {
             <img className={styles.modalImage} src={previewPhotoUrl.url} alt={previewPhotoUrl.title} />
           </section>
         </div>
+      )}
+      {feedbackNotice && (
+        <PresensiFeedback
+          title={feedbackNotice.title}
+          kicker={feedbackNotice.kicker}
+          message={feedbackNotice.message}
+          detail={feedbackNotice.detail}
+          onClose={() => setFeedbackNotice(null)}
+        />
       )}
     </UsersPageShell>
   );

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
+import { savePresensiFeedbackFlash } from '../../../components/PresensiFeedback';
 import logoIcon from '../../../assets/icons/logo-sementara.svg';
 import styles from '../../../styles/KameraPresensiPage.module.css';
 
@@ -13,6 +14,8 @@ type ShiftInfo = {
   allow_checkout_outside_radius: boolean;
   alamat: string;
   radius_meters: string;
+  location_latitude?: string;
+  location_longitude?: string;
 };
 
 type PresensiOverviewResponse = {
@@ -65,7 +68,23 @@ function navigateToPresensi() {
   window.scrollTo({ top: 0, behavior: 'auto' });
 }
 
-function Icon({ name }: { name: 'back' | 'camera' | 'flip' | 'pin' | 'check' | 'retry' }) {
+function calculateDistanceMeters(
+  origin: { latitude: number; longitude: number },
+  target: { latitude: number; longitude: number },
+): number {
+  const earthRadiusMeters = 6_371_000;
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(target.latitude - origin.latitude);
+  const dLon = toRad(target.longitude - origin.longitude);
+  const lat1 = toRad(origin.latitude);
+  const lat2 = toRad(target.latitude);
+  const haversine =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  return earthRadiusMeters * 2 * Math.atan2(Math.sqrt(haversine), Math.sqrt(1 - haversine));
+}
+
+function Icon({ name }: { name: 'back' | 'camera' | 'flip' | 'pin' | 'checkCircle' | 'alertCircle' | 'send' }) {
   if (name === 'back') {
     return (
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -97,17 +116,26 @@ function Icon({ name }: { name: 'back' | 'camera' | 'flip' | 'pin' | 'check' | '
       </svg>
     );
   }
-  if (name === 'retry') {
+  if (name === 'checkCircle') {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-        <polyline points="3 3 3 8 8 8" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="m8.5 12.3 2.3 2.3 4.8-4.8" />
+      </svg>
+    );
+  }
+  if (name === 'alertCircle') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="9.5" />
+        <path d="M12 8v5" />
+        <path d="M12 16.2h.01" />
       </svg>
     );
   }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M20 6 9 17l-5-5" />
+    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12 2-12 2 .1 6.4Z" />
     </svg>
   );
 }
@@ -296,6 +324,7 @@ export default function PesertaKameraPresensiPage() {
   }, []);
 
   function capturePhoto() {
+    if (checkoutWindowInfo.notStarted) return;
     const video = videoRef.current;
     const canvas = canvasRef.current;
     if (!video || !canvas || video.videoWidth === 0 || video.videoHeight === 0) {
@@ -330,7 +359,7 @@ export default function PesertaKameraPresensiPage() {
   const showLateField = Boolean(photoDataUrl) && actionMode === 'check_in' && (estimatedLate || requireLateReason);
 
   async function submitAttendance() {
-    if (!actionMode || !photoDataUrl) return;
+    if (!actionMode || !photoDataUrl || checkoutWindowInfo.notStarted) return;
     setSubmitError('');
 
     if (showLateField && !lateReason.trim()) {
@@ -373,6 +402,31 @@ export default function PesertaKameraPresensiPage() {
         throw new Error(typeof json.message === 'string' ? json.message : 'Presensi gagal disimpan.');
       }
 
+      const attendance = json?.attendance as {
+        occurred_at?: string;
+        is_late?: boolean;
+        late_minutes?: number;
+        within_radius?: boolean;
+        checkout_outside_radius?: boolean;
+      } | undefined;
+      const recordedClock = attendance?.occurred_at ? formatWibClock(new Date(attendance.occurred_at)) : formatWibClock(new Date());
+      const statusDetail = actionMode === 'check_in'
+        ? attendance?.is_late
+          ? `${recordedClock} · Hadir (Telat ${attendance.late_minutes ?? 0} menit)`
+          : `${recordedClock} · Dalam Area Presensi`
+        : attendance?.checkout_outside_radius
+          ? `${recordedClock} · Pulang Di Luar Area`
+          : `${recordedClock} · Dalam Area Kantor`;
+
+      savePresensiFeedbackFlash({
+        title: 'Presensi Berhasil',
+        kicker: actionMode === 'check_in' ? 'PRESENSI MASUK' : 'PRESENSI PULANG',
+        message: actionMode === 'check_in'
+          ? 'Presensi masuk Anda hari ini telah tercatat pada sistem SIGMA.'
+          : 'Presensi pulang Anda hari ini telah tercatat pada sistem SIGMA.',
+        detail: statusDetail,
+      });
+
       stopCameraStream();
       navigateToPresensi();
     } catch (reason) {
@@ -387,15 +441,80 @@ export default function PesertaKameraPresensiPage() {
     navigateToPresensi();
   }
 
+  const isReviewMode = Boolean(photoDataUrl);
   const pageModeLabel = actionMode === 'check_out' ? 'Presensi Pulang' : 'Presensi Masuk';
   const shiftLabel = data?.today.active_shift?.nama_shift ?? '-';
-  const locationStatusText = !photoDataUrl
-    ? 'Lokasi foto diambil setelah foto diambil'
-    : geoLoading
-      ? 'Mengambil koordinat lokasi GPS...'
-      : geo
-        ? `Lokasi foto tercatat (akurasi ±${Math.round(geo.accuracyMeters)} m)`
-        : geoError || 'Lokasi GPS belum tercatat';
+  const checkoutWindowInfo = useMemo(() => {
+    if (actionMode !== 'check_out' || !data?.today.active_shift) {
+      return { notStarted: false, startTimeLabel: '' };
+    }
+    const endShift = data.today.active_shift.end_shift;
+    const normalizedEnd = endShift.length === 5 ? `${endShift}:00` : endShift.slice(0, 8);
+    const startMs = new Date(`${data.today.work_date}T${normalizedEnd}+07:00`).getTime();
+    return {
+      notStarted: !Number.isNaN(startMs) && nowClock.getTime() < startMs,
+      startTimeLabel: normalizedEnd.slice(0, 5),
+    };
+  }, [actionMode, data, nowClock]);
+  const locationSummary = useMemo(() => {
+    if (!photoDataUrl) {
+      return {
+        tone: 'neutral' as const,
+        headline: 'Lokasi foto diambil setelah foto diambil',
+        detail: '',
+        badge: '',
+      };
+    }
+    if (geoLoading) {
+      return {
+        tone: 'neutral' as const,
+        headline: 'Memeriksa lokasi presensi...',
+        detail: 'Mengambil koordinat GPS perangkat saat ini.',
+        badge: 'Memeriksa Lokasi',
+      };
+    }
+    if (geoError || !geo) {
+      return {
+        tone: 'danger' as const,
+        headline: 'Lokasi GPS belum terbaca',
+        detail: geoError || 'Aktifkan izin lokasi untuk mengirim presensi.',
+        badge: 'Lokasi Belum Terbaca',
+      };
+    }
+    const shift = data?.today.active_shift;
+    const officeLat = shift?.location_latitude !== undefined ? Number(shift.location_latitude) : Number.NaN;
+    const officeLon = shift?.location_longitude !== undefined ? Number(shift.location_longitude) : Number.NaN;
+    const radiusMeters = shift ? Number(shift.radius_meters) : Number.NaN;
+    if (!Number.isFinite(officeLat) || !Number.isFinite(officeLon) || !Number.isFinite(radiusMeters)) {
+      return {
+        tone: 'success' as const,
+        headline: 'Lokasi foto tercatat',
+        detail: `Koordinat perangkat tercatat (akurasi ±${Math.round(geo.accuracyMeters)} m)`,
+        badge: 'Lokasi Tercatat',
+      };
+    }
+    const distance = calculateDistanceMeters(
+      { latitude: geo.latitude, longitude: geo.longitude },
+      { latitude: officeLat, longitude: officeLon },
+    );
+    if (distance <= radiusMeters) {
+      return {
+        tone: 'success' as const,
+        headline: 'Lokasi Di Area kantor',
+        detail: 'Lokasi sudah sesuai di area kantor',
+        badge: 'Dalam Area Presensi',
+      };
+    }
+    const allowedOutside = actionMode === 'check_out' && Boolean(shift?.allow_checkout_outside_radius);
+    return {
+      tone: allowedOutside ? ('warning' as const) : ('danger' as const),
+      headline: 'Lokasi Di Luar Area Kantor',
+      detail: allowedOutside
+        ? `Jarak ±${Math.round(distance)} m dari kantor (pulang luar kantor diizinkan)`
+        : `Jarak ±${Math.round(distance)} m melebihi batas radius ${Math.round(radiusMeters)} m`,
+      badge: allowedOutside ? 'Di Luar Area (Diizinkan)' : 'Di Luar Area Presensi',
+    };
+  }, [actionMode, data, geo, geoError, geoLoading, photoDataUrl]);
 
   return (
     <UsersPageShell
@@ -467,7 +586,10 @@ export default function PesertaKameraPresensiPage() {
             <div className={styles.cameraColumn}>
               <div className={styles.viewfinderFrame}>
                 {photoDataUrl ? (
-                  <img className={styles.photoPreview} src={photoDataUrl} alt="Pratinjau foto bukti presensi" />
+                  <>
+                    <span className={styles.previewBadge}>Pratinjau Foto</span>
+                    <img className={styles.photoPreview} src={photoDataUrl} alt="Pratinjau foto bukti presensi" />
+                  </>
                 ) : (
                   <video
                     ref={videoRef}
@@ -517,44 +639,117 @@ export default function PesertaKameraPresensiPage() {
 
                 <canvas ref={canvasRef} className={styles.hiddenCanvas} />
               </div>
+
+              {isReviewMode && (
+                <div className={styles.retakeRow}>
+                  <button
+                    type="button"
+                    className={styles.retakeButton}
+                    onClick={() => void startCamera(facingMode)}
+                    disabled={submitting}
+                  >
+                    Ambil Ulang
+                  </button>
+                </div>
+              )}
             </div>
 
             <div className={styles.panelColumn}>
               <div className={styles.intro}>
                 <p className={styles.dateText}>{formatFullJakartaDate(data?.today_date)}</p>
                 <h1 id="kamera-presensi-heading" className={styles.pageTitle}>
-                  Ambil Foto Presensi
+                  {isReviewMode ? 'Periksa Foto' : `Ambil Foto ${pageModeLabel}`}
                 </h1>
-                <p className={styles.subtitle}>Pastikan wajah terlihat jelas</p>
+                <p className={styles.subtitle}>
+                  {isReviewMode ? 'Pastikan foto sudah jelas sebelum dikirim.' : 'Pastikan wajah terlihat jelas'}
+                </p>
               </div>
 
-              <div className={styles.metaCard}>
-                <div className={styles.metaGrid}>
-                  <div className={styles.metaCell}>
+              {!isReviewMode ? (
+                <div className={styles.metaCard}>
+                  <div className={styles.metaGrid}>
+                    <div className={styles.metaCell}>
+                      <span className={styles.metaLabel}>Waktu Saat ini</span>
+                      <strong className={styles.metaValue}>{formatWibClock(nowClock)}</strong>
+                    </div>
+                    <div className={`${styles.metaCell} ${styles.metaCellWithDivider}`}>
+                      <span className={styles.metaLabel}>Jadwal :</span>
+                      <strong className={styles.metaValue}>{shiftLabel}</strong>
+                    </div>
+                  </div>
+                  <div className={styles.locationRow}>
+                    <span className={styles.locationIcon}>
+                      <Icon name="pin" />
+                    </span>
+                    <span>{locationSummary.headline}</span>
+                  </div>
+                </div>
+              ) : (
+                <div className={styles.metaCard}>
+                  <div className={styles.reviewTimeBlock}>
                     <span className={styles.metaLabel}>Waktu Saat ini</span>
                     <strong className={styles.metaValue}>{formatWibClock(nowClock)}</strong>
                   </div>
-                  <div className={`${styles.metaCell} ${styles.metaCellWithDivider}`}>
-                    <span className={styles.metaLabel}>Jadwal :</span>
-                    <strong className={styles.metaValue}>{shiftLabel}</strong>
+                  <div className={styles.reviewLocationBlock}>
+                    <span className={styles.reviewSectionTitle}>Lokasi Presensi</span>
+                    <div
+                      className={`${styles.reviewLocationStatus} ${
+                        locationSummary.tone === 'success'
+                          ? styles.statusToneSuccess
+                          : locationSummary.tone === 'warning'
+                            ? styles.statusToneWarning
+                            : locationSummary.tone === 'danger'
+                              ? styles.statusToneDanger
+                              : ''
+                      }`}
+                    >
+                      <span className={styles.reviewLocationIcon}>
+                        <Icon name={locationSummary.tone === 'danger' || locationSummary.tone === 'warning' ? 'alertCircle' : 'checkCircle'} />
+                      </span>
+                      <div className={styles.reviewLocationCopy}>
+                        <strong>{locationSummary.headline}</strong>
+                        {locationSummary.detail && <span>{locationSummary.detail}</span>}
+                      </div>
+                      {geoError && !geoLoading && (
+                        <button
+                          type="button"
+                          className={styles.locationRetry}
+                          onClick={() => void requestGeoSample().catch(() => undefined)}
+                        >
+                          Coba Lagi
+                        </button>
+                      )}
+                    </div>
+                    {locationSummary.badge && (
+                      <span
+                        className={`${styles.locationPill} ${
+                          locationSummary.tone === 'success'
+                            ? styles.locationPillSuccess
+                            : locationSummary.tone === 'warning'
+                              ? styles.locationPillWarning
+                              : locationSummary.tone === 'danger'
+                                ? styles.locationPillDanger
+                                : styles.locationPillNeutral
+                        }`}
+                      >
+                        {locationSummary.badge}
+                      </span>
+                    )}
                   </div>
                 </div>
-                <div className={styles.locationRow}>
-                  <span className={styles.locationIcon}>
-                    <Icon name="pin" />
+              )}
+
+              {checkoutWindowInfo.notStarted && (
+                <div className={styles.checkoutNoticeCard} role="status" aria-live="polite">
+                  <span className={styles.checkoutNoticeBadge}>
+                    <Icon name="alertCircle" />
+                    <span>Presensi pulang belum dimulai</span>
                   </span>
-                  <span>{locationStatusText}</span>
-                  {photoDataUrl && geoError && !geoLoading && (
-                    <button
-                      type="button"
-                      className={styles.locationRetry}
-                      onClick={() => void requestGeoSample().catch(() => undefined)}
-                    >
-                      Coba Lagi
-                    </button>
-                  )}
+                  <small className={styles.checkoutNoticeHint}>
+                    Jadwal presensi pulang dimulai pukul {checkoutWindowInfo.startTimeLabel} WIB.
+                  </small>
                 </div>
-              </div>
+              )}
 
               {(cameraError || submitError) && (
                 <p className={styles.feedbackError} role="alert">{submitError || cameraError}</p>
@@ -577,41 +772,33 @@ export default function PesertaKameraPresensiPage() {
               )}
 
               <div className={styles.actionFooter}>
-                <div className={styles.actionButtons}>
-                  {!photoDataUrl ? (
+                {!isReviewMode ? (
+                  <div className={styles.actionButtons}>
                     <button
                       type="button"
                       className={styles.primaryButton}
                       onClick={capturePhoto}
-                      disabled={!cameraActive}
+                      disabled={!cameraActive || checkoutWindowInfo.notStarted}
                     >
                       <Icon name="camera" />
                       <span>Ambil Foto</span>
                     </button>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        className={styles.primaryButton}
-                        onClick={() => void submitAttendance()}
-                        disabled={submitting || geoLoading}
-                        aria-busy={submitting}
-                      >
-                        <Icon name="check" />
-                        <span>{submitting ? 'Mengirim Presensi...' : 'Konfirmasi & Kirim Presensi'}</span>
-                      </button>
-                      <button
-                        type="button"
-                        className={styles.secondaryButton}
-                        onClick={() => void startCamera(facingMode)}
-                        disabled={submitting}
-                      >
-                        <Icon name="retry" />
-                        <span>Foto Ulang</span>
-                      </button>
-                    </>
-                  )}
-                </div>
+                  </div>
+                ) : (
+                  <div className={styles.reviewActionGroup}>
+                    <p className={styles.captureHint}>Waktu presensi dicatat saat dikirim</p>
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => void submitAttendance()}
+                      disabled={submitting || geoLoading || checkoutWindowInfo.notStarted}
+                      aria-busy={submitting}
+                    >
+                      <span>{submitting ? 'Mengirim Presensi...' : 'Kirim Presensi'}</span>
+                      <Icon name="send" />
+                    </button>
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -622,7 +809,7 @@ export default function PesertaKameraPresensiPage() {
                   Batal
                 </button>
 
-                <p className={styles.footerNote}>Foto digunakan sebagai bukti presensi</p>
+                {!isReviewMode && <p className={styles.footerNote}>Foto digunakan sebagai bukti presensi</p>}
               </div>
             </div>
           </section>

@@ -4,9 +4,9 @@ import { loginController } from '../controllers/auth/Login.controller.js';
 import { logoutController } from '../controllers/auth/Logout.controller.js';
 import { userController } from '../controllers/admin/User.controller.js';
 import { dashboardStatsController } from '../controllers/admin/Dashboard.controller.js';
-import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/admin/StaffDashboard.controller.js';
-import { staffAttendanceCalendarController } from '../controllers/admin/StaffAttendanceCalendar.controller.js';
-import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
+import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
+import { staffAttendanceCalendarController } from '../controllers/staff/StaffAttendanceCalendar.controller.js';
+import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/staff/StaffParticipants.controller.js';
 import {
   staffLocationCreateController,
   staffLocationDetailController,
@@ -17,8 +17,9 @@ import {
   staffScheduleDeleteController,
   staffScheduleUpdateController,
   staffSchedulesController,
-} from '../controllers/admin/StaffSchedule.controller.js';
-import { adminInstitutPendidikanController, staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
+} from '../controllers/staff/StaffSchedule.controller.js';
+import { adminInstitutPendidikanController } from '../controllers/admin/InstitutPendidikan.controller.js';
+import { staffInstitutPendidikanController } from '../controllers/staff/StaffInstitutPendidikan.controller.js';
 import { pesertaMissedCheckoutStatusController, pesertaMissedCheckoutSubmitController } from '../controllers/peserta/MissedCheckout.controller.js';
 import {
   pesertaDashboardController,

@@ -233,6 +233,32 @@ export function evaluateVerificationLocation(input: {
   };
 }
 
+export function evaluateCheckOutWindow(input: {
+  checkOutAt: Date | string;
+  workDate: string;
+  endShift: string;
+}): { allowed: true; endTimeLabel: string } | { allowed: false; code: 'CHECKOUT_NOT_STARTED'; endTimeLabel: string; message: string } {
+  const normalizedEnd = input.endShift.length === 5 ? `${input.endShift}:00` : input.endShift.slice(0, 8);
+  const shiftEnd = new Date(`${input.workDate}T${normalizedEnd}+07:00`);
+  const checkOutDate = input.checkOutAt instanceof Date ? input.checkOutAt : new Date(input.checkOutAt);
+  const endTimeLabel = normalizedEnd.slice(0, 5);
+
+  if (Number.isNaN(shiftEnd.getTime()) || Number.isNaN(checkOutDate.getTime())) {
+    throw new Error('INVALID_CHECKOUT_TIMESTAMP');
+  }
+
+  if (checkOutDate.getTime() < shiftEnd.getTime()) {
+    return {
+      allowed: false,
+      code: 'CHECKOUT_NOT_STARTED',
+      endTimeLabel,
+      message: `Presensi pulang belum dimulai. Jadwal pulang dimulai pukul ${endTimeLabel} WIB.`,
+    };
+  }
+
+  return { allowed: true, endTimeLabel };
+}
+
 export function buildShiftPolicySnapshot(shift: Pick<
   ActiveShiftInfo,
   'shift_id' | 'nama_shift' | 'start_shift' | 'end_shift' | 'hari' | 'late_tolerance_minutes' | 'allow_checkout_outside_radius' | 'location_id' | 'radius_meters'

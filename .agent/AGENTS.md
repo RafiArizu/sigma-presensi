@@ -9,7 +9,7 @@ File ini adalah instruksi untuk AI Agent
 - Periksa Komponen yang tersedia sebelum membuat yang baru
 
 ## General Rules
-- Guanakan TypeScript
+- Gunakan TypeScript
 - Gunakan kembali komponen yang sudah ada
 - Tetapkan components modular
 - Ikuti struktur folder yang sudah ada

@@ -16,7 +16,8 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { jakartaToday } from '../services/accountCredentials.js';
-import { evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
+import { buildShiftPolicySnapshot, evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
+import { buildJakartaUtcTimestamp, ensureTodayWorkSessions } from '../services/DailyWorkSession.service.js';
 import { getParticipantEligibleMissedCheckout, type MissedCheckoutCandidate } from '../services/MissedCheckout.service.js';
 import { StaffScheduleModel, type ActiveShiftInfo, type StaffScheduleRow } from './StaffScheduleModel.js';
 import {
@@ -280,11 +281,19 @@ export const PesertaPortalModel = {
   },
 
   async getTodayState(participantUserId: number): Promise<ParticipantTodayState> {
-    const today = jakartaToday();
-    const [activeShift, sessionRows, approvedLeaveRows] = await Promise.all([
+    const now = new Date();
+    const today = jakartaToday(now);
+
+    const loadTodaySnapshot = async () => Promise.all([
       findActiveShiftWithCoords(),
       db
         .select({
+          wsStatus: workSessions.status,
+          shiftId: workSessions.shiftId,
+          locationId: workSessions.locationId,
+          policySnapshot: workSessions.policySnapshot,
+          startAtUtc: workSessions.startAtUtc,
+          endAtUtc: workSessions.endAtUtc,
           recordId: attendanceRecords.id,
           recordStatus: attendanceRecords.status,
           isLate: attendanceRecords.isLate,
@@ -302,6 +311,7 @@ export const PesertaPortalModel = {
         .leftJoin(attendancePhotos, eq(attendancePhotos.verificationId, attendance.verificationId))
         .where(and(eq(workSessions.participantUserId, participantUserId), eq(workSessions.workDate, today)))
         .groupBy(
+          workSessions.id,
           attendanceRecords.id,
           attendanceRecords.status,
           attendanceRecords.isLate,
@@ -327,6 +337,48 @@ export const PesertaPortalModel = {
         .orderBy(desc(absenceRequests.updatedAt))
         .limit(1),
     ]);
+
+    let [activeShift, sessionRows, approvedLeaveRows] = await loadTodaySnapshot();
+
+    const initialSession = sessionRows[0];
+    const initialLeave = approvedLeaveRows[0];
+    const needsSync = (() => {
+      if (!activeShift || !activeShift.is_open_today) {
+        return Boolean(
+          initialSession
+          && initialSession.wsStatus === 'planned'
+          && initialSession.recordStatus === 'not_started'
+          && !initialSession.checkInAt,
+        );
+      }
+      if (initialLeave) return false;
+      if (!initialSession) return true;
+      if (initialSession.wsStatus === 'completed' || initialSession.recordStatus === 'completed' || initialSession.checkOutAt) {
+        return false;
+      }
+      const targetStartMs = new Date(buildJakartaUtcTimestamp(today, activeShift.start_shift)).getTime();
+      const targetEndMs = new Date(buildJakartaUtcTimestamp(today, activeShift.end_shift)).getTime();
+      const targetPolicyJson = JSON.stringify(buildShiftPolicySnapshot(activeShift));
+      const scheduleChanged = (
+        initialSession.shiftId !== Number(activeShift.shift_id)
+        || new Date(initialSession.startAtUtc).getTime() !== targetStartMs
+        || new Date(initialSession.endAtUtc).getTime() !== targetEndMs
+      );
+      const metadataChanged = (
+        scheduleChanged
+        || initialSession.locationId !== Number(activeShift.location_id)
+        || JSON.stringify(initialSession.policySnapshot) !== targetPolicyJson
+      );
+      if (initialSession.wsStatus === 'cancelled') {
+        return targetEndMs > now.getTime() && scheduleChanged;
+      }
+      return metadataChanged;
+    })();
+
+    if (needsSync) {
+      await ensureTodayWorkSessions(now, { participantUserIds: [participantUserId] });
+      [activeShift, sessionRows, approvedLeaveRows] = await loadTodaySnapshot();
+    }
 
     const session = sessionRows[0];
     const leave = approvedLeaveRows[0];

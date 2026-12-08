@@ -21,6 +21,7 @@ import {
   buildShiftPolicySnapshot,
   calculateDistanceMeters,
   evaluateCheckInLateness,
+  evaluateCheckOutWindow,
   evaluateVerificationLocation,
   validateLateCheckInReason,
 } from './AttendancePolicy.service.js';
@@ -175,6 +176,18 @@ export async function submitParticipantAttendance(
       });
     }
     normalizedLateReason = lateReasonCheck.normalizedReason;
+  } else {
+    const checkOutWindow = evaluateCheckOutWindow({
+      checkOutAt: now,
+      workDate: today,
+      endShift: activeShift.end_shift,
+    });
+    if (!checkOutWindow.allowed) {
+      throw Object.assign(new Error(checkOutWindow.code), {
+        code: checkOutWindow.code,
+        message: checkOutWindow.message,
+      });
+    }
   }
 
   const storedPhoto = await savePrivatePhoto({
@@ -231,7 +244,11 @@ export async function submitParticipantAttendance(
       const existingSessions = await tx
         .select({
           id: workSessions.id,
+          shiftId: workSessions.shiftId,
+          locationId: workSessions.locationId,
+          policySnapshot: workSessions.policySnapshot,
           status: workSessions.status,
+          startAtUtc: workSessions.startAtUtc,
           endAtUtc: workSessions.endAtUtc,
         })
         .from(workSessions)
@@ -241,7 +258,14 @@ export async function submitParticipantAttendance(
         ))
         .limit(1);
 
-      let sessionId = existingSessions[0]?.id;
+      const targetShiftId = Number(activeShift.shift_id);
+      const targetLocationId = Number(activeShift.location_id);
+      const targetStartAtUtc = buildJakartaUtcTimestamp(today, activeShift.start_shift);
+      const targetEndAtUtc = buildJakartaUtcTimestamp(today, activeShift.end_shift);
+      const targetPolicySnapshot = buildShiftPolicySnapshot(activeShift);
+      const existingSession = existingSessions[0];
+      let sessionId = existingSession?.id;
+
       if (!sessionId) {
         if (input.action === 'check_out') {
           throw Object.assign(new Error('CHECKIN_REQUIRED'), {
@@ -252,13 +276,13 @@ export async function submitParticipantAttendance(
         const insertedSession = await tx
           .insert(workSessions)
           .values({
-            shiftId: Number(activeShift.shift_id),
+            shiftId: targetShiftId,
             participantUserId: input.participantUserId,
-            policySnapshot: buildShiftPolicySnapshot(activeShift),
-            locationId: Number(activeShift.location_id),
+            policySnapshot: targetPolicySnapshot,
+            locationId: targetLocationId,
             workDate: today,
-            startAtUtc: buildJakartaUtcTimestamp(today, activeShift.start_shift),
-            endAtUtc: buildJakartaUtcTimestamp(today, activeShift.end_shift),
+            startAtUtc: targetStartAtUtc,
+            endAtUtc: targetEndAtUtc,
             timezone: 'Asia/Jakarta',
             status: 'planned',
           })
@@ -303,6 +327,68 @@ export async function submitParticipantAttendance(
 
       if (!record) {
         throw new Error('ATTENDANCE_RECORD_UNAVAILABLE');
+      }
+
+      if (existingSession) {
+        const scheduleChanged = (
+          existingSession.shiftId !== targetShiftId
+          || new Date(existingSession.startAtUtc).getTime() !== new Date(targetStartAtUtc).getTime()
+          || new Date(existingSession.endAtUtc).getTime() !== new Date(targetEndAtUtc).getTime()
+        );
+        const metadataChanged = (
+          scheduleChanged
+          || existingSession.locationId !== targetLocationId
+          || JSON.stringify(existingSession.policySnapshot) !== JSON.stringify(targetPolicySnapshot)
+        );
+        const shiftStillOpen = new Date(targetEndAtUtc).getTime() > now.getTime();
+        const shouldReopenAbsent = (
+          input.action === 'check_in'
+          && existingSession.status === 'cancelled'
+          && (record.status === 'absent' || record.status === 'not_started')
+          && !record.effectiveCheckInAt
+          && !record.effectiveCheckOutAt
+          && scheduleChanged
+          && shiftStillOpen
+        );
+
+        if (shouldReopenAbsent) {
+          await tx
+            .update(workSessions)
+            .set({
+              shiftId: targetShiftId,
+              locationId: targetLocationId,
+              policySnapshot: targetPolicySnapshot,
+              startAtUtc: targetStartAtUtc,
+              endAtUtc: targetEndAtUtc,
+              status: 'planned',
+              updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+            })
+            .where(eq(workSessions.id, sessionId));
+
+          if (record.status !== 'not_started') {
+            await tx
+              .update(attendanceRecords)
+              .set({
+                status: 'not_started',
+                version: sql`${attendanceRecords.version} + 1`,
+                updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+              })
+              .where(eq(attendanceRecords.id, record.id));
+            record = { ...record, status: 'not_started' };
+          }
+        } else if (existingSession.status !== 'completed' && record.status !== 'absent' && metadataChanged) {
+          await tx
+            .update(workSessions)
+            .set({
+              shiftId: targetShiftId,
+              locationId: targetLocationId,
+              policySnapshot: targetPolicySnapshot,
+              startAtUtc: targetStartAtUtc,
+              endAtUtc: targetEndAtUtc,
+              updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+            })
+            .where(eq(workSessions.id, sessionId));
+        }
       }
 
       const hasCheckedIn = record.status === 'in_progress' || record.status === 'completed' || Boolean(record.effectiveCheckInAt);

@@ -90,7 +90,9 @@
 }
 
 .systemBannerActive {
-  border-left-color: var(--sigma-navy);
+  border-color: rgba(47, 139, 97, .28);
+  border-left-color: #2f8b61;
+  background: #d8f3e6;
 }
 
 .systemBannerInactive {
@@ -120,6 +122,10 @@
   font-weight: 800;
 }
 
+.systemBannerActive .systemBannerMark {
+  background: #1f6e4b;
+}
+
 .systemBannerInactive .systemBannerMark {
   background: #b87616;
 }
@@ -135,6 +141,10 @@
   font-size: .82rem;
   font-weight: 700;
   letter-spacing: .02em;
+}
+
+.systemBannerActive .systemBannerInfo strong {
+  color: #166847;
 }
 
 .systemBannerInfo span {
@@ -157,7 +167,8 @@
 }
 
 .systemPillOpen {
-  background: #d8f3e6;
+  border: 1px solid rgba(47, 139, 97, .22);
+  background: #edf9f3;
   color: #166847;
 }
 
