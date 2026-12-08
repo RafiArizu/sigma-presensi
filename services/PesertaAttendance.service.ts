@@ -8,8 +8,10 @@ import {
   attendanceRecordsInSigmaPresensi as attendanceRecords,
   auditEventsInSigmaPresensi as auditEvents,
   idempotencyRecordsInSigmaPresensi as idempotencyRecords,
+  locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
+  shiftsInSigmaPresensi as shifts,
   usersInSigmaPresensi as users,
   verificationInSigmaPresensi as verification,
   workSessionsInSigmaPresensi as workSessions,
@@ -116,20 +118,77 @@ export async function submitParticipantAttendance(
     }
   }
 
-  const activeShift = await findActiveShiftWithCoords();
-  if (!activeShift) {
-    throw Object.assign(new Error('ACTIVE_SHIFT_REQUIRED'), {
-      code: 'ACTIVE_SHIFT_REQUIRED',
-      message: 'Belum ada shift aktif yang ditetapkan oleh Staff Presensi.',
-    });
+  const ssotShift = await findActiveShiftWithCoords();
+  let resolvedShift = ssotShift;
+  let enforceCheckoutWindow = Boolean(ssotShift?.is_open_today);
+
+  if (input.action === 'check_in') {
+    if (!ssotShift) {
+      throw Object.assign(new Error('ACTIVE_SHIFT_REQUIRED'), {
+        code: 'ACTIVE_SHIFT_REQUIRED',
+        message: 'Belum ada shift aktif yang ditetapkan oleh Staff Presensi.',
+      });
+    }
+    if (!ssotShift.is_open_today) {
+      throw Object.assign(new Error('SHIFT_CLOSED_TODAY'), {
+        code: 'SHIFT_CLOSED_TODAY',
+        message: `Shift "${ssotShift.nama_shift}" tidak beroperasi pada hari ini.`,
+      });
+    }
+  } else if (!resolvedShift) {
+    const sessionShiftRows = await db
+      .select({
+        shiftId: shifts.id,
+        namaShift: shifts.namaShift,
+        startShift: shifts.startShift,
+        endShift: shifts.endShift,
+        hari: shifts.hari,
+        lateToleranceMinutes: shifts.lateToleranceMinutes,
+        allowCheckoutOutsideRadius: shifts.allowCheckoutOutsideRadius,
+        locationId: locations.id,
+        alamat: locations.alamat,
+        radiusMeters: locations.radiusMeters,
+        locationLatitude: locations.latitude,
+        locationLongitude: locations.longitude,
+      })
+      .from(workSessions)
+      .innerJoin(shifts, eq(shifts.id, workSessions.shiftId))
+      .innerJoin(locations, eq(locations.id, workSessions.locationId))
+      .where(and(
+        eq(workSessions.participantUserId, input.participantUserId),
+        eq(workSessions.workDate, today),
+      ))
+      .limit(1);
+
+    const fallbackRow = sessionShiftRows[0];
+    if (!fallbackRow) {
+      throw Object.assign(new Error('ACTIVE_SHIFT_REQUIRED'), {
+        code: 'ACTIVE_SHIFT_REQUIRED',
+        message: 'Belum ada shift aktif yang ditetapkan oleh Staff Presensi.',
+      });
+    }
+
+    resolvedShift = {
+      shift_id: String(fallbackRow.shiftId),
+      nama_shift: fallbackRow.namaShift,
+      start_shift: fallbackRow.startShift,
+      end_shift: fallbackRow.endShift,
+      hari: fallbackRow.hari as never,
+      late_tolerance_minutes: Number(fallbackRow.lateToleranceMinutes ?? 5),
+      allow_checkout_outside_radius: Boolean(fallbackRow.allowCheckoutOutsideRadius ?? true),
+      shift_status: 'Non Aktif',
+      location_id: String(fallbackRow.locationId),
+      alamat: fallbackRow.alamat,
+      radius_meters: fallbackRow.radiusMeters,
+      is_open_today: false,
+      today_day: today,
+      location_latitude: fallbackRow.locationLatitude,
+      location_longitude: fallbackRow.locationLongitude,
+    };
+    enforceCheckoutWindow = false;
   }
 
-  if (!activeShift.is_open_today) {
-    throw Object.assign(new Error('SHIFT_CLOSED_TODAY'), {
-      code: 'SHIFT_CLOSED_TODAY',
-      message: `Shift "${activeShift.nama_shift}" tidak beroperasi pada hari ini.`,
-    });
-  }
+  const activeShift = resolvedShift!;
 
   const distanceMeters = calculateDistanceMeters(
     {
@@ -176,7 +235,7 @@ export async function submitParticipantAttendance(
       });
     }
     normalizedLateReason = lateReasonCheck.normalizedReason;
-  } else {
+  } else if (enforceCheckoutWindow) {
     const checkOutWindow = evaluateCheckOutWindow({
       checkOutAt: now,
       workDate: today,
@@ -376,7 +435,7 @@ export async function submitParticipantAttendance(
               .where(eq(attendanceRecords.id, record.id));
             record = { ...record, status: 'not_started' };
           }
-        } else if (existingSession.status !== 'completed' && record.status !== 'absent' && metadataChanged) {
+        } else if (existingSession.status !== 'completed' && (record.status !== 'absent' || input.action === 'check_out') && metadataChanged) {
           await tx
             .update(workSessions)
             .set({

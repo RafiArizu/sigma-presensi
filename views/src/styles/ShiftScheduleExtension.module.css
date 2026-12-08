@@ -154,6 +154,199 @@
   letter-spacing: .02em;
 }
 
+.shiftSwitcher {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.shiftSwitcherTrigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: #fff;
+  font-size: .74rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+
+.shiftSwitcherTriggerActive {
+  border: 1px solid rgba(22, 104, 71, .28);
+  color: #166847;
+}
+
+.shiftSwitcherTriggerActive:hover:not(:disabled) {
+  border-color: #1f6e4b;
+  background: #edf9f3;
+}
+
+.shiftSwitcherTriggerInactive {
+  border: 1px solid rgba(184, 118, 22, .38);
+  color: #875208;
+}
+
+.shiftSwitcherTriggerInactive:hover:not(:disabled) {
+  border-color: #b87616;
+  background: #fdf8ee;
+}
+
+.shiftSwitcherTrigger:focus-visible {
+  outline: 3px solid rgba(44, 88, 162, .28);
+  outline-offset: 2px;
+}
+
+.shiftSwitcherTrigger:disabled {
+  opacity: .65;
+  cursor: not-allowed;
+}
+
+.shiftSwitcherChevron {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  transition: transform 140ms ease;
+}
+
+.shiftSwitcherChevronOpen {
+  transform: rotate(180deg);
+}
+
+.shiftSwitcherMenu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 25;
+  display: grid;
+  gap: 6px;
+  width: min(320px, calc(100vw - 48px));
+  padding: 10px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: 0 12px 28px rgba(36, 78, 150, .14);
+}
+
+.shiftSwitcherMenuLabel {
+  padding: 2px 6px 4px;
+  color: var(--sigma-navy);
+  font-size: .62rem;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.shiftSwitcherList {
+  display: grid;
+  gap: 4px;
+  max-height: 240px;
+  overflow-y: auto;
+}
+
+.shiftOption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.shiftOption:hover {
+  background: #eef3f9;
+}
+
+.shiftOption:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: -2px;
+}
+
+.shiftOptionActive {
+  border-color: rgba(47, 139, 97, .24);
+  background: #edf9f3;
+}
+
+.shiftOptionActive:hover {
+  background: #dff3ea;
+}
+
+.shiftOptionBody {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.shiftOptionTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.shiftOptionTitleRow strong {
+  color: var(--sigma-navy);
+  font-size: .78rem;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shiftOptionActive .shiftOptionTitleRow strong {
+  color: #166847;
+}
+
+.shiftOptionBody small {
+  color: var(--sigma-text-card);
+  font-size: .68rem;
+  line-height: 1.35;
+}
+
+.shiftOptionBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #d8f3e6;
+  color: #166847;
+  font-size: .6rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.shiftOptionCheck {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: #166847;
+}
+
+@media (max-width: 640px) {
+  .shiftSwitcher {
+    width: 100%;
+  }
+
+  .shiftSwitcherTrigger {
+    width: 100%;
+  }
+
+  .shiftSwitcherMenu {
+    left: 0;
+    right: 0;
+    width: 100%;
+  }
+}
+
 .systemPill {
   display: inline-flex;
   align-items: center;

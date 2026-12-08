@@ -141,7 +141,7 @@ type CameraStageConfig = {
   icon: 'camera' | 'check' | 'warning';
   title: string;
   subtitle: string;
-  mode: 'navigate' | 'missed_checkout' | 'static';
+  mode: 'navigate' | 'static';
 };
 
 function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
@@ -150,8 +150,8 @@ function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
       tone: 'warning',
       icon: 'camera',
       title: 'Anda belum presensi pulang kemarin! Lakukan presensi pulang susulan dengan kesempatan maksimal H+1.',
-      subtitle: 'Klik kartu ini atau tombol Selesaikan H+1 untuk mencatat kepulangan kemarin.',
-      mode: 'missed_checkout',
+      subtitle: 'Lakukan pemotretan wajah untuk menyelesaikan presensi pulang susulan H+1.',
+      mode: 'navigate',
     };
   }
 
@@ -269,10 +269,16 @@ export default function PesertaPresensiPage() {
   const [data, setData] = useState<PresensiOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedbackNotice, setFeedbackNotice] = useState<PresensiFeedbackNotice | null>(() => consumePresensiFeedbackFlash());
-  const [missedSubmitting, setMissedSubmitting] = useState(false);
+  const [feedbackNotice, setFeedbackNotice] = useState<PresensiFeedbackNotice | null>(null);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<{ title: string; url: string } | null>(null);
   const monthInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const flash = consumePresensiFeedbackFlash();
+    if (flash) {
+      setFeedbackNotice(flash);
+    }
+  }, []);
 
   const loadOverview = useCallback(async (targetMonth: string) => {
     setLoading(true);
@@ -316,64 +322,6 @@ export default function PesertaPresensiPage() {
     [data],
   );
 
-  async function submitMissedCheckout() {
-    if (!data?.missedCheckout) return;
-    setError('');
-    setFeedbackNotice(null);
-
-    const sendRequest = async (coords?: { latitude: number; longitude: number }) => {
-      setMissedSubmitting(true);
-      try {
-        const response = await fetch('/api/peserta/missed-checkout', {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            workDate: data.missedCheckout!.work_date,
-            latitude: coords?.latitude,
-            longitude: coords?.longitude,
-          }),
-        });
-        const json = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(typeof json.message === 'string' ? json.message : 'Presensi pulang susulan gagal diproses.');
-        }
-        const workDateLabel = formatDate(data.missedCheckout!.work_date);
-        setFeedbackNotice({
-          title: 'Presensi Berhasil',
-          kicker: 'PULANG SUSULAN H+1',
-          message: `Presensi pulang susulan untuk ${workDateLabel} berhasil tercatat.`,
-          detail: workDateLabel,
-        });
-        await loadOverview(month);
-      } catch (reason) {
-        setError(reason instanceof Error ? reason.message : 'Presensi pulang susulan gagal diproses.');
-      } finally {
-        setMissedSubmitting(false);
-      }
-    };
-
-    if (data.missedCheckout.allow_checkout_outside_radius) {
-      await sendRequest(undefined);
-      return;
-    }
-    if (!navigator.geolocation) {
-      setError('Aktifkan GPS untuk menyelesaikan presensi pulang susulan.');
-      return;
-    }
-    setMissedSubmitting(true);
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        void sendRequest({ latitude: position.coords.latitude, longitude: position.coords.longitude });
-      },
-      () => {
-        setMissedSubmitting(false);
-        setError('Lokasi GPS wajib aktif untuk menyelesaikan presensi pulang susulan.');
-      },
-      { enableHighAccuracy: true, timeout: 15000, maximumAge: 15000 },
-    );
-  }
-
   const activeShift = data?.today.active_shift ?? null;
 
   return (
@@ -406,16 +354,11 @@ export default function PesertaPresensiPage() {
           <section className={styles.missedStrip} role="status">
             <div className={styles.missedCopy}>
               <strong>Presensi pulang kemarin ({formatDate(data.missedCheckout.work_date)}) belum tercatat</strong>
-              <span>Anda masih dapat menyelesaikan presensi pulang susulan sebelum batas waktu berakhir.</span>
+              <span>Ambil foto bukti wajah melalui kamera untuk menyelesaikan presensi pulang susulan H+1.</span>
             </div>
-            <button
-              type="button"
-              className={styles.warningButton}
-              onClick={() => void submitMissedCheckout()}
-              disabled={missedSubmitting}
-            >
-              {missedSubmitting ? 'Memproses...' : 'Selesaikan H+1'}
-            </button>
+            <a className={styles.warningButton} href="/peserta/kamera-presensi">
+              Selesaikan H+1
+            </a>
           </section>
         )}
 
@@ -501,20 +444,6 @@ export default function PesertaPresensiPage() {
                     </strong>
                     <span>{cameraStageConfig.subtitle}</span>
                   </a>
-                ) : cameraStageConfig.mode === 'missed_checkout' ? (
-                  <button
-                    type="button"
-                    className={styles.cameraPromptButton}
-                    disabled={missedSubmitting}
-                    onClick={() => void submitMissedCheckout()}
-                    aria-label={cameraStageConfig.title}
-                  >
-                    <span className={`${styles.cameraPromptIcon} ${styles.cameraPromptIconWarning}`}>
-                      <Icon name={cameraStageConfig.icon} />
-                    </span>
-                    <strong className={styles.cameraPromptTitleWarning}>{cameraStageConfig.title}</strong>
-                    <span>{missedSubmitting ? 'Memproses presensi pulang susulan...' : cameraStageConfig.subtitle}</span>
-                  </button>
                 ) : (
                   <div className={styles.cameraPromptStatic} role="status">
                     <span

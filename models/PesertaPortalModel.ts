@@ -394,10 +394,10 @@ export const PesertaPortalModel = {
       status = session?.isLate ? 'Hadir (Telat)' : 'Hadir';
     } else if (leave) {
       status = 'Izin';
-    } else if (recordStatus === 'absent') {
-      status = 'Tidak Hadir';
     } else if (hasCheckIn) {
       status = 'Belum Presensi Pulang';
+    } else if (recordStatus === 'absent') {
+      status = 'Tidak Hadir';
     }
 
     return {

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import styles from '../styles/PresensiFeedback.module.css';
 
 const FLASH_STORAGE_KEY = 'sigma_presensi_feedback_flash';
@@ -51,17 +51,20 @@ export default function PresensiFeedback({
   autoCloseMs = 4200,
   onClose,
 }: PresensiFeedbackProps) {
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
-    const timer = window.setTimeout(onClose, autoCloseMs);
+    const timer = window.setTimeout(() => onCloseRef.current(), autoCloseMs);
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [autoCloseMs, onClose]);
+  }, [autoCloseMs]);
 
   return (
     <div

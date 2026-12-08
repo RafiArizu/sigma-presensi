@@ -18,6 +18,19 @@ type ShiftInfo = {
   location_longitude?: string;
 };
 
+type MissedCheckoutInfo = {
+  work_date: string;
+  check_in_at: string;
+  allow_checkout_outside_radius: boolean;
+  location: {
+    id: string;
+    alamat: string;
+    latitude: string;
+    longitude: string;
+    radius_meters: number;
+  };
+};
+
 type PresensiOverviewResponse = {
   month: string;
   today_date: string;
@@ -29,6 +42,7 @@ type PresensiOverviewResponse = {
     check_in_at: string | null;
     check_out_at: string | null;
   };
+  missedCheckout?: MissedCheckoutInfo | null;
 };
 
 type GeoSample = {
@@ -210,8 +224,9 @@ export default function PesertaKameraPresensiPage() {
     void loadTodayStatus();
   }, [loadTodayStatus]);
 
-  const actionMode: 'check_in' | 'check_out' | null = useMemo(() => {
+  const actionMode: 'check_in' | 'check_out' | 'missed_checkout' | null = useMemo(() => {
     if (!data) return null;
+    if (data.missedCheckout) return 'missed_checkout';
     if (data.today.status === 'Belum Presensi' && data.today.is_open_today) return 'check_in';
     if (data.today.status === 'Belum Presensi Pulang') return 'check_out';
     return null;
@@ -375,23 +390,38 @@ export default function PesertaKameraPresensiPage() {
     setSubmitting(true);
     try {
       const activeGeo = geo ?? await requestGeoSample();
-      const endpoint = actionMode === 'check_in' ? '/api/peserta/presensi/check-in' : '/api/peserta/presensi/check-out';
+      const isMissedCheckout = actionMode === 'missed_checkout';
+      const endpoint = isMissedCheckout
+        ? '/api/peserta/missed-checkout'
+        : actionMode === 'check_in'
+          ? '/api/peserta/presensi/check-in'
+          : '/api/peserta/presensi/check-out';
+      const payloadBody = isMissedCheckout
+        ? {
+            workDate: data?.missedCheckout?.work_date,
+            photoDataUrl,
+            capturedAt: photoCapturedAt,
+            latitude: activeGeo.latitude,
+            longitude: activeGeo.longitude,
+            accuracyMeters: activeGeo.accuracyMeters,
+          }
+        : {
+            photoDataUrl,
+            capturedAt: photoCapturedAt,
+            latitude: activeGeo.latitude,
+            longitude: activeGeo.longitude,
+            accuracyMeters: activeGeo.accuracyMeters,
+            lateReason: actionMode === 'check_in' && lateReason.trim() ? lateReason.trim() : undefined,
+            idempotencyKey: txKey,
+          };
       const response = await fetch(endpoint, {
         method: 'POST',
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          'Idempotency-Key': txKey,
+          ...(isMissedCheckout ? {} : { 'Idempotency-Key': txKey }),
         },
-        body: JSON.stringify({
-          photoDataUrl,
-          capturedAt: photoCapturedAt,
-          latitude: activeGeo.latitude,
-          longitude: activeGeo.longitude,
-          accuracyMeters: activeGeo.accuracyMeters,
-          lateReason: actionMode === 'check_in' && lateReason.trim() ? lateReason.trim() : undefined,
-          idempotencyKey: txKey,
-        }),
+        body: JSON.stringify(payloadBody),
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -404,12 +434,18 @@ export default function PesertaKameraPresensiPage() {
 
       const attendance = json?.attendance as {
         occurred_at?: string;
+        check_out_at?: string;
+        work_date?: string;
         is_late?: boolean;
         late_minutes?: number;
         within_radius?: boolean;
         checkout_outside_radius?: boolean;
       } | undefined;
-      const recordedClock = attendance?.occurred_at ? formatWibClock(new Date(attendance.occurred_at)) : formatWibClock(new Date());
+      const recordedClock = attendance?.occurred_at
+        ? formatWibClock(new Date(attendance.occurred_at))
+        : attendance?.check_out_at
+          ? formatWibClock(new Date(attendance.check_out_at))
+          : formatWibClock(new Date());
       const statusDetail = actionMode === 'check_in'
         ? attendance?.is_late
           ? `${recordedClock} · Hadir (Telat ${attendance.late_minutes ?? 0} menit)`
@@ -420,10 +456,16 @@ export default function PesertaKameraPresensiPage() {
 
       savePresensiFeedbackFlash({
         title: 'Presensi Berhasil',
-        kicker: actionMode === 'check_in' ? 'PRESENSI MASUK' : 'PRESENSI PULANG',
-        message: actionMode === 'check_in'
-          ? 'Presensi masuk Anda hari ini telah tercatat pada sistem SIGMA.'
-          : 'Presensi pulang Anda hari ini telah tercatat pada sistem SIGMA.',
+        kicker: isMissedCheckout
+          ? 'PULANG SUSULAN H+1'
+          : actionMode === 'check_in'
+            ? 'PRESENSI MASUK'
+            : 'PRESENSI PULANG',
+        message: isMissedCheckout
+          ? `Presensi pulang susulan untuk ${attendance?.work_date ?? data?.missedCheckout?.work_date ?? ''} berhasil tercatat.`
+          : actionMode === 'check_in'
+            ? 'Presensi masuk Anda hari ini telah tercatat pada sistem SIGMA.'
+            : 'Presensi pulang Anda hari ini telah tercatat pada sistem SIGMA.',
         detail: statusDetail,
       });
 
@@ -442,7 +484,11 @@ export default function PesertaKameraPresensiPage() {
   }
 
   const isReviewMode = Boolean(photoDataUrl);
-  const pageModeLabel = actionMode === 'check_out' ? 'Presensi Pulang' : 'Presensi Masuk';
+  const pageModeLabel = actionMode === 'missed_checkout'
+    ? 'Presensi Pulang Susulan (H+1)'
+    : actionMode === 'check_out'
+      ? 'Presensi Pulang'
+      : 'Presensi Masuk';
   const shiftLabel = data?.today.active_shift?.nama_shift ?? '-';
   const checkoutWindowInfo = useMemo(() => {
     if (actionMode !== 'check_out' || !data?.today.active_shift) {
@@ -481,10 +527,23 @@ export default function PesertaKameraPresensiPage() {
         badge: 'Lokasi Belum Terbaca',
       };
     }
+    const missedLoc = actionMode === 'missed_checkout' ? data?.missedCheckout?.location : null;
     const shift = data?.today.active_shift;
-    const officeLat = shift?.location_latitude !== undefined ? Number(shift.location_latitude) : Number.NaN;
-    const officeLon = shift?.location_longitude !== undefined ? Number(shift.location_longitude) : Number.NaN;
-    const radiusMeters = shift ? Number(shift.radius_meters) : Number.NaN;
+    const officeLat = missedLoc
+      ? Number(missedLoc.latitude)
+      : shift?.location_latitude !== undefined
+        ? Number(shift.location_latitude)
+        : Number.NaN;
+    const officeLon = missedLoc
+      ? Number(missedLoc.longitude)
+      : shift?.location_longitude !== undefined
+        ? Number(shift.location_longitude)
+        : Number.NaN;
+    const radiusMeters = missedLoc
+      ? Number(missedLoc.radius_meters)
+      : shift
+        ? Number(shift.radius_meters)
+        : Number.NaN;
     if (!Number.isFinite(officeLat) || !Number.isFinite(officeLon) || !Number.isFinite(radiusMeters)) {
       return {
         tone: 'success' as const,
@@ -505,7 +564,9 @@ export default function PesertaKameraPresensiPage() {
         badge: 'Dalam Area Presensi',
       };
     }
-    const allowedOutside = actionMode === 'check_out' && Boolean(shift?.allow_checkout_outside_radius);
+    const allowedOutside = actionMode === 'missed_checkout'
+      ? Boolean(data?.missedCheckout?.allow_checkout_outside_radius)
+      : actionMode === 'check_out' && Boolean(shift?.allow_checkout_outside_radius);
     return {
       tone: allowedOutside ? ('warning' as const) : ('danger' as const),
       headline: 'Lokasi Di Luar Area Kantor',
