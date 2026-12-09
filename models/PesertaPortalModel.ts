@@ -3,6 +3,7 @@ import { db } from '../db/client.js';
 import {
   absenseDecisionsInSigmaPresensi as absenceDecisions,
   absenseRequestInSigmaPresensi as absenceRequests,
+  attendanceDocumentInSigmaPresensi as attendanceDocuments,
   attendanceInSigmaPresensi as attendance,
   attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
@@ -16,7 +17,8 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { jakartaToday } from '../services/accountCredentials.js';
-import { evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
+import { buildShiftPolicySnapshot, evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
+import { buildJakartaUtcTimestamp, ensureTodayWorkSessions } from '../services/DailyWorkSession.service.js';
 import { getParticipantEligibleMissedCheckout, type MissedCheckoutCandidate } from '../services/MissedCheckout.service.js';
 import { StaffScheduleModel, type ActiveShiftInfo, type StaffScheduleRow } from './StaffScheduleModel.js';
 import {
@@ -85,6 +87,8 @@ export type ParticipantLeaveItem = {
   decision_reason: string | null;
   decided_at: string | null;
   decided_by_name: string | null;
+  document_id: string | null;
+  document_mime_type: string | null;
   created_at: string;
 };
 
@@ -239,20 +243,31 @@ export const PesertaPortalModel = {
 
     if (requestRows.length === 0) return [];
 
-    const decisionRows = await db
-      .select({
-        absenseRequestId: absenceDecisions.absenseRequestId,
-        requestVersion: absenceDecisions.requestVersion,
-        reason: absenceDecisions.reason,
-        decidedAt: absenceDecisions.decidedAt,
-        deciderName: users.namaAkun,
-        deciderUserName: users.userName,
-      })
-      .from(absenceDecisions)
-      .innerJoin(users, eq(users.id, absenceDecisions.decidedBy))
-      .innerJoin(absenceRequests, eq(absenceRequests.id, absenceDecisions.absenseRequestId))
-      .where(eq(absenceRequests.participantUserId, participantUserId))
-      .orderBy(desc(absenceDecisions.decidedAt));
+    const [decisionRows, documentRows] = await Promise.all([
+      db
+        .select({
+          absenseRequestId: absenceDecisions.absenseRequestId,
+          requestVersion: absenceDecisions.requestVersion,
+          reason: absenceDecisions.reason,
+          decidedAt: absenceDecisions.decidedAt,
+          deciderName: users.namaAkun,
+          deciderUserName: users.userName,
+        })
+        .from(absenceDecisions)
+        .innerJoin(users, eq(users.id, absenceDecisions.decidedBy))
+        .innerJoin(absenceRequests, eq(absenceRequests.id, absenceDecisions.absenseRequestId))
+        .where(eq(absenceRequests.participantUserId, participantUserId))
+        .orderBy(desc(absenceDecisions.decidedAt)),
+      db
+        .select({
+          id: attendanceDocuments.id,
+          absenseRequestId: attendanceDocuments.absenseRequestId,
+          mimeType: attendanceDocuments.mimeType,
+        })
+        .from(attendanceDocuments)
+        .where(eq(attendanceDocuments.ownerUserId, participantUserId))
+        .orderBy(desc(attendanceDocuments.createdAt)),
+    ]);
 
     const decisionByRequest = new Map<number, (typeof decisionRows)[number]>();
     for (const row of decisionRows) {
@@ -261,8 +276,16 @@ export const PesertaPortalModel = {
       }
     }
 
+    const docByRequest = new Map<number, (typeof documentRows)[number]>();
+    for (const doc of documentRows) {
+      if (doc.absenseRequestId !== null && !docByRequest.has(doc.absenseRequestId)) {
+        docByRequest.set(doc.absenseRequestId, doc);
+      }
+    }
+
     return requestRows.map((row) => {
       const decision = decisionByRequest.get(row.id);
+      const doc = docByRequest.get(row.id);
       return {
         id: String(row.id),
         type: row.type as ParticipantLeaveItem['type'],
@@ -274,17 +297,27 @@ export const PesertaPortalModel = {
         decision_reason: decision?.reason ?? null,
         decided_at: decision?.decidedAt ?? null,
         decided_by_name: decision ? (decision.deciderName || decision.deciderUserName) : null,
+        document_id: doc ? String(doc.id) : null,
+        document_mime_type: doc?.mimeType ?? null,
         created_at: row.createdAt,
       };
     });
   },
 
   async getTodayState(participantUserId: number): Promise<ParticipantTodayState> {
-    const today = jakartaToday();
-    const [activeShift, sessionRows, approvedLeaveRows] = await Promise.all([
+    const now = new Date();
+    const today = jakartaToday(now);
+
+    const loadTodaySnapshot = async () => Promise.all([
       findActiveShiftWithCoords(),
       db
         .select({
+          wsStatus: workSessions.status,
+          shiftId: workSessions.shiftId,
+          locationId: workSessions.locationId,
+          policySnapshot: workSessions.policySnapshot,
+          startAtUtc: workSessions.startAtUtc,
+          endAtUtc: workSessions.endAtUtc,
           recordId: attendanceRecords.id,
           recordStatus: attendanceRecords.status,
           isLate: attendanceRecords.isLate,
@@ -302,6 +335,7 @@ export const PesertaPortalModel = {
         .leftJoin(attendancePhotos, eq(attendancePhotos.verificationId, attendance.verificationId))
         .where(and(eq(workSessions.participantUserId, participantUserId), eq(workSessions.workDate, today)))
         .groupBy(
+          workSessions.id,
           attendanceRecords.id,
           attendanceRecords.status,
           attendanceRecords.isLate,
@@ -328,6 +362,48 @@ export const PesertaPortalModel = {
         .limit(1),
     ]);
 
+    let [activeShift, sessionRows, approvedLeaveRows] = await loadTodaySnapshot();
+
+    const initialSession = sessionRows[0];
+    const initialLeave = approvedLeaveRows[0];
+    const needsSync = (() => {
+      if (!activeShift || !activeShift.is_open_today) {
+        return Boolean(
+          initialSession
+          && initialSession.wsStatus === 'planned'
+          && initialSession.recordStatus === 'not_started'
+          && !initialSession.checkInAt,
+        );
+      }
+      if (initialLeave) return false;
+      if (!initialSession) return true;
+      if (initialSession.wsStatus === 'completed' || initialSession.recordStatus === 'completed' || initialSession.checkOutAt) {
+        return false;
+      }
+      const targetStartMs = new Date(buildJakartaUtcTimestamp(today, activeShift.start_shift)).getTime();
+      const targetEndMs = new Date(buildJakartaUtcTimestamp(today, activeShift.end_shift)).getTime();
+      const targetPolicyJson = JSON.stringify(buildShiftPolicySnapshot(activeShift));
+      const scheduleChanged = (
+        initialSession.shiftId !== Number(activeShift.shift_id)
+        || new Date(initialSession.startAtUtc).getTime() !== targetStartMs
+        || new Date(initialSession.endAtUtc).getTime() !== targetEndMs
+      );
+      const metadataChanged = (
+        scheduleChanged
+        || initialSession.locationId !== Number(activeShift.location_id)
+        || JSON.stringify(initialSession.policySnapshot) !== targetPolicyJson
+      );
+      if (initialSession.wsStatus === 'cancelled') {
+        return targetEndMs > now.getTime() && scheduleChanged;
+      }
+      return metadataChanged;
+    })();
+
+    if (needsSync) {
+      await ensureTodayWorkSessions(now, { participantUserIds: [participantUserId] });
+      [activeShift, sessionRows, approvedLeaveRows] = await loadTodaySnapshot();
+    }
+
     const session = sessionRows[0];
     const leave = approvedLeaveRows[0];
     const recordStatus = session?.recordStatus ?? null;
@@ -342,10 +418,10 @@ export const PesertaPortalModel = {
       status = session?.isLate ? 'Hadir (Telat)' : 'Hadir';
     } else if (leave) {
       status = 'Izin';
-    } else if (recordStatus === 'absent') {
-      status = 'Tidak Hadir';
     } else if (hasCheckIn) {
       status = 'Belum Presensi Pulang';
+    } else if (recordStatus === 'absent') {
+      status = 'Tidak Hadir';
     }
 
     return {
@@ -627,6 +703,33 @@ export const PesertaPortalModel = {
         eq(attendancePhotos.userId, participantUserId),
         eq(attendancePhotos.status, 'available'),
         isNull(attendancePhotos.deletedAt),
+      ))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      mime_type: row.mimeType,
+      private_storage_key: row.privateStorageKey,
+    };
+  },
+
+  async getOwnedLeaveDocument(participantUserId: number, leaveId: number): Promise<{
+    id: string;
+    mime_type: string;
+    private_storage_key: string;
+  } | null> {
+    const rows = await db
+      .select({
+        id: attendanceDocuments.id,
+        mimeType: attendanceDocuments.mimeType,
+        privateStorageKey: attendanceDocuments.privateStorageKey,
+      })
+      .from(attendanceDocuments)
+      .where(and(
+        eq(attendanceDocuments.absenseRequestId, leaveId),
+        eq(attendanceDocuments.ownerUserId, participantUserId),
       ))
       .limit(1);
 

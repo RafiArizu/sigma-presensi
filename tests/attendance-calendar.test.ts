@@ -21,7 +21,7 @@ import {
 } from '../models/StaffAttendanceCalendarModel.js';
 import { UserModel } from '../models/UserModel.js';
 import { createStaffParticipant } from '../services/StaffParticipant.service.js';
-import { staffAttendanceCalendarController } from '../controllers/admin/StaffAttendanceCalendar.controller.js';
+import { staffAttendanceCalendarController } from '../controllers/staff/StaffAttendanceCalendar.controller.js';
 
 describe('Staff attendance monthly calendar model & controller', () => {
   it('computes month date ranges accurately including leap years', () => {

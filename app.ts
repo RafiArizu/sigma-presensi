@@ -25,7 +25,8 @@ export const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
 app.use(helmet());
 app.use(cors({ origin: frontendOrigin, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
-app.use(express.json({ limit: '1mb' }));
+app.use('/api/peserta/leave-requests', express.json({ limit: '8mb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use(session({
   store: new PgSession({ pool, tableName: 'express_sessions', createTableIfMissing: false }),
   name: sessionConfig.cookieName,
@@ -45,6 +46,15 @@ app.use('/api/auth/login', loginRateLimiter);
 app.use('/api', healthRouter);
 app.use((_request, response) => response.status(404).json({ code: 'NOT_FOUND', message: 'Route tidak ditemukan' }));
 app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
+  const errObj = typeof error === 'object' && error !== null ? (error as { type?: string; status?: number }) : null;
+  if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {
+    response.status(413).json({ code: 'PAYLOAD_TOO_LARGE', message: 'Ukuran data yang dikirim melebihi batas server (maksimal 2 MB).' });
+    return;
+  }
+  if (errObj?.type === 'entity.parse.failed' || errObj?.status === 400) {
+    response.status(400).json({ code: 'INVALID_JSON', message: 'Format JSON permintaan tidak valid.' });
+    return;
+  }
   console.error(error);
   response.status(500).json({ code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan server' });
 });

@@ -4,16 +4,25 @@ import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
+  attendanceInSigmaPresensi as attendance,
+  attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
   auditEventsInSigmaPresensi as auditEvents,
+  locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   shiftsInSigmaPresensi as shifts,
   usersInSigmaPresensi as users,
+  verificationInSigmaPresensi as verification,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
+import { deletePrivatePhoto } from '../adapters/privatePhotoStorage.js';
+import { LocationModel } from '../models/LocationModel.js';
+import { PesertaPortalModel } from '../models/PesertaPortalModel.js';
+import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
 import { evaluateLateCheckoutEligibility, shiftIsoDate } from '../services/AttendancePolicy.service.js';
 import { jakartaToday } from '../services/accountCredentials.js';
+import { submitParticipantAttendance } from '../services/PesertaAttendance.service.js';
 import { createStaffParticipant } from '../services/StaffParticipant.service.js';
 import {
   getParticipantEligibleMissedCheckout,
@@ -24,6 +33,15 @@ import {
   pesertaMissedCheckoutStatusController,
   pesertaMissedCheckoutSubmitController,
 } from '../controllers/peserta/MissedCheckout.controller.js';
+
+function createSampleJpegDataUrl(): string {
+  const bytes = Buffer.concat([
+    Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]),
+    Buffer.alloc(300, 0x00),
+    Buffer.from([0xff, 0xd9]),
+  ]);
+  return `data:image/jpeg;base64,${bytes.toString('base64')}`;
+}
 
 describe('H+1 missed check-out eligibility & recovery (Feature 3)', () => {
   it('allows missed check-out strictly on H+1 when checked in and not checked out', () => {
@@ -201,11 +219,25 @@ describe('H+1 missed check-out eligibility & recovery (Feature 3)', () => {
       expect(oldDay?.status).toBe('Tidak Hadir');
       expect(oldDay?.can_late_checkout).toBe(false);
 
-      // 3. Rejects H-2 window via controller/service
+      // 3. Rejects missing photoDataUrl and rejects H-2 window via controller/service
       ctrlStatus = 200;
       ctrlPayload = null;
       await pesertaMissedCheckoutSubmitController(
-        { session: { userId: String(createdUserId) }, body: { workDate: twoDaysAgo } } as never,
+        { session: { userId: String(createdUserId) }, body: { workDate: yesterday } } as never,
+        {
+          status(code: number) { ctrlStatus = code; return this; },
+          json(body: unknown) { ctrlPayload = body; return this; },
+        } as never,
+        () => {},
+      );
+      expect(ctrlStatus).toBe(400);
+      expect(ctrlPayload).toMatchObject({ code: 'PHOTO_REQUIRED' });
+
+      const samplePhoto = createSampleJpegDataUrl();
+      ctrlStatus = 200;
+      ctrlPayload = null;
+      await pesertaMissedCheckoutSubmitController(
+        { session: { userId: String(createdUserId) }, body: { workDate: twoDaysAgo, photoDataUrl: samplePhoto } } as never,
         {
           status(code: number) { ctrlStatus = code; return this; },
           json(body: unknown) { ctrlPayload = body; return this; },
@@ -215,20 +247,29 @@ describe('H+1 missed check-out eligibility & recovery (Feature 3)', () => {
       expect(ctrlStatus).toBe(400);
       expect(ctrlPayload).toMatchObject({ code: 'H_PLUS_1_WINDOW_EXPIRED' });
 
-      // 4. Succeeds for yesterday (H+1 recovery)
+      await expect(submitParticipantMissedCheckout({
+        participantUserId: createdUserId,
+        workDate: yesterday,
+        authorityScope: 'peserta',
+      })).rejects.toMatchObject({ code: 'PHOTO_REQUIRED' });
+
+      // 4. Succeeds for yesterday (H+1 recovery) with mandatory camera photo
       const submitted = await submitParticipantMissedCheckout({
         participantUserId: createdUserId,
         workDate: yesterday,
+        photoDataUrl: samplePhoto,
         checkoutOutsideRadiusOverride: false,
       });
       expect(submitted?.status).toBe('completed');
       expect(submitted?.work_date).toBe(yesterday);
+      expect(submitted?.photo_id).toBeTruthy();
 
       // Candidate is now null & duplicate submit is rejected
       await expect(getParticipantEligibleMissedCheckout(createdUserId)).resolves.toBeNull();
       await expect(submitParticipantMissedCheckout({
         participantUserId: createdUserId,
         workDate: yesterday,
+        photoDataUrl: samplePhoto,
         checkoutOutsideRadiusOverride: false,
       })).rejects.toMatchObject({ code: 'ALREADY_CHECKED_OUT' });
 
@@ -241,11 +282,23 @@ describe('H+1 missed check-out eligibility & recovery (Feature 3)', () => {
       expect(yDayAfter?.check_out_at).not.toBeNull();
       expect(yDayAfter?.late_reason).toBe('Ban bocor');
     } finally {
+      if (createdUserId) {
+        const photos = await db
+          .select({ privateStorageKey: attendancePhotos.privateStorageKey })
+          .from(attendancePhotos)
+          .where(eq(attendancePhotos.userId, createdUserId));
+        for (const p of photos) await deletePrivatePhoto(p.privateStorageKey);
+      }
       if (createdRecordIds.length > 0) {
+        await db.delete(attendance).where(inArray(attendance.attendanceRecordId, createdRecordIds));
         await db.delete(auditEvents).where(and(
           eq(auditEvents.entityType, 'attendance_record'),
           inArray(auditEvents.entityId, createdRecordIds.map(String)),
         ));
+      }
+      if (createdUserId) {
+        await db.delete(attendancePhotos).where(eq(attendancePhotos.userId, createdUserId));
+        await db.delete(verification).where(eq(verification.userId, createdUserId));
       }
       if (createdSessionIds.length > 0) {
         await db.delete(attendanceRecords).where(inArray(attendanceRecords.workSessionId, createdSessionIds));
@@ -260,6 +313,195 @@ describe('H+1 missed check-out eligibility & recovery (Feature 3)', () => {
       if (createdUserId) {
         await db.delete(peserta).where(eq(peserta.userId, createdUserId));
         await db.delete(users).where(eq(users.id, createdUserId));
+      }
+    }
+  });
+
+  it('keeps checkout recovery available within <= H+1 even when SSOT shift & location change or old location is deleted', async () => {
+    const initialShift = await StaffScheduleModel.findActiveShift();
+    const staffRow = await pool.query<{ id: string }>(
+      "SELECT id::text AS id FROM sigma_presensi.users WHERE role = 'staff_presensi' AND deleted_at IS NULL ORDER BY id LIMIT 1",
+    );
+    if (!staffRow.rows[0]) return;
+
+    const staffId = staffRow.rows[0].id;
+    const today = jakartaToday();
+    const yesterday = shiftIsoDate(today, -1);
+    const startDate = shiftIsoDate(today, -2);
+
+    let createdPlacementId: string | null = null;
+    let createdUserId: number | null = null;
+    let oldLocationId: string | null = null;
+    let newLocationId: string | null = null;
+    let oldShiftId: string | null = null;
+    let newShiftId: string | null = null;
+
+    try {
+      const oldLoc = await LocationModel.create({
+        alamat: 'Lokasi Lama SSOT Test',
+        latitude: -6.2,
+        longitude: 106.8,
+        radiusMeters: 50,
+        status: 'Aktif',
+        createdBy: staffId,
+      });
+      oldLocationId = oldLoc.id;
+      oldShiftId = await StaffScheduleModel.create({
+        name: 'Shift Lama Expired',
+        days: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
+        startTime: '00:00',
+        endTime: '00:01',
+        allowCheckoutOutsideRadius: false,
+        locationId: Number(oldLoc.id),
+        status: 'Aktif',
+        staffUserId: staffId,
+      });
+
+      const created = await createStaffParticipant(staffId, {
+        name: 'SSOT Recovery Test',
+        email: `ssot.recovery.${Date.now()}@example.com`,
+        phone: '+6281277788800',
+        institutionType: 'Sekolah',
+        institutionName: 'SMK Recovery Test',
+        programType: 'PKL',
+        startDate,
+        endDate: today,
+      });
+      createdPlacementId = created!.placement_id;
+      createdUserId = Number(created!.participant_user_id);
+
+      // Yesterday session under old shift/location (checked in, no check-out)
+      const [ySession] = await db
+        .insert(workSessions)
+        .values({
+          shiftId: Number(oldShiftId),
+          participantUserId: createdUserId,
+          policySnapshot: { source: 'shifts', shift_id: oldShiftId },
+          locationId: Number(oldLoc.id),
+          workDate: yesterday,
+          startAtUtc: `${yesterday}T01:00:00Z`,
+          endAtUtc: `${yesterday}T02:00:00Z`,
+          timezone: 'Asia/Jakarta',
+          status: 'cancelled',
+        })
+        .returning({ id: workSessions.id });
+      await db.insert(attendanceRecords).values({
+        workSessionId: ySession!.id,
+        status: 'absent',
+        effectiveCheckInAt: `${yesterday}T01:05:00Z`,
+      });
+
+      // Today session (day H) expired after shift end with check-in recorded (like naufal case)
+      const [todaySession] = await db
+        .insert(workSessions)
+        .values({
+          shiftId: Number(oldShiftId),
+          participantUserId: createdUserId,
+          policySnapshot: { source: 'shifts', shift_id: oldShiftId },
+          locationId: Number(oldLoc.id),
+          workDate: today,
+          startAtUtc: `${today}T00:00:00+07:00`,
+          endAtUtc: `${today}T00:01:00+07:00`,
+          timezone: 'Asia/Jakarta',
+          status: 'cancelled',
+        })
+        .returning({ id: workSessions.id });
+      await db.insert(attendanceRecords).values({
+        workSessionId: todaySession!.id,
+        status: 'absent',
+        effectiveCheckInAt: `${today}T00:05:00+07:00`,
+      });
+
+      // Switch SSOT to a new location & new shift, and soft-delete old shift/location!
+      const newLoc = await LocationModel.create({
+        alamat: 'Lokasi Baru SSOT Test',
+        latitude: -6.15,
+        longitude: 107.29,
+        radiusMeters: 150,
+        status: 'Aktif',
+        createdBy: staffId,
+      });
+      newLocationId = newLoc.id;
+      newShiftId = await StaffScheduleModel.create({
+        name: 'Shift Baru SSOT',
+        days: ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'],
+        startTime: '00:00',
+        endTime: '00:02',
+        allowCheckoutOutsideRadius: false,
+        locationId: Number(newLoc.id),
+        status: 'Aktif',
+        staffUserId: staffId,
+      });
+      await StaffScheduleModel.remove(oldShiftId!, staffId);
+      await LocationModel.remove(oldLocationId);
+
+      // 1. H+1 candidate stays available and reflects NEW SSOT location/policy
+      const candidate = await getParticipantEligibleMissedCheckout(createdUserId);
+      expect(candidate).not.toBeNull();
+      expect(candidate?.location.id).toBe(newLoc.id);
+      expect(candidate?.location.alamat).toBe('Lokasi Baru SSOT Test');
+
+      // Submitting H+1 using NEW SSOT coordinates + photo succeeds even when old location was deleted
+      const samplePhoto = createSampleJpegDataUrl();
+      const hPlusOneResult = await submitParticipantMissedCheckout({
+        participantUserId: createdUserId,
+        workDate: yesterday,
+        photoDataUrl: samplePhoto,
+        latitude: -6.15,
+        longitude: 107.29,
+        accuracyMeters: 12,
+      });
+      expect(hPlusOneResult?.status).toBe('completed');
+      expect(hPlusOneResult?.photo_id).toBeTruthy();
+
+      // 2. Day H with check-in & absent record shows Belum Presensi Pulang & allows regular check_out even if SSOT has no open schedule today
+      const todayState = await PesertaPortalModel.getTodayState(createdUserId);
+      expect(todayState.status).toBe('Belum Presensi Pulang');
+
+      const checkOutRes = await submitParticipantAttendance({
+        participantUserId: createdUserId,
+        action: 'check_out',
+        photoDataUrl: samplePhoto,
+        latitude: -6.15,
+        longitude: 107.29,
+        accuracyMeters: 10,
+      });
+      expect(checkOutRes.status).toBe('completed');
+    } finally {
+      if (createdUserId) {
+        const photos = await db
+          .select({ privateStorageKey: attendancePhotos.privateStorageKey })
+          .from(attendancePhotos)
+          .where(eq(attendancePhotos.userId, createdUserId));
+        for (const p of photos) await deletePrivatePhoto(p.privateStorageKey);
+
+        const sessions = await db.select({ id: workSessions.id }).from(workSessions).where(eq(workSessions.participantUserId, createdUserId));
+        const sIds = sessions.map((s) => s.id);
+        if (sIds.length > 0) {
+          const recs = await db.select({ id: attendanceRecords.id }).from(attendanceRecords).where(inArray(attendanceRecords.workSessionId, sIds));
+          const rIds = recs.map((r) => r.id);
+          if (rIds.length > 0) {
+            await db.delete(attendance).where(inArray(attendance.attendanceRecordId, rIds));
+            await db.delete(auditEvents).where(and(eq(auditEvents.entityType, 'attendance_record'), inArray(auditEvents.entityId, rIds.map(String))));
+          }
+          await db.delete(attendancePhotos).where(eq(attendancePhotos.userId, createdUserId));
+          await db.delete(verification).where(eq(verification.userId, createdUserId));
+          await db.delete(attendanceRecords).where(inArray(attendanceRecords.workSessionId, sIds));
+          await db.delete(workSessions).where(inArray(workSessions.id, sIds));
+        }
+        await db.delete(auditEvents).where(eq(auditEvents.actorUserId, createdUserId));
+      }
+      if (createdPlacementId) await db.delete(placements).where(eq(placements.id, BigInt(createdPlacementId)));
+      if (createdUserId) {
+        await db.delete(peserta).where(eq(peserta.userId, createdUserId));
+        await db.delete(users).where(eq(users.id, createdUserId));
+      }
+      if (newShiftId) await db.delete(shifts).where(eq(shifts.id, Number(newShiftId)));
+      if (oldShiftId) await db.delete(shifts).where(eq(shifts.id, Number(oldShiftId)));
+      if (newLocationId) await db.delete(locations).where(eq(locations.id, Number(newLocationId)));
+      if (oldLocationId) await db.delete(locations).where(eq(locations.id, Number(oldLocationId)));
+      if (initialShift) {
+        await db.update(shifts).set({ status: 'Aktif' }).where(eq(shifts.id, Number(initialShift.shift_id)));
       }
     }
   });

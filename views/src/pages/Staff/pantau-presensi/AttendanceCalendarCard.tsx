@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import AttendanceCalendarBoard, {
   MonthNavigatorField,
+  formatCalendarFullDate,
   formatCalendarMonthTitle,
   getCurrentJakartaMonth,
   type SharedCalendarDayRecord,
   type SharedCalendarSummary,
 } from '../../../components/AttendanceCalendarBoard';
+import type { PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import styles from '../../../styles/AttendanceCalendarCard.module.css';
 
 type CalendarParticipantOption = {
@@ -245,7 +247,7 @@ export default function AttendanceCalendarCard({
 }: {
   refreshTrigger?: number;
   focusParticipant?: { participantId: string; seq: number } | null;
-  onAttendanceUpdated?: () => void;
+  onAttendanceUpdated?: (notice?: PresensiFeedbackNotice) => void;
 }) {
   const [month, setMonth] = useState<string>(getCurrentJakartaMonth);
   const [participantId, setParticipantId] = useState<string>('');
@@ -455,7 +457,12 @@ export default function AttendanceCalendarCard({
                         throw new Error(typeof body.message === 'string' ? body.message : 'Gagal menyimpan presensi pulang H+1');
                       }
                       setReloadTick((tick) => tick + 1);
-                      onAttendanceUpdated?.();
+                      onAttendanceUpdated?.({
+                        title: 'Presensi Berhasil',
+                        kicker: 'PULANG SUSULAN H+1',
+                        message: `Presensi pulang H+1 untuk ${selectedParticipant.name} (${formatCalendarFullDate(activeDay.date)}) telah dicatat.`,
+                        detail: lateCheckoutLocation === 'outside_office' ? 'Di Luar Kantor' : 'Di Kantor',
+                      });
                     } catch (reason) {
                       setLateCheckoutError(reason instanceof Error ? reason.message : 'Gagal menyimpan presensi pulang H+1');
                     } finally {

@@ -14,7 +14,7 @@ import {
   removeStaffParticipant,
   updateStaffParticipant,
 } from '../services/StaffParticipant.service.js';
-import { staffParticipantCreateController } from '../controllers/admin/StaffParticipants.controller.js';
+import { staffParticipantCreateController } from '../controllers/staff/StaffParticipants.controller.js';
 import { userController } from '../controllers/admin/User.controller.js';
 
 describe('staff participant service smoke tests', () => {

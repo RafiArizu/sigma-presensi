@@ -5,6 +5,30 @@ import { PesertaPortalModel } from '../../models/PesertaPortalModel.js';
 import { getParticipantEligibleMissedCheckout } from '../../services/MissedCheckout.service.js';
 import { submitParticipantAttendance } from '../../services/PesertaAttendance.service.js';
 
+export function formatLateDuration(totalMinutes: number, compact = false): string {
+  const safeMinutes = Math.max(0, Math.floor(totalMinutes));
+  if (safeMinutes >= 60) {
+    const hours = Math.floor(safeMinutes / 60);
+    const minutes = safeMinutes % 60;
+    const hh = String(hours).padStart(2, '0');
+    const mm = String(minutes).padStart(2, '0');
+    return `${hh}:${mm} jam`;
+  }
+  return `${safeMinutes} ${compact ? 'mnt' : 'menit'}`;
+}
+
+export function attachLateDurationLabels<T extends { late_minutes?: number | null }>(item: T): T & {
+  late_duration_label: string;
+  late_duration_compact_label: string;
+} {
+  const minutes = Number(item.late_minutes ?? 0);
+  return {
+    ...item,
+    late_duration_label: formatLateDuration(minutes),
+    late_duration_compact_label: formatLateDuration(minutes, true),
+  };
+}
+
 const submitAttendanceSchema = z.object({
   photoDataUrl: z.string().min(40, 'Foto bukti wajib diambil melalui kamera.'),
   capturedAt: z.string().optional(),
@@ -32,6 +56,7 @@ const ATTENDANCE_ERROR_STATUS: Record<string, number> = {
   ALREADY_CHECKED_IN: 409,
   ALREADY_CHECKED_OUT: 409,
   CHECKIN_REQUIRED: 409,
+  CHECKOUT_NOT_STARTED: 409,
   SESSION_ALREADY_CLOSED: 409,
   IDEMPOTENCY_CONFLICT: 409,
 };
@@ -65,7 +90,9 @@ function handleAttendanceSubmission(action: 'check_in' | 'check_out'): RequestHa
         lateReason: parsed.data.lateReason,
         idempotencyKey: headerKey || parsed.data.idempotencyKey,
       });
-      response.status(result.replayed ? 200 : 201).json({ attendance: result });
+      response.status(result.replayed ? 200 : 201).json({
+        attendance: attachLateDurationLabels(result),
+      });
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error) {
         const domainError = error as { code?: string; message?: string; isLate?: boolean; lateMinutes?: number };
@@ -105,10 +132,10 @@ export const pesertaPresensiOverviewController: RequestHandler = async (request,
       month: calendarData.month,
       today_date: todayState.work_date,
       participant: profile,
-      today: todayState,
+      today: attachLateDurationLabels(todayState),
       missedCheckout,
       summary: calendarData.summary,
-      history: calendarData.history,
+      history: calendarData.history.map(attachLateDurationLabels),
     });
   } catch (error) {
     next(error);

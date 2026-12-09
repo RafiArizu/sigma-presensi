@@ -20,16 +20,11 @@ const publicInstitution = (institution: Awaited<ReturnType<typeof InstitutPendid
   deletedAt: institution.deletedAt,
 });
 
-const list: RequestHandler = async (request, response, next) => {
-  try {
-    const records = await InstitutPendidikanModel.findForStaff(request.session.userId!);
-    response.json({ institutions: records.map(publicInstitution) });
-  } catch (error) {
-    next(error);
-  }
-};
+function isPgError(error: unknown, pgCode: string): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === pgCode;
+}
 
-const listForAdmin: RequestHandler = async (_request, response, next) => {
+const list: RequestHandler = async (_request, response, next) => {
   try {
     const records = await InstitutPendidikanModel.findAllIncludingDeleted();
     response.json({ institutions: records.map(publicInstitution) });
@@ -76,7 +71,7 @@ const create: RequestHandler = async (request, response, next) => {
     }
     response.status(201).json({ institution: publicInstitution(institution) });
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505') {
+    if (isPgError(error, '23505')) {
       response.status(409).json({ code: 'INSTITUTION_ALREADY_EXISTS', message: 'Institut aktif dengan nama dan jenis yang sama sudah ada' });
       return;
     }
@@ -113,7 +108,7 @@ const update: RequestHandler = async (request, response, next) => {
     }
     response.json({ institution: publicInstitution(institution) });
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505') {
+    if (isPgError(error, '23505')) {
       response.status(409).json({ code: 'INSTITUTION_ALREADY_EXISTS', message: 'Institut aktif dengan nama dan jenis yang sama sudah ada' });
       return;
     }
@@ -182,7 +177,7 @@ const restore: RequestHandler = async (request, response, next) => {
     }
     response.json({ institution: publicInstitution(restored) });
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23505') {
+    if (isPgError(error, '23505')) {
       response.status(409).json({ code: 'INSTITUTION_ALREADY_EXISTS', message: 'Institut aktif dengan nama dan jenis yang sama sudah ada' });
       return;
     }
@@ -214,7 +209,7 @@ const permanentRemove: RequestHandler = async (request, response, next) => {
     }
     response.status(204).send();
   } catch (error) {
-    if (typeof error === 'object' && error !== null && 'code' in error && (error as { code?: string }).code === '23503') {
+    if (isPgError(error, '23503')) {
       response.status(409).json({ code: 'INSTITUTION_HAS_RELATIONS', message: 'Institut masih terhubung dengan data peserta sehingga tidak dapat dihapus permanen' });
       return;
     }
@@ -222,5 +217,4 @@ const permanentRemove: RequestHandler = async (request, response, next) => {
   }
 };
 
-export const staffInstitutPendidikanController = { list, create, update, remove };
-export const adminInstitutPendidikanController = { list: listForAdmin, detail, create, update, remove, restore, permanentRemove };
+export const adminInstitutPendidikanController = { list, detail, create, update, remove, restore, permanentRemove };

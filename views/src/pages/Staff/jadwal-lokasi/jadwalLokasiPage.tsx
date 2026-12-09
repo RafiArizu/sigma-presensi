@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import '../../../styles/AdminDashboard.css';
 import LocationFeedback from '../../../components/LocationFeedback';
 import StaffScheduleLocationDetailPage from './jadwalLokasiDetailPage';
 import StaffScheduleLocationEditPage from './jadwalLokasiEditPage';
-import StaffScheduleLocationCreatePage, { formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
+import StaffScheduleLocationCreatePage, { DEFAULT_SHIFT_DAYS, formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
 import LokasiPresensiSection from './LokasiPresensiSection';
 import styles from '../../../styles/lokasiPage.module.css';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
@@ -30,6 +30,26 @@ type ActiveShift = Shift & { is_open_today: boolean; today_day: string };
 type Location = { id: string; alamat: string; radius_meters: string; status: string };
 type LocationMetrics = { total: number; active: number; inactive: number };
 
+function ShiftCalendarIcon() {
+  return (
+    <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <line x1="8" y1="2" x2="8" y2="6" />
+      <line x1="16" y1="2" x2="16" y2="6" />
+      <line x1="3" y1="9.5" x2="21" y2="9.5" />
+    </svg>
+  );
+}
+
+function ShiftClockIcon() {
+  return (
+    <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <polyline points="12 7.5 12 12 15 13.8" />
+    </svg>
+  );
+}
+
 function MapIcon() {
   return (
     <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -47,6 +67,37 @@ function LocationPinIcon() {
       <circle cx="12" cy="11" r="2.2" />
     </svg>
   );
+}
+
+function ChevronDownIcon({ rotated = false }: { rotated?: boolean }) {
+  return (
+    <svg
+      className={`${extStyles.shiftSwitcherChevron} ${rotated ? extStyles.shiftSwitcherChevronOpen : ''}`}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="m6 9 6 6 6-6" />
+    </svg>
+  );
+}
+
+function CheckIcon() {
+  return (
+    <svg className={extStyles.shiftOptionCheck} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="m5 12.5 4.2 4.2L19 7" />
+    </svg>
+  );
+}
+
+function truncateMaxWords(text: string, maxWords = 90): string {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length <= maxWords) return text;
+  return `${words.slice(0, maxWords).join(' ')}....`;
 }
 
 function timeValue(value: string) { return value.slice(0, 5); }
@@ -72,8 +123,11 @@ export default function StaffScheduleLocationPage() {
   const [dayFilter, setDayFilter] = useState<'Semua' | ShiftDay>('Semua');
   const [statusFilter, setStatusFilter] = useState<'Semua' | 'Aktif' | 'Non Aktif'>('Semua');
   const [loading, setLoading] = useState(true);
+  const [switchingShiftId, setSwitchingShiftId] = useState<string | null>(null);
+  const [shiftMenuOpen, setShiftMenuOpen] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger'; resource: 'shift' | 'location' } | null>(null);
+  const shiftDropdownRef = useRef<HTMLDivElement>(null);
 
   async function load() {
     try {
@@ -97,6 +151,54 @@ export default function StaffScheduleLocationPage() {
   }
 
   useEffect(() => { void load(); }, []);
+
+  useEffect(() => {
+    if (!shiftMenuOpen) return undefined;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (shiftDropdownRef.current && !shiftDropdownRef.current.contains(event.target as Node)) {
+        setShiftMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setShiftMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [shiftMenuOpen]);
+
+  async function activateShift(shift: Shift) {
+    setShiftMenuOpen(false);
+    if (shift.shift_status === 'Aktif' || switchingShiftId) return;
+    setSwitchingShiftId(shift.shift_id);
+    setError('');
+    try {
+      await readResponse(await fetch(`/api/staff/schedules/${shift.shift_id}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: shift.nama_shift,
+          days: shift.hari?.length ? shift.hari : DEFAULT_SHIFT_DAYS,
+          startTime: timeValue(shift.start_shift),
+          endTime: timeValue(shift.end_shift),
+          lateToleranceMinutes: shift.late_tolerance_minutes ?? 5,
+          allowCheckoutOutsideRadius: shift.allow_checkout_outside_radius ?? true,
+          locationId: Number(shift.location_id),
+          status: 'Aktif',
+        }),
+      }));
+      await load();
+      setFeedback({ message: `Shift aktif diubah ke ${shift.nama_shift}.`, variant: 'success', resource: 'shift' });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Shift aktif gagal diubah');
+    } finally {
+      setSwitchingShiftId(null);
+    }
+  }
 
   function openCreate() {
     setEditShift(null);
@@ -127,6 +229,10 @@ export default function StaffScheduleLocationPage() {
     }
   }
 
+  const activeShiftCount = shifts.filter((shift) => shift.shift_status === 'Aktif').length;
+  const inactiveShiftCount = shifts.length - activeShiftCount;
+  const isShiftTab = activeTab === 'shift';
+
   const visible = shifts.filter((shift) => {
     const matchesQuery = `${shift.nama_shift} ${shift.alamat} ${shift.shift_status} ${formatShiftDaysSummary(shift.hari ?? [])}`
       .toLowerCase()
@@ -152,26 +258,30 @@ export default function StaffScheduleLocationPage() {
 
         {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
-        <section className="staff-participants-metrics" aria-label="Ringkasan lokasi">
+        <section className="staff-participants-metrics" aria-label={isShiftTab ? 'Ringkasan shift' : 'Ringkasan lokasi'}>
           <article>
-            <span className="staff-participants-icon"><MapIcon /></span>
+            <span className="staff-participants-icon">{isShiftTab ? <ShiftCalendarIcon /> : <MapIcon />}</span>
             <div>
-              <span>Total Lokasi</span>
-              <strong>{locationMetrics.total}</strong>
+              <span>{isShiftTab ? 'Total Shift' : 'Total Lokasi'}</span>
+              <strong>{isShiftTab ? shifts.length : locationMetrics.total}</strong>
             </div>
           </article>
           <article>
-            <span className="staff-participants-icon staff-participants-icon-active"><LocationPinIcon /></span>
+            <span className="staff-participants-icon staff-participants-icon-active">
+              {isShiftTab ? <ShiftClockIcon /> : <LocationPinIcon />}
+            </span>
             <div>
-              <span>Lokasi Aktif</span>
-              <strong>{locationMetrics.active}</strong>
+              <span>{isShiftTab ? 'Shift Aktif' : 'Lokasi Aktif'}</span>
+              <strong>{isShiftTab ? activeShiftCount : locationMetrics.active}</strong>
             </div>
           </article>
           <article>
-            <span className="staff-participants-icon staff-participants-icon-muted"><LocationPinIcon /></span>
+            <span className="staff-participants-icon staff-participants-icon-muted">
+              {isShiftTab ? <ShiftClockIcon /> : <LocationPinIcon />}
+            </span>
             <div>
-              <span>Lokasi Non Aktif</span>
-              <strong>{locationMetrics.inactive}</strong>
+              <span>{isShiftTab ? 'Shift Non Aktif' : 'Lokasi Non Aktif'}</span>
+              <strong>{isShiftTab ? inactiveShiftCount : locationMetrics.inactive}</strong>
             </div>
           </article>
         </section>
@@ -260,30 +370,87 @@ export default function StaffScheduleLocationPage() {
             </div>
           </div>
 
-          {!loading && (
-            <section
-              className={`${extStyles.systemBanner} ${extStyles.systemBannerEmbedded} ${activeShift ? extStyles.systemBannerActive : extStyles.systemBannerInactive}`}
-              aria-label="Informasi shift aktif"
-            >
-              <div className={extStyles.systemBannerLead}>
-                <span className={extStyles.systemBannerMark} aria-hidden="true">
-                  {activeShift ? 'i' : '!'}
-                </span>
-                <div className={extStyles.systemBannerInfo}>
-                  <strong>
-                    {activeShift
-                      ? `Shift Aktif: ${activeShift.nama_shift}`
-                      : 'Sistem Presensi Non Aktif'}
-                  </strong>
-                  <span>
-                    {activeShift
-                      ? `${formatShiftDaysSummary(activeShift.hari)} · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${activeShift.late_tolerance_minutes ?? 5} mnt · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
-                      : 'Aktifkan 1 shift pada daftar di bawah untuk mengaktifkan jadwal & lokasi presensi peserta.'}
+          {!loading && (() => {
+            const rawBannerDescription = activeShift
+              ? `${formatShiftDaysSummary(activeShift.hari)} · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${activeShift.late_tolerance_minutes ?? 5} mnt · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
+              : 'Aktifkan 1 shift pada daftar di bawah untuk mengaktifkan jadwal & lokasi presensi peserta.';
+            const bannerDescription = truncateMaxWords(rawBannerDescription, 90);
+
+            return (
+              <section
+                className={`${extStyles.systemBanner} ${extStyles.systemBannerEmbedded} ${activeShift ? extStyles.systemBannerActive : extStyles.systemBannerInactive}`}
+                aria-label="Informasi shift aktif"
+              >
+                <div className={extStyles.systemBannerLead}>
+                  <span className={extStyles.systemBannerMark} aria-hidden="true">
+                    {activeShift ? 'i' : '!'}
                   </span>
+                  <div className={extStyles.systemBannerInfo}>
+                    <strong>
+                      {activeShift
+                        ? `Shift Aktif: ${activeShift.nama_shift}`
+                        : 'Sistem Presensi Non Aktif'}
+                    </strong>
+                    <span title={rawBannerDescription}>{bannerDescription}</span>
+                  </div>
                 </div>
-              </div>
-            </section>
-          )}
+
+                <div className={extStyles.shiftSwitcher} ref={shiftDropdownRef}>
+                  <button
+                    type="button"
+                    className={`${extStyles.shiftSwitcherTrigger} ${activeShift ? extStyles.shiftSwitcherTriggerActive : extStyles.shiftSwitcherTriggerInactive}`}
+                    aria-haspopup="listbox"
+                    aria-expanded={shiftMenuOpen}
+                    disabled={shifts.length === 0 || Boolean(switchingShiftId)}
+                    onClick={() => setShiftMenuOpen((open) => !open)}
+                  >
+                    <span>
+                      {switchingShiftId
+                        ? 'Mengubah...'
+                        : shifts.length === 0
+                          ? 'Belum Ada Shift'
+                          : activeShift
+                            ? 'Ganti Shift'
+                            : 'Pilih Shift'}
+                    </span>
+                    <ChevronDownIcon rotated={shiftMenuOpen} />
+                  </button>
+
+                  {shiftMenuOpen && shifts.length > 0 && (
+                    <div className={extStyles.shiftSwitcherMenu} role="listbox" aria-label="Daftar shift tersedia">
+                      <span className={extStyles.shiftSwitcherMenuLabel}>Pilih Shift Aktif</span>
+                      <div className={extStyles.shiftSwitcherList}>
+                        {shifts.map((shift) => {
+                          const isCurrent = shift.shift_status === 'Aktif';
+                          return (
+                            <button
+                              key={shift.shift_id}
+                              type="button"
+                              role="option"
+                              aria-selected={isCurrent}
+                              className={`${extStyles.shiftOption} ${isCurrent ? extStyles.shiftOptionActive : ''}`}
+                              onClick={() => void activateShift(shift)}
+                            >
+                              <div className={extStyles.shiftOptionBody}>
+                                <div className={extStyles.shiftOptionTitleRow}>
+                                  <strong>{shift.nama_shift}</strong>
+                                  {isCurrent && <span className={extStyles.shiftOptionBadge}>Aktif</span>}
+                                </div>
+                                <small>
+                                  {formatShiftDaysSummary(shift.hari ?? [])} · {timeValue(shift.start_shift)}–{timeValue(shift.end_shift)} WIB
+                                </small>
+                              </div>
+                              {isCurrent && <CheckIcon />}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            );
+          })()}
 
           <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-shift-table-wrap">
             <div className="staff-participants-hscroll">

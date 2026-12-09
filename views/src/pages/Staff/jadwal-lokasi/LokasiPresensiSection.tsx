@@ -418,8 +418,16 @@ export default function LokasiPresensiSection({
                     return (
                       <tr
                         key={location.id}
+                        tabIndex={0}
+                        aria-selected={isSelected}
                         className={`${location.status === 'Aktif' ? 'staff-shift-row-active' : ''} ${extStyles.locationRowSelectable} ${isSelected ? extStyles.locationRowSelected : ''}`}
                         onClick={() => setSelectedId(location.id)}
+                        onKeyDown={(event) => {
+                          if (event.key === 'Enter' || event.key === ' ') {
+                            event.preventDefault();
+                            setSelectedId(location.id);
+                          }
+                        }}
                       >
                         <td className="staff-shift-address-cell">
                           <strong>{location.alamat}</strong>
@@ -427,21 +435,6 @@ export default function LokasiPresensiSection({
                             {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)} · Dibuat{' '}
                             {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(location.createdAt))}
                           </small>
-                          <button
-                            type="button"
-                            className={`${extStyles.locationMapBtn} ${isSelected ? extStyles.locationMapBtnActive : ''}`}
-                            aria-pressed={isSelected}
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setSelectedId(location.id);
-                            }}
-                          >
-                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
-                              <circle cx="12" cy="11" r="2.2" />
-                            </svg>
-                            <span>{isSelected ? 'Ditampilkan di peta' : 'Tampilkan di peta'}</span>
-                          </button>
                         </td>
                         <td>
                           <strong>{Math.round(location.radiusMeters).toLocaleString('id-ID')} m</strong>

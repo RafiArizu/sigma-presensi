@@ -3,6 +3,7 @@ import { and, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
+  attendanceDocumentInSigmaPresensi as attendanceDocuments,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
   auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
@@ -10,145 +11,190 @@ import {
   usersInSigmaPresensi as users,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
+import { deletePrivateDocument, parseValidatedDocumentDataUrl, savePrivateDocument } from '../adapters/privateDocumentStorage.js';
 import { jakartaToday } from './accountCredentials.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { normalizeIndonesianMobilePhone } from './phone.js';
 
 export type ParticipantLeaveType = 'Izin' | 'Sakit';
 
+const DOCUMENT_RETENTION_DAYS = 30;
+
 export async function createParticipantLeaveRequest(input: {
   participantUserId: number;
   type: ParticipantLeaveType;
-  startDate: string;
-  endDate: string;
+  startDate?: string;
+  endDate?: string;
   reason: string;
+  attachmentDataUrl?: string;
 }) {
+  const today = jakartaToday();
+  const startDate = input.startDate ?? today;
+  const endDate = input.endDate ?? startDate;
   const trimmedReason = input.reason.trim();
-  if (input.endDate < input.startDate) {
+  if (endDate < startDate) {
     throw Object.assign(new Error('INVALID_LEAVE_DATE_RANGE'), {
       code: 'INVALID_LEAVE_DATE_RANGE',
       message: 'Tanggal selesai izin tidak boleh lebih awal dari tanggal mulai.',
     });
   }
 
-  return db.transaction(async (tx) => {
-    const activeRows = await tx
-      .select({
-        mulaiPrakerin: peserta.mulaiPrakerin,
-        selesaiPrakerin: peserta.selesaiPrakerin,
+  if (input.attachmentDataUrl) {
+    parseValidatedDocumentDataUrl(input.attachmentDataUrl);
+  }
+
+  const storedDocument = input.attachmentDataUrl
+    ? await savePrivateDocument({
+        ownerUserId: input.participantUserId,
+        dataUrl: input.attachmentDataUrl,
+        monthPartition: startDate.slice(0, 7),
       })
-      .from(peserta)
-      .innerJoin(users, eq(users.id, peserta.userId))
-      .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
-      .where(and(
-        eq(peserta.userId, input.participantUserId),
-        eq(users.role, 'peserta'),
-        eq(users.status, 'active'),
-        isNull(users.deletedAt),
-        isNull(peserta.deletedAt),
-        isNull(placements.deletedAt),
-        eq(placements.status, 'Aktif'),
-      ))
-      .limit(1);
+    : null;
 
-    const active = activeRows[0];
-    if (!active) {
-      throw Object.assign(new Error('PARTICIPANT_NOT_ACTIVE'), {
-        code: 'PARTICIPANT_NOT_ACTIVE',
-        message: 'Akun atau penempatan peserta tidak aktif.',
+  try {
+    return await db.transaction(async (tx) => {
+      const activeRows = await tx
+        .select({
+          mulaiPrakerin: peserta.mulaiPrakerin,
+          selesaiPrakerin: peserta.selesaiPrakerin,
+        })
+        .from(peserta)
+        .innerJoin(users, eq(users.id, peserta.userId))
+        .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
+        .where(and(
+          eq(peserta.userId, input.participantUserId),
+          eq(users.role, 'peserta'),
+          eq(users.status, 'active'),
+          isNull(users.deletedAt),
+          isNull(peserta.deletedAt),
+          isNull(placements.deletedAt),
+          eq(placements.status, 'Aktif'),
+        ))
+        .limit(1);
+
+      const active = activeRows[0];
+      if (!active) {
+        throw Object.assign(new Error('PARTICIPANT_NOT_ACTIVE'), {
+          code: 'PARTICIPANT_NOT_ACTIVE',
+          message: 'Akun atau penempatan peserta tidak aktif.',
+        });
+      }
+
+      if (startDate < active.mulaiPrakerin || endDate > active.selesaiPrakerin) {
+        throw Object.assign(new Error('LEAVE_OUTSIDE_PLACEMENT_PERIOD'), {
+          code: 'LEAVE_OUTSIDE_PLACEMENT_PERIOD',
+          message: `Tanggal pengajuan harus berada dalam periode penempatan (${active.mulaiPrakerin} s/d ${active.selesaiPrakerin}).`,
+        });
+      }
+
+      const overlapping = await tx
+        .select({ id: absenceRequests.id })
+        .from(absenceRequests)
+        .where(and(
+          eq(absenceRequests.participantUserId, input.participantUserId),
+          inArray(absenceRequests.status, ['pending', 'approved']),
+          lte(absenceRequests.startDate, endDate),
+          gte(absenceRequests.endDate, startDate),
+        ))
+        .limit(1);
+
+      if (overlapping[0]) {
+        throw Object.assign(new Error('OVERLAPPING_LEAVE_REQUEST'), {
+          code: 'OVERLAPPING_LEAVE_REQUEST',
+          message: 'Sudah terdapat pengajuan izin aktif atau menunggu pada rentang tanggal tersebut.',
+        });
+      }
+
+      const existingPresentSessions = await tx
+        .select({ id: workSessions.id })
+        .from(workSessions)
+        .innerJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
+        .where(and(
+          eq(workSessions.participantUserId, input.participantUserId),
+          gte(workSessions.workDate, startDate),
+          lte(workSessions.workDate, endDate),
+          inArray(attendanceRecords.status, ['in_progress', 'completed']),
+        ))
+        .limit(1);
+
+      if (existingPresentSessions[0]) {
+        throw Object.assign(new Error('ATTENDANCE_CONFLICT'), {
+          code: 'ATTENDANCE_CONFLICT',
+          message: 'Tidak dapat mengajukan izin pada tanggal yang sudah memiliki presensi masuk.',
+        });
+      }
+
+      const inserted = await tx
+        .insert(absenceRequests)
+        .values({
+          requestedBy: input.participantUserId,
+          participantUserId: input.participantUserId,
+          startDate,
+          endDate,
+          type: input.type,
+          reason: trimmedReason,
+          status: 'pending',
+          version: 1,
+        })
+        .returning({
+          id: absenceRequests.id,
+          type: absenceRequests.type,
+          start_date: absenceRequests.startDate,
+          end_date: absenceRequests.endDate,
+          reason: absenceRequests.reason,
+          status: absenceRequests.status,
+          version: absenceRequests.version,
+          created_at: absenceRequests.createdAt,
+        });
+
+      const created = inserted[0];
+      if (!created) throw new Error('LEAVE_CREATE_FAILED');
+
+      let documentId: string | null = null;
+      if (storedDocument) {
+        const retentionUntil = new Date(Date.now() + DOCUMENT_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+        const insertedDoc = await tx
+          .insert(attendanceDocuments)
+          .values({
+            ownerUserId: input.participantUserId,
+            absenseRequestId: created.id,
+            mimeType: storedDocument.mimeType,
+            sizeBytes: storedDocument.sizeBytes,
+            privateStorageKey: storedDocument.storageKey,
+            retentionUntil,
+          })
+          .returning({ id: attendanceDocuments.id });
+        documentId = insertedDoc[0] ? String(insertedDoc[0].id) : null;
+      }
+
+      await tx.insert(auditEvents).values({
+        actorUserId: input.participantUserId,
+        authorityScope: 'peserta',
+        action: 'participant_leave_requested',
+        entityType: 'absense_request',
+        entityId: String(created.id),
+        requestId: crypto.randomUUID(),
+        safeChanges: {
+          type: input.type,
+          startDate,
+          endDate,
+          status: 'pending',
+          hasDocument: Boolean(documentId),
+        },
       });
-    }
 
-    if (input.startDate < active.mulaiPrakerin || input.endDate > active.selesaiPrakerin) {
-      throw Object.assign(new Error('LEAVE_OUTSIDE_PLACEMENT_PERIOD'), {
-        code: 'LEAVE_OUTSIDE_PLACEMENT_PERIOD',
-        message: `Tanggal pengajuan harus berada dalam periode penempatan (${active.mulaiPrakerin} s/d ${active.selesaiPrakerin}).`,
-      });
-    }
-
-    const overlapping = await tx
-      .select({ id: absenceRequests.id })
-      .from(absenceRequests)
-      .where(and(
-        eq(absenceRequests.participantUserId, input.participantUserId),
-        inArray(absenceRequests.status, ['pending', 'approved']),
-        lte(absenceRequests.startDate, input.endDate),
-        gte(absenceRequests.endDate, input.startDate),
-      ))
-      .limit(1);
-
-    if (overlapping[0]) {
-      throw Object.assign(new Error('OVERLAPPING_LEAVE_REQUEST'), {
-        code: 'OVERLAPPING_LEAVE_REQUEST',
-        message: 'Sudah terdapat pengajuan izin aktif atau menunggu pada rentang tanggal tersebut.',
-      });
-    }
-
-    const existingPresentSessions = await tx
-      .select({ id: workSessions.id })
-      .from(workSessions)
-      .innerJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
-      .where(and(
-        eq(workSessions.participantUserId, input.participantUserId),
-        gte(workSessions.workDate, input.startDate),
-        lte(workSessions.workDate, input.endDate),
-        inArray(attendanceRecords.status, ['in_progress', 'completed']),
-      ))
-      .limit(1);
-
-    if (existingPresentSessions[0]) {
-      throw Object.assign(new Error('ATTENDANCE_CONFLICT'), {
-        code: 'ATTENDANCE_CONFLICT',
-        message: 'Tidak dapat mengajukan izin pada tanggal yang sudah memiliki presensi masuk.',
-      });
-    }
-
-    const inserted = await tx
-      .insert(absenceRequests)
-      .values({
-        requestedBy: input.participantUserId,
-        participantUserId: input.participantUserId,
-        startDate: input.startDate,
-        endDate: input.endDate,
-        type: input.type,
-        reason: trimmedReason,
-        status: 'pending',
-        version: 1,
-      })
-      .returning({
-        id: absenceRequests.id,
-        type: absenceRequests.type,
-        start_date: absenceRequests.startDate,
-        end_date: absenceRequests.endDate,
-        reason: absenceRequests.reason,
-        status: absenceRequests.status,
-        version: absenceRequests.version,
-        created_at: absenceRequests.createdAt,
-      });
-
-    const created = inserted[0];
-    if (!created) throw new Error('LEAVE_CREATE_FAILED');
-
-    await tx.insert(auditEvents).values({
-      actorUserId: input.participantUserId,
-      authorityScope: 'peserta',
-      action: 'participant_leave_requested',
-      entityType: 'absense_request',
-      entityId: String(created.id),
-      requestId: crypto.randomUUID(),
-      safeChanges: {
-        type: input.type,
-        startDate: input.startDate,
-        endDate: input.endDate,
-        status: 'pending',
-      },
+      return {
+        ...created,
+        id: String(created.id),
+        document_id: documentId,
+      };
     });
-
-    return {
-      ...created,
-      id: String(created.id),
-    };
-  });
+  } catch (error) {
+    if (storedDocument) {
+      await deletePrivateDocument(storedDocument.storageKey);
+    }
+    throw error;
+  }
 }
 
 export async function cancelParticipantLeaveRequest(input: {
@@ -208,6 +254,187 @@ export async function cancelParticipantLeaveRequest(input: {
 
     return { id: String(updated[0].id), status: updated[0].status };
   });
+}
+
+export async function updateParticipantLeaveRequest(input: {
+  participantUserId: number;
+  leaveId: number;
+  type: ParticipantLeaveType;
+  reason: string;
+  attachmentDataUrl?: string;
+  removeAttachment?: boolean;
+}) {
+  const trimmedReason = input.reason.trim();
+  if (input.attachmentDataUrl) {
+    parseValidatedDocumentDataUrl(input.attachmentDataUrl);
+  }
+
+  const storedDocument = input.attachmentDataUrl
+    ? await savePrivateDocument({
+        ownerUserId: input.participantUserId,
+        dataUrl: input.attachmentDataUrl,
+        monthPartition: jakartaToday().slice(0, 7),
+      })
+    : null;
+
+  const keysToDeleteAfterCommit: string[] = [];
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const activeRows = await tx
+        .select({ userId: peserta.userId })
+        .from(peserta)
+        .innerJoin(users, eq(users.id, peserta.userId))
+        .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
+        .where(and(
+          eq(peserta.userId, input.participantUserId),
+          eq(users.role, 'peserta'),
+          eq(users.status, 'active'),
+          isNull(users.deletedAt),
+          isNull(peserta.deletedAt),
+          isNull(placements.deletedAt),
+          eq(placements.status, 'Aktif'),
+        ))
+        .limit(1);
+
+      if (!activeRows[0]) {
+        throw Object.assign(new Error('PARTICIPANT_NOT_ACTIVE'), {
+          code: 'PARTICIPANT_NOT_ACTIVE',
+          message: 'Akun atau penempatan peserta tidak aktif.',
+        });
+      }
+
+      const existingRows = await tx
+        .select({
+          id: absenceRequests.id,
+          type: absenceRequests.type,
+          status: absenceRequests.status,
+          version: absenceRequests.version,
+        })
+        .from(absenceRequests)
+        .where(and(
+          eq(absenceRequests.id, input.leaveId),
+          eq(absenceRequests.participantUserId, input.participantUserId),
+        ))
+        .limit(1);
+
+      const existing = existingRows[0];
+      if (!existing) return null;
+
+      if (existing.status !== 'pending') {
+        throw Object.assign(new Error('LEAVE_NOT_EDITABLE'), {
+          code: 'LEAVE_NOT_EDITABLE',
+          message: 'Hanya pengajuan dengan status Menunggu yang dapat diubah.',
+        });
+      }
+
+      const updated = await tx
+        .update(absenceRequests)
+        .set({
+          type: input.type,
+          reason: trimmedReason,
+          version: existing.version + 1,
+          updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+        })
+        .where(and(eq(absenceRequests.id, existing.id), eq(absenceRequests.version, existing.version)))
+        .returning({
+          id: absenceRequests.id,
+          type: absenceRequests.type,
+          start_date: absenceRequests.startDate,
+          end_date: absenceRequests.endDate,
+          reason: absenceRequests.reason,
+          status: absenceRequests.status,
+          version: absenceRequests.version,
+        });
+
+      const updatedRow = updated[0];
+      if (!updatedRow) {
+        throw Object.assign(new Error('LEAVE_VERSION_CONFLICT'), {
+          code: 'LEAVE_VERSION_CONFLICT',
+          message: 'Pengajuan izin baru saja berubah. Muat ulang halaman.',
+        });
+      }
+
+      const existingDocs = await tx
+        .select({
+          id: attendanceDocuments.id,
+          privateStorageKey: attendanceDocuments.privateStorageKey,
+        })
+        .from(attendanceDocuments)
+        .where(and(
+          eq(attendanceDocuments.absenseRequestId, existing.id),
+          eq(attendanceDocuments.ownerUserId, input.participantUserId),
+        ));
+
+      let documentId: string | null = existingDocs[0] ? String(existingDocs[0].id) : null;
+
+      if (storedDocument || input.removeAttachment) {
+        if (existingDocs.length > 0) {
+          for (const doc of existingDocs) {
+            keysToDeleteAfterCommit.push(doc.privateStorageKey);
+          }
+          await tx
+            .delete(attendanceDocuments)
+            .where(and(
+              eq(attendanceDocuments.absenseRequestId, existing.id),
+              eq(attendanceDocuments.ownerUserId, input.participantUserId),
+            ));
+        }
+
+        if (storedDocument) {
+          const retentionUntil = new Date(Date.now() + DOCUMENT_RETENTION_DAYS * 24 * 60 * 60 * 1000).toISOString();
+          const insertedDoc = await tx
+            .insert(attendanceDocuments)
+            .values({
+              ownerUserId: input.participantUserId,
+              absenseRequestId: existing.id,
+              mimeType: storedDocument.mimeType,
+              sizeBytes: storedDocument.sizeBytes,
+              privateStorageKey: storedDocument.storageKey,
+              retentionUntil,
+            })
+            .returning({ id: attendanceDocuments.id });
+          documentId = insertedDoc[0] ? String(insertedDoc[0].id) : null;
+        } else {
+          documentId = null;
+        }
+      }
+
+      await tx.insert(auditEvents).values({
+        actorUserId: input.participantUserId,
+        authorityScope: 'peserta',
+        action: 'participant_leave_updated',
+        entityType: 'absense_request',
+        entityId: String(existing.id),
+        requestId: crypto.randomUUID(),
+        safeChanges: {
+          previousType: existing.type,
+          nextType: input.type,
+          replacedDocument: Boolean(storedDocument),
+          removedDocument: Boolean(input.removeAttachment && !storedDocument),
+        },
+      });
+
+      return {
+        ...updatedRow,
+        id: String(updatedRow.id),
+        document_id: documentId,
+      };
+    });
+
+    if (result && keysToDeleteAfterCommit.length > 0) {
+      await Promise.all(keysToDeleteAfterCommit.map((key) => deletePrivateDocument(key)));
+    } else if (!result && storedDocument) {
+      await deletePrivateDocument(storedDocument.storageKey);
+    }
+
+    return result;
+  } catch (error) {
+    if (storedDocument) {
+      await deletePrivateDocument(storedDocument.storageKey);
+    }
+    throw error;
+  }
 }
 
 export async function updateParticipantPhone(input: {

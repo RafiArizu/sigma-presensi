@@ -7,11 +7,19 @@ import {
 
 const missedCheckoutSchema = z.object({
   workDate: z.string().date().optional(),
+  photoDataUrl: z.string().min(40, 'Foto bukti wajib diambil melalui kamera.'),
+  capturedAt: z.string().optional(),
   latitude: z.number().finite().min(-90).max(90).optional(),
   longitude: z.number().finite().min(-180).max(180).optional(),
+  accuracyMeters: z.number().finite().min(0).optional(),
 });
 
 const MISSED_CHECKOUT_ERROR_MAP: Record<string, string> = {
+  PHOTO_REQUIRED: 'Foto bukti wajib diambil melalui kamera untuk presensi pulang susulan.',
+  INVALID_PHOTO_FORMAT: 'Format foto tidak didukung. Ambil foto melalui kamera dengan format JPEG/PNG/WebP.',
+  INVALID_PHOTO_SIZE: 'Ukuran foto melebihi batas atau berkas rusak.',
+  INVALID_PHOTO_SIGNATURE: 'Isi berkas foto bukti tidak valid.',
+  LOCATION_ACCURACY_UNACCEPTABLE: 'Akurasi lokasi perangkat terlalu rendah. Aktifkan GPS presisi tinggi dan coba lagi.',
   ALREADY_CHECKED_OUT: 'Presensi pulang untuk tanggal tersebut sudah tercatat.',
   CHECKIN_REQUIRED: 'Presensi pulang tertinggal tidak dapat dilakukan karena belum ada presensi masuk.',
   NOT_H_PLUS_1: 'Presensi pulang hari berjalan tidak menggunakan endpoint susulan H+1.',
@@ -34,10 +42,16 @@ export const pesertaMissedCheckoutStatusController: RequestHandler = async (requ
 export const pesertaMissedCheckoutSubmitController: RequestHandler = async (request, response, next) => {
   const parsed = missedCheckoutSchema.safeParse(request.body ?? {});
   if (!parsed.success) {
+    const flattened = parsed.error.flatten().fieldErrors;
+    const message = flattened.photoDataUrl?.[0]
+      ?? flattened.latitude?.[0]
+      ?? flattened.longitude?.[0]
+      ?? flattened.accuracyMeters?.[0]
+      ?? 'Data presensi pulang tertinggal tidak valid.';
     response.status(400).json({
-      code: 'INVALID_MISSED_CHECKOUT_INPUT',
-      message: 'Data presensi pulang tertinggal tidak valid.',
-      details: parsed.error.flatten().fieldErrors,
+      code: flattened.photoDataUrl ? 'PHOTO_REQUIRED' : 'INVALID_MISSED_CHECKOUT_INPUT',
+      message,
+      details: flattened,
     });
     return;
   }
@@ -47,8 +61,11 @@ export const pesertaMissedCheckoutSubmitController: RequestHandler = async (requ
     const result = await submitParticipantMissedCheckout({
       participantUserId,
       workDate: parsed.data.workDate,
+      photoDataUrl: parsed.data.photoDataUrl,
+      capturedAt: parsed.data.capturedAt,
       latitude: parsed.data.latitude ?? null,
       longitude: parsed.data.longitude ?? null,
+      accuracyMeters: parsed.data.accuracyMeters,
       actorUserId: participantUserId,
       authorityScope: 'peserta',
     });

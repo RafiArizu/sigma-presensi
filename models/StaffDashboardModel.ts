@@ -11,6 +11,7 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { StaffScheduleModel, type ActiveShiftInfo } from './StaffScheduleModel.js';
+import { ensureTodayWorkSessions } from '../services/DailyWorkSession.service.js';
 
 export type TodayParticipantStatus =
   | 'Hadir'
@@ -71,6 +72,7 @@ const participantScope = () => db
 
 export const StaffDashboardModel = {
   async getStats(_staffUserId: string): Promise<StaffDashboardStats> {
+    await ensureTodayWorkSessions();
     const scope = participantScope();
     const [participantRows, todaySessionRows, todayLeaveRows, absenceCount, correctionCount, activeShift] = await Promise.all([
       db
@@ -168,10 +170,10 @@ export const StaffDashboardModel = {
         status = session?.isLate ? 'Hadir (Telat)' : 'Hadir';
       } else if (leave) {
         status = 'Izin';
-      } else if (recordStatus === 'absent') {
-        status = 'Tidak Hadir';
       } else if (hasCheckIn) {
         status = 'Belum Presensi Pulang';
+      } else if (recordStatus === 'absent') {
+        status = 'Tidak Hadir';
       }
 
       return {

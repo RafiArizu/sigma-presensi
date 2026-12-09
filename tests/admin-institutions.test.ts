@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adminInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
+import { adminInstitutPendidikanController } from '../controllers/admin/InstitutPendidikan.controller.js';
 import { normalizeInstitutionName } from '../models/InstitutPendidikanModel.js';
 import { healthRouter } from '../routes/health.routes.js';
 

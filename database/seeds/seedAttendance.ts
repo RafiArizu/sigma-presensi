@@ -86,7 +86,8 @@ async function main(): Promise<void> {
       const sessionResult = await client.query<{ id: string }>(
         `SELECT id FROM sigma_presensi.work_sessions WHERE participant_user_id = $1 AND work_date = CURRENT_DATE ORDER BY id LIMIT 1`,
         [userId],
-      );`r`n      const sessionId = sessionResult.rows[0]?.id ?? (await client.query<{ id: string }>(
+      );
+      const sessionId = sessionResult.rows[0]?.id ?? (await client.query<{ id: string }>(
         `INSERT INTO sigma_presensi.work_sessions (shift_id, participant_user_id, policy_snapshot, location_id, work_date, start_at_utc, end_at_utc, timezone, status)
          VALUES ($1, $2, $3::json, $4, CURRENT_DATE, CURRENT_DATE + TIME '08:00', CURRENT_DATE + TIME '17:00', 'Asia/Jakarta', 'in_progress')
          RETURNING id`,

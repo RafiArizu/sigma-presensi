@@ -4,9 +4,10 @@ import { loginController } from '../controllers/auth/Login.controller.js';
 import { logoutController } from '../controllers/auth/Logout.controller.js';
 import { userController } from '../controllers/admin/User.controller.js';
 import { dashboardStatsController } from '../controllers/admin/Dashboard.controller.js';
-import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/admin/StaffDashboard.controller.js';
-import { staffAttendanceCalendarController } from '../controllers/admin/StaffAttendanceCalendar.controller.js';
-import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/admin/StaffParticipants.controller.js';
+import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
+import { staffAttendanceCalendarController } from '../controllers/staff/StaffAttendanceCalendar.controller.js';
+import { staffLeaveListController, staffLeaveUpdateController } from '../controllers/staff/StaffLeave.controller.js';
+import { staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController, staffParticipantsController } from '../controllers/staff/StaffParticipants.controller.js';
 import {
   staffLocationCreateController,
   staffLocationDetailController,
@@ -17,14 +18,17 @@ import {
   staffScheduleDeleteController,
   staffScheduleUpdateController,
   staffSchedulesController,
-} from '../controllers/admin/StaffSchedule.controller.js';
-import { adminInstitutPendidikanController, staffInstitutPendidikanController } from '../controllers/admin/StaffInstitutPendidikan.controller.js';
+} from '../controllers/staff/StaffSchedule.controller.js';
+import { adminInstitutPendidikanController } from '../controllers/admin/InstitutPendidikan.controller.js';
+import { staffInstitutPendidikanController } from '../controllers/staff/StaffInstitutPendidikan.controller.js';
 import { pesertaMissedCheckoutStatusController, pesertaMissedCheckoutSubmitController } from '../controllers/peserta/MissedCheckout.controller.js';
 import {
   pesertaDashboardController,
   pesertaLeaveCancelController,
   pesertaLeaveCreateController,
   pesertaLeaveListController,
+  pesertaLeaveUpdateController,
+  pesertaOwnedLeaveDocumentController,
   pesertaPasswordChangeController,
   pesertaProfileGetController,
   pesertaProfileUpdateController,
@@ -53,6 +57,8 @@ healthRouter.get('/admin/dashboard/stats', ...superAdminOnly, dashboardStatsCont
 healthRouter.get('/staff/dashboard/stats', ...staffOnly, staffDashboardStatsController);
 healthRouter.put('/staff/attendance-today/:participantUserId', ...staffOnly, staffTodayAttendanceUpdateController);
 healthRouter.get('/staff/attendance-calendar', ...staffOnly, staffAttendanceCalendarController);
+healthRouter.get('/staff/leave-requests', ...staffOnly, staffLeaveListController);
+healthRouter.put('/staff/leave-requests/:id', ...staffOnly, staffLeaveUpdateController);
 healthRouter.get('/staff/participants', ...staffOnly, staffParticipantsController);
 healthRouter.get('/staff/participants/:id', ...staffOnly, staffParticipantDetailController);
 healthRouter.post('/staff/participants', ...staffOnly, staffParticipantCreateController);
@@ -81,6 +87,8 @@ healthRouter.post('/peserta/presensi/check-out', ...pesertaOnly, pesertaCheckOut
 healthRouter.get('/peserta/presensi/photos/:photoId', ...pesertaOnly, pesertaOwnedPhotoController);
 healthRouter.get('/peserta/leave-requests', ...pesertaOnly, pesertaLeaveListController);
 healthRouter.post('/peserta/leave-requests', ...pesertaOnly, pesertaLeaveCreateController);
+healthRouter.get('/peserta/leave-requests/:id/document', ...pesertaOnly, pesertaOwnedLeaveDocumentController);
+healthRouter.put('/peserta/leave-requests/:id', ...pesertaOnly, pesertaLeaveUpdateController);
 healthRouter.post('/peserta/leave-requests/:id/cancel', ...pesertaOnly, pesertaLeaveCancelController);
 healthRouter.get('/peserta/profile', ...pesertaOnly, pesertaProfileGetController);
 healthRouter.get('/peserta/schedules', ...pesertaOnly, pesertaScheduleController);

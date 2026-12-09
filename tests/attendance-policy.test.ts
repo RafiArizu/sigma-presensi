@@ -14,6 +14,7 @@ import {
   buildShiftPolicySnapshot,
   calculateDistanceMeters,
   evaluateCheckInLateness,
+  evaluateCheckOutWindow,
   evaluateVerificationLocation,
   validateLateCheckInReason,
 } from '../services/AttendancePolicy.service.js';
@@ -61,6 +62,20 @@ describe('Attendance late check-in & check-out outside radius policy', () => {
       normalizedReason: 'Ban bocor di jalan',
     });
     expect(validateLateCheckInReason(false, '')).toEqual({ valid: true, normalizedReason: null });
+  });
+
+  it('blocks check_out before endShift and allows from exact endShift WIB onward', () => {
+    expect(evaluateCheckOutWindow({
+      checkOutAt: '2026-12-07T16:59:59+07:00',
+      workDate: '2026-12-07',
+      endShift: '17:00:00',
+    })).toMatchObject({ allowed: false, code: 'CHECKOUT_NOT_STARTED', endTimeLabel: '17:00' });
+
+    expect(evaluateCheckOutWindow({
+      checkOutAt: '2026-12-07T17:00:00+07:00',
+      workDate: '2026-12-07',
+      endShift: '17:00:00',
+    })).toEqual({ allowed: true, endTimeLabel: '17:00' });
   });
 
   it('enforces office radius strictly on check_in while permitting outside check_out when enabled on shift', () => {

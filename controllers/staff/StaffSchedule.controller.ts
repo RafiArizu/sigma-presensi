@@ -109,6 +109,7 @@ export const staffScheduleDeleteController: RequestHandler = async (request, res
   if (!id.success) { response.status(400).json({ code: 'INVALID_SHIFT_ID', message: 'ID shift tidak valid' }); return; }
   try {
     if (!(await StaffScheduleModel.remove(id.data, String(request.session.userId)))) { response.status(404).json({ code: 'SHIFT_NOT_FOUND', message: 'Shift tidak ditemukan' }); return; }
+    await runDailyAttendanceCycle();
     response.status(204).send();
   } catch (error) {
     next(error);

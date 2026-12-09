@@ -230,36 +230,72 @@
   position: relative;
   display: grid;
   width: min(100%, 640px);
-  height: 290px;
+  min-height: 290px;
   place-items: center;
   overflow: hidden;
   border: 2px dashed #5d7eb8;
   border-radius: 10px;
   background: #dce5f2;
+  transition: border-color 140ms ease, background-color 140ms ease;
 }
 
-.cameraPromptButton {
-  position: absolute;
-  inset: 0;
+.cameraStageSuccess {
+  border-color: #2f8b61;
+  background: #dff3e8;
+}
+
+.cameraStageWarning {
+  border-color: #d7a156;
+  background: #fdf7ea;
+}
+
+.cameraStageDanger {
+  border-color: #d9535f;
+  background: #fdf2f3;
+}
+
+.cameraStageMuted {
+  border-color: #94a3b8;
+  background: #edf2f7;
+}
+
+.cameraPromptButton,
+.cameraPromptStatic {
   display: grid;
   place-content: center;
   justify-items: center;
   gap: 6px;
   width: 100%;
-  height: 100%;
-  padding: 20px;
+  min-height: 286px;
+  padding: 24px;
   border: 0;
   background: transparent;
-  color: #7b869a;
+  color: #5b687d;
   font: inherit;
   font-size: 0.76rem;
   text-align: center;
   text-decoration: none;
+}
+
+.cameraPromptButton {
   cursor: pointer;
 }
 
-.cameraPromptButton:hover {
+.cameraPromptButton:hover:not(:disabled) {
   background: rgba(36, 78, 150, 0.05);
+}
+
+.cameraStageWarning .cameraPromptButton:hover:not(:disabled) {
+  background: rgba(215, 161, 86, 0.09);
+}
+
+.cameraStageSuccess .cameraPromptButton:hover:not(:disabled) {
+  background: rgba(47, 139, 97, 0.08);
+}
+
+.cameraPromptButton:disabled {
+  opacity: 0.72;
+  cursor: wait;
 }
 
 .cameraPromptButton:focus-visible {
@@ -274,20 +310,66 @@
   color: var(--sigma-navy);
 }
 
+.cameraPromptIconSuccess {
+  color: #166847;
+}
+
+.cameraPromptIconWarning {
+  color: #d7a156;
+}
+
+.cameraPromptIconDanger {
+  color: #d9535f;
+}
+
+.cameraPromptIconMuted {
+  color: #64748b;
+}
+
 .cameraPromptIcon svg {
   width: 52px;
   height: 52px;
 }
 
-.cameraPromptButton strong {
+.cameraPromptButton strong,
+.cameraPromptStatic strong {
+  max-width: 440px;
   color: var(--sigma-navy);
   font-size: 0.92rem;
   font-weight: 700;
+  line-height: 1.4;
 }
 
-.cameraPromptButton span {
-  max-width: 300px;
+.cameraPromptButton .cameraPromptTitleWarning,
+.cameraPromptStatic .cameraPromptTitleWarning {
+  color: #966316;
+}
+
+.cameraPromptButton .cameraPromptTitleSuccess,
+.cameraPromptStatic .cameraPromptTitleSuccess {
+  color: #166847;
+}
+
+.cameraStageSuccess .cameraPromptSubtitle {
+  color: #1f6e4b;
+}
+
+.cameraPromptStatic .cameraPromptTitleDanger {
+  color: #b44747;
+}
+
+.cameraPromptStatic .cameraPromptTitleMuted {
+  color: #475569;
+}
+
+.cameraPromptSubtitle {
+  margin: 0;
+  max-width: 380px;
   line-height: 1.45;
+}
+
+.cameraPromptTime {
+  font-weight: 600;
 }
 
 .warningButton {
@@ -304,6 +386,7 @@
   font-size: 0.74rem;
   font-weight: 700;
   letter-spacing: 0.03em;
+  text-decoration: none;
   cursor: pointer;
 }
 
@@ -742,7 +825,13 @@
   }
 
   .cameraStage {
-    height: 225px;
+    min-height: 225px;
+  }
+
+  .cameraPromptButton,
+  .cameraPromptStatic {
+    min-height: 221px;
+    padding: 18px;
   }
 
   .toolbar {

@@ -1,24 +1,238 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import BlueScrollArea from '../../../components/BlueScrollArea';
 import '../../../styles/AdminDashboard.css';
+import styles from './PengajuanIzinEdit.module.css';
 
 type RequestStatus = 'Menunggu' | 'Disetujui' | 'Ditolak';
-export type LeaveRequest = { id: string; participant_name: string; leave_type: string; request_date: string; reason: string; status: RequestStatus };
-type Props = { request: LeaveRequest; onClose: () => void; onSaved: (request: LeaveRequest) => void };
+
+export type LeaveRequest = {
+  id: string;
+  participant_name: string;
+  leave_type: string;
+  request_date: string;
+  reason: string;
+  decision_reason?: string | null;
+  status: RequestStatus;
+};
+
+type Props = {
+  request: LeaveRequest;
+  onClose: () => void;
+  onSaved: (request: LeaveRequest) => void;
+};
+
+function CheckCircleIcon() {
+  return (
+    <svg className={styles.actionIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="20 6 9 17 4 12" />
+    </svg>
+  );
+}
+
+function CrossCircleIcon() {
+  return (
+    <svg className={styles.actionIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="9" />
+      <line x1="15" y1="9" x2="9" y2="15" />
+      <line x1="9" y1="9" x2="15" y2="15" />
+    </svg>
+  );
+}
 
 export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) {
   const [status, setStatus] = useState<RequestStatus>(request.status);
-  const [reason, setReason] = useState(request.reason);
+  const [rejectionReason, setRejectionReason] = useState(
+    request.status === 'Ditolak' ? (request.decision_reason ?? '') : '',
+  );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => { setStatus(request.status); setReason(request.reason); }, [request]);
-  async function submit(event: FormEvent) {
-    event.preventDefault(); setSaving(true); setError('');
-    try {
-      const response = await fetch('/api/staff/leave-requests/' + request.id, { method: 'PUT', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reason }) });
-      const data = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(typeof data.message === 'string' ? data.message : 'Pengajuan izin gagal diperbarui');
-      onSaved({ ...request, status, reason });
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'Pengajuan izin gagal diperbarui'); } finally { setSaving(false); }
+  const rejectionInputRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    setStatus(request.status);
+    setRejectionReason(request.status === 'Ditolak' ? (request.decision_reason ?? '') : '');
+    setError('');
+  }, [request]);
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !saving) onClose();
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [onClose, saving]);
+
+  function handleStatusChange(nextStatus: RequestStatus) {
+    setStatus(nextStatus);
+    setError('');
   }
-  return <div className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saving) onClose(); }}><section className="user-create-modal staff-leave-modal" role="dialog" aria-modal="true" aria-labelledby="leave-edit-title"><div className="staff-participant-modal-heading"><div><span className="admin-kicker">TINDAKAN PENGAJUAN</span><h2 id="leave-edit-title">Perbarui pengajuan izin</h2></div><button type="button" onClick={onClose} aria-label="Tutup" disabled={saving}>×</button></div><div className="staff-leave-meta"><span><small>Peserta</small><strong>{request.participant_name}</strong></span><span><small>Tanggal</small><strong>{request.request_date}</strong></span><span><small>Jenis izin</small><strong>{request.leave_type}</strong></span></div>{error && <p className="dashboard-stats-note" role="alert">{error}</p>}<form className="staff-participant-form staff-leave-form" onSubmit={submit}><label>Status pengajuan<select value={status} onChange={(event) => setStatus(event.target.value as RequestStatus)}><option>Menunggu</option><option>Disetujui</option><option>Ditolak</option></select></label><label>Alasan<textarea required value={reason} onChange={(event) => setReason(event.target.value)} rows={4} /></label><div className="staff-participant-form-actions"><button type="button" className="secondary-action" onClick={onClose} disabled={saving}>Batal</button><button type="submit" className="primary-action" disabled={saving}>{saving ? 'Menyimpan...' : 'Simpan perubahan'}</button></div></form></section></div>;
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const trimmedRejection = rejectionReason.trim();
+
+    if (status === 'Ditolak' && trimmedRejection.length === 0) {
+      setError('Alasan penolakan wajib diisi saat menolak pengajuan izin.');
+      rejectionInputRef.current?.focus();
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    try {
+      const response = await fetch(`/api/staff/leave-requests/${request.id}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          status,
+          rejectionReason: status === 'Ditolak' ? trimmedRejection : undefined,
+        }),
+      });
+      const data = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof data.message === 'string' ? data.message : 'Pengajuan izin gagal diperbarui');
+      }
+      const nextRequest = (data.request as LeaveRequest | undefined) ?? {
+        ...request,
+        status,
+        decision_reason: status === 'Ditolak' ? trimmedRejection : status === 'Disetujui' ? 'Disetujui oleh Staff Presensi' : null,
+      };
+      onSaved(nextRequest);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Pengajuan izin gagal diperbarui');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const submitButtonClass = status === 'Disetujui'
+    ? styles.approveButton
+    : status === 'Ditolak'
+      ? styles.rejectButton
+      : styles.primaryButton;
+
+  return (
+    <div
+      className="user-create-modal-backdrop"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget && !saving) onClose();
+      }}
+    >
+      <BlueScrollArea className="staff-participant-modal-scroll">
+        <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="leave-edit-title">
+          <div className="staff-participant-modal-heading">
+            <div>
+              <span className="admin-kicker">TINDAKAN PENGAJUAN</span>
+              <h2 id="leave-edit-title">Perbarui pengajuan izin</h2>
+            </div>
+            <button
+              type="button"
+              className={styles.closeButton}
+              onClick={onClose}
+              aria-label="Tutup"
+              disabled={saving}
+            >
+              ×
+            </button>
+          </div>
+
+          <div className={styles.metaGrid}>
+            <span className={styles.metaCard}>
+              <small>Peserta</small>
+              <strong>{request.participant_name}</strong>
+            </span>
+            <span className={styles.metaCard}>
+              <small>Tanggal</small>
+              <strong>{request.request_date}</strong>
+            </span>
+            <span className={styles.metaCard}>
+              <small>Jenis izin</small>
+              <strong>{request.leave_type}</strong>
+            </span>
+          </div>
+
+          {error && (
+            <p className={`dashboard-stats-note ${styles.errorNote}`} role="alert">
+              {error}
+            </p>
+          )}
+
+          <form className={styles.form} onSubmit={submit} noValidate>
+            <div className={styles.field}>
+              <span className={styles.labelRow}>Alasan izin peserta</span>
+              <div className={styles.reasonReadonlyCard} aria-label="Alasan izin dari peserta">
+                <p>{request.reason}</p>
+              </div>
+            </div>
+
+            <label className={styles.field}>
+              <span className={styles.labelRow}>
+                Status pengajuan
+                <span className={styles.requiredMark} aria-hidden="true">*</span>
+              </span>
+              <select
+                className={styles.control}
+                value={status}
+                onChange={(event) => handleStatusChange(event.target.value as RequestStatus)}
+                disabled={saving}
+              >
+                <option value="Menunggu">Menunggu</option>
+                <option value="Disetujui">Disetujui</option>
+                <option value="Ditolak">Ditolak</option>
+              </select>
+            </label>
+
+            {status === 'Ditolak' && (
+              <label className={styles.field}>
+                <span className={styles.labelRow}>
+                  Alasan penolakan
+                  <span className={styles.requiredMark} aria-hidden="true">*</span>
+                </span>
+                <textarea
+                  ref={rejectionInputRef}
+                  className={styles.textarea}
+                  required
+                  rows={4}
+                  maxLength={500}
+                  value={rejectionReason}
+                  onChange={(event) => {
+                    setRejectionReason(event.target.value);
+                    if (error) setError('');
+                  }}
+                  placeholder="Tuliskan alasan penolakan untuk peserta..."
+                  disabled={saving}
+                />
+              </label>
+            )}
+
+            <div className={styles.actions}>
+              <button
+                type="button"
+                className={styles.secondaryButton}
+                onClick={onClose}
+                disabled={saving}
+              >
+                Batal
+              </button>
+              <button type="submit" className={submitButtonClass} disabled={saving}>
+                {status === 'Disetujui' && <CheckCircleIcon />}
+                {status === 'Ditolak' && <CrossCircleIcon />}
+                <span>
+                  {saving
+                    ? 'Menyimpan...'
+                    : status === 'Disetujui'
+                      ? 'Setujui pengajuan izin'
+                      : status === 'Ditolak'
+                        ? 'Tolak pengajuan izin'
+                        : 'Simpan Perubahan'}
+                </span>
+              </button>
+            </div>
+          </form>
+        </section>
+      </BlueScrollArea>
+    </div>
+  );
 }

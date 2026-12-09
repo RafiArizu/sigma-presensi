@@ -482,7 +482,7 @@
 }
 
 .calendarFrame {
-  padding: 14px;
+  padding: 10px 10px 8px;
   border: 1px solid var(--sigma-border-sub);
   border-radius: 11px;
   background: #f8fbff;
@@ -497,6 +497,7 @@
   min-width: 660px;
   display: grid;
   gap: 8px;
+  padding: 4px 4px 6px;
 }
 
 .weekdayRow {

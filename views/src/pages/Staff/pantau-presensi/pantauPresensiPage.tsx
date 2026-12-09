@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
-import LocationFeedback from '../../../components/LocationFeedback';
+import PresensiFeedback, { type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import AttendanceCalendarCard from './AttendanceCalendarCard';
 import { formatShiftDaysSummary, type ShiftDay } from '../jadwal-lokasi/jadwalLokasiCreatePage';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
@@ -182,7 +182,7 @@ export default function StaffAttendanceMonitorPage() {
   });
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
-  const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
+  const [feedback, setFeedback] = useState<PresensiFeedbackNotice | null>(null);
   const [calendarRefreshTrigger, setCalendarRefreshTrigger] = useState(0);
   const [calendarFocus, setCalendarFocus] = useState<{ participantId: string; seq: number } | null>(null);
 
@@ -293,10 +293,25 @@ export default function StaffAttendanceMonitorPage() {
       }
 
       const targetName = editParticipant.name;
+      const isCheckout = form.attendanceMode === 'check_out';
+      const statusDetail = isCheckout
+        ? (form.checkoutLocation === 'outside_office' ? 'Pulang Di Luar Kantor' : 'Pulang Di Kantor')
+        : form.status === 'hadir_telat'
+          ? `Hadir (Telat ${form.lateMinutes} menit)`
+          : form.status === 'izin'
+            ? form.leaveType
+            : form.status === 'tidak_hadir'
+              ? 'Tidak Hadir'
+              : 'Hadir';
       setEditParticipant(null);
       await loadStats();
       setCalendarRefreshTrigger((count) => count + 1);
-      setFeedback({ message: `Status presensi ${targetName} hari ini diperbarui.`, variant: 'success' });
+      setFeedback({
+        title: 'Presensi Berhasil',
+        kicker: isCheckout ? 'PRESENSI PULANG' : 'PRESENSI HARI INI',
+        message: `Presensi ${targetName} berhasil disimpan ke sistem SIGMA.`,
+        detail: statusDetail,
+      });
     } catch (reason) {
       setSaveError(reason instanceof Error ? reason.message : 'Status presensi gagal diperbarui');
     } finally {
@@ -505,7 +520,10 @@ export default function StaffAttendanceMonitorPage() {
         <AttendanceCalendarCard
           refreshTrigger={calendarRefreshTrigger}
           focusParticipant={calendarFocus}
-          onAttendanceUpdated={() => { void loadStats(); }}
+          onAttendanceUpdated={(notice) => {
+            void loadStats();
+            if (notice) setFeedback(notice);
+          }}
         />
       </div>
 
@@ -788,10 +806,11 @@ export default function StaffAttendanceMonitorPage() {
       )}
 
       {feedback && (
-        <LocationFeedback
-          resource="participant"
+        <PresensiFeedback
+          title={feedback.title}
+          kicker={feedback.kicker}
           message={feedback.message}
-          variant={feedback.variant}
+          detail={feedback.detail}
           onClose={() => setFeedback(null)}
         />
       )}

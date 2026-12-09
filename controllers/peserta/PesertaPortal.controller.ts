@@ -1,19 +1,30 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
+import { readPrivateDocument } from '../../adapters/privateDocumentStorage.js';
 import { PesertaPortalModel } from '../../models/PesertaPortalModel.js';
 import { StaffScheduleModel } from '../../models/StaffScheduleModel.js';
+import { attachLateDurationLabels, formatLateDuration } from './PesertaAttendance.controller.js';
 import {
   cancelParticipantLeaveRequest,
   changeParticipantPassword,
   createParticipantLeaveRequest,
+  updateParticipantLeaveRequest,
   updateParticipantPhone,
 } from '../../services/PesertaLeave.service.js';
 
 const createLeaveSchema = z.object({
   type: z.enum(['Izin', 'Sakit'], { message: 'Jenis pengajuan harus Izin atau Sakit.' }),
-  startDate: z.string().date('Tanggal mulai izin tidak valid.'),
-  endDate: z.string().date('Tanggal selesai izin tidak valid.'),
+  startDate: z.string().date('Tanggal mulai izin tidak valid.').optional(),
+  endDate: z.string().date('Tanggal selesai izin tidak valid.').optional(),
   reason: z.string().trim().min(5, 'Alasan izin minimal 5 karakter.').max(500, 'Alasan izin maksimal 500 karakter.'),
+  attachmentDataUrl: z.string().min(20, 'Berkas bukti tidak valid.').optional(),
+});
+
+const updateLeaveSchema = z.object({
+  type: z.enum(['Izin', 'Sakit'], { message: 'Jenis pengajuan harus Izin atau Sakit.' }),
+  reason: z.string().trim().min(5, 'Alasan izin minimal 5 karakter.').max(500, 'Alasan izin maksimal 500 karakter.'),
+  attachmentDataUrl: z.string().min(20, 'Berkas bukti tidak valid.').optional(),
+  removeAttachment: z.boolean().optional(),
 });
 
 const leaveIdSchema = z.string().regex(/^\d+$/, 'ID pengajuan izin tidak valid.');
@@ -33,11 +44,15 @@ const changePasswordSchema = z.object({
 
 const KNOWN_ERROR_STATUS: Record<string, number> = {
   INVALID_LEAVE_DATE_RANGE: 400,
+  INVALID_DOCUMENT_FORMAT: 400,
+  INVALID_DOCUMENT_SIZE: 400,
+  INVALID_DOCUMENT_SIGNATURE: 400,
   PARTICIPANT_NOT_ACTIVE: 403,
   LEAVE_OUTSIDE_PLACEMENT_PERIOD: 400,
   OVERLAPPING_LEAVE_REQUEST: 409,
   ATTENDANCE_CONFLICT: 409,
   LEAVE_NOT_CANCELLABLE: 409,
+  LEAVE_NOT_EDITABLE: 409,
   LEAVE_VERSION_CONFLICT: 409,
   INVALID_PHONE: 400,
   INVALID_CURRENT_PASSWORD: 400,
@@ -64,7 +79,30 @@ export const pesertaDashboardController: RequestHandler = async (request, respon
       response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Data peserta tidak ditemukan.' });
       return;
     }
-    response.json(dashboard);
+
+    let currentLateMinutes = 0;
+    const activeShift = dashboard.today.active_shift;
+    if (dashboard.today.status === 'Belum Presensi' && dashboard.today.is_open_today && activeShift) {
+      const normalizedStart = activeShift.start_shift.length === 5
+        ? `${activeShift.start_shift}:00`
+        : activeShift.start_shift.slice(0, 8);
+      const startMs = new Date(`${dashboard.today.work_date}T${normalizedStart}+07:00`).getTime();
+      const deadlineMs = startMs + activeShift.late_tolerance_minutes * 60_000;
+      const nowMs = Date.now();
+      if (!Number.isNaN(deadlineMs) && nowMs > deadlineMs) {
+        currentLateMinutes = Math.max(1, Math.floor((nowMs - startMs) / 60_000));
+      }
+    }
+
+    response.json({
+      ...dashboard,
+      today: {
+        ...attachLateDurationLabels(dashboard.today),
+        current_late_minutes: currentLateMinutes,
+        current_late_duration_label: formatLateDuration(currentLateMinutes),
+      },
+      days: dashboard.days.map(attachLateDurationLabels),
+    });
   } catch (error) {
     next(error);
   }
@@ -94,7 +132,13 @@ export const pesertaLeaveCreateController: RequestHandler = async (request, resp
   const parsed = createLeaveSchema.safeParse(request.body);
   if (!parsed.success) {
     const flattened = parsed.error.flatten().fieldErrors;
-    const firstMsg = flattened.type?.[0] ?? flattened.startDate?.[0] ?? flattened.endDate?.[0] ?? flattened.reason?.[0] ?? 'Data pengajuan izin tidak valid.';
+    const firstMsg =
+      flattened.type?.[0]
+      ?? flattened.startDate?.[0]
+      ?? flattened.endDate?.[0]
+      ?? flattened.attachmentDataUrl?.[0]
+      ?? flattened.reason?.[0]
+      ?? 'Data pengajuan izin tidak valid.';
     response.status(400).json({ code: 'INVALID_LEAVE_INPUT', message: firstMsg });
     return;
   }
@@ -107,6 +151,34 @@ export const pesertaLeaveCreateController: RequestHandler = async (request, resp
     response.status(201).json({ request: created });
   } catch (error) {
     handleDomainError(error, response, next);
+  }
+};
+
+export const pesertaOwnedLeaveDocumentController: RequestHandler = async (request, response, next) => {
+  const idParsed = leaveIdSchema.safeParse(request.params.id);
+  if (!idParsed.success) {
+    response.status(400).json({ code: 'INVALID_LEAVE_ID', message: 'ID pengajuan izin tidak valid.' });
+    return;
+  }
+
+  try {
+    const doc = await PesertaPortalModel.getOwnedLeaveDocument(Number(request.session.userId), Number(idParsed.data));
+    if (!doc) {
+      response.status(404).json({ code: 'DOCUMENT_NOT_FOUND', message: 'Bukti lampiran tidak ditemukan.' });
+      return;
+    }
+
+    const buffer = await readPrivateDocument(doc.private_storage_key);
+    if (!buffer) {
+      response.status(404).json({ code: 'DOCUMENT_FILE_MISSING', message: 'Berkas bukti tidak tersedia.' });
+      return;
+    }
+
+    response.setHeader('Content-Type', doc.mime_type);
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.send(buffer);
+  } catch (error) {
+    next(error);
   }
 };
 
@@ -127,6 +199,41 @@ export const pesertaLeaveCancelController: RequestHandler = async (request, resp
       return;
     }
     response.json(result);
+  } catch (error) {
+    handleDomainError(error, response, next);
+  }
+};
+
+export const pesertaLeaveUpdateController: RequestHandler = async (request, response, next) => {
+  const idParsed = leaveIdSchema.safeParse(request.params.id);
+  if (!idParsed.success) {
+    response.status(400).json({ code: 'INVALID_LEAVE_ID', message: 'ID pengajuan izin tidak valid.' });
+    return;
+  }
+
+  const parsed = updateLeaveSchema.safeParse(request.body);
+  if (!parsed.success) {
+    const flattened = parsed.error.flatten().fieldErrors as Record<string, string[] | undefined>;
+    const firstMsg =
+      flattened.type?.[0]
+      ?? flattened.attachmentDataUrl?.[0]
+      ?? flattened.reason?.[0]
+      ?? 'Data pembaruan pengajuan izin tidak valid.';
+    response.status(400).json({ code: 'INVALID_LEAVE_INPUT', message: firstMsg });
+    return;
+  }
+
+  try {
+    const updated = await updateParticipantLeaveRequest({
+      participantUserId: Number(request.session.userId),
+      leaveId: Number(idParsed.data),
+      ...parsed.data,
+    });
+    if (!updated) {
+      response.status(404).json({ code: 'LEAVE_NOT_FOUND', message: 'Pengajuan izin tidak ditemukan.' });
+      return;
+    }
+    response.json({ request: updated });
   } catch (error) {
     handleDomainError(error, response, next);
   }

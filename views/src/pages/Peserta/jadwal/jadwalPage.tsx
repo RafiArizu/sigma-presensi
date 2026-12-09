@@ -30,8 +30,16 @@ type ScheduleOverview = {
   currentMonth: string;
 };
 
-const ALL_SIX_DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-const FIVE_WEEKDAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'];
+const ALL_SIX_DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
+const FIVE_WEEKDAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat'] as const;
+const DAY_SHORT_LABELS: Record<(typeof ALL_SIX_DAYS)[number], string> = {
+  Senin: 'Sen',
+  Selasa: 'Sel',
+  Rabu: 'Rab',
+  Kamis: 'Kam',
+  Jumat: 'Jum',
+  Sabtu: 'Sab',
+};
 
 function formatShiftDays(days: string[]): string {
   if (days.length === ALL_SIX_DAYS.length && ALL_SIX_DAYS.every((d, idx) => days[idx] === d)) {
@@ -73,6 +81,15 @@ function ClockIcon() {
   );
 }
 
+function LocationIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 21s-6-5.2-6-10a6 6 0 1 1 12 0c0 4.8-6 10-6 10Z" />
+      <circle cx="12" cy="11" r="2.3" />
+    </svg>
+  );
+}
+
 export default function PesertaJadwalPage() {
   const [data, setData] = useState<ScheduleOverview | null>(null);
   const [loading, setLoading] = useState(true);
@@ -104,6 +121,20 @@ export default function PesertaJadwalPage() {
   const summary = data?.summary ?? { total: 0, active: 0, inactive: 0 };
   const displayMonth = data?.currentMonth ?? currentJakartaMonth();
 
+  const statusPillClass = !activeShift
+    ? styles.statusPillDanger
+    : activeShift.is_open_today
+      ? styles.statusPillOpen
+      : styles.statusPillWarning;
+
+  const statusPillText = loading
+    ? 'Memuat status jadwal...'
+    : !activeShift
+      ? 'Belum Ada Shift Aktif'
+      : activeShift.is_open_today
+        ? `Berlaku Hari Ini (${activeShift.today_day})`
+        : `Libur Hari Ini (${activeShift.today_day})`;
+
   return (
     <UsersPageShell
       role="peserta"
@@ -113,129 +144,199 @@ export default function PesertaJadwalPage() {
     >
       <div className={styles.page}>
         <section className={styles.intro}>
-          <h1 className={styles.introTitle}>Jadwal Prakerin</h1>
+          <div className={styles.introCopy}>
+            <h1 className={styles.introTitle}>Jadwal Prakerin</h1>
+          </div>
+          <span className={`${styles.statusPill} ${statusPillClass}`}>{statusPillText}</span>
         </section>
 
         {error && <p className={styles.errorNote} role="alert">{error}</p>}
 
-        <section className={styles.metrics} aria-label="Ringkasan shift prakerin">
+        <section className={styles.metrics} aria-label="Ringkasan jadwal aktif">
           <article className={styles.metric}>
             <span className={`${styles.metricIcon} ${styles.tonePurple}`}>
-              <CalendarIcon />
+              <ClockIcon />
             </span>
             <div className={styles.metricBody}>
-              <span className={styles.metricLabel}>Total Shift</span>
-              <strong className={styles.metricValue}>{summary.total}</strong>
+              <span className={styles.metricLabel}>Jam Shift Aktif</span>
+              <strong className={styles.metricValue}>
+                {activeShift ? `${activeShift.start_shift.slice(0, 5)} – ${activeShift.end_shift.slice(0, 5)} WIB` : '-'}
+              </strong>
             </div>
           </article>
 
           <article className={styles.metric}>
             <span className={`${styles.metricIcon} ${styles.toneTeal}`}>
-              <ClockIcon />
+              <CalendarIcon />
             </span>
             <div className={styles.metricBody}>
-              <span className={styles.metricLabel}>Shift Aktif</span>
-              <strong className={styles.metricValue}>{summary.active}</strong>
+              <span className={styles.metricLabel}>Hari Operasional</span>
+              <strong className={styles.metricValue}>
+                {activeShift ? formatShiftDays(activeShift.hari) : '-'}
+              </strong>
             </div>
           </article>
 
           <article className={styles.metric}>
-            <span className={`${styles.metricIcon} ${styles.toneMuted}`}>
-              <ClockIcon />
+            <span className={`${styles.metricIcon} ${styles.toneGold}`}>
+              <LocationIcon />
             </span>
             <div className={styles.metricBody}>
-              <span className={styles.metricLabel}>Shift Non Aktif</span>
-              <strong className={styles.metricValue}>{summary.inactive}</strong>
+              <span className={styles.metricLabel}>Toleransi &amp; Radius</span>
+              <strong className={styles.metricValue}>
+                {activeShift ? `${activeShift.late_tolerance_minutes} mnt · ${activeShift.radius_meters} m` : '-'}
+              </strong>
             </div>
           </article>
         </section>
 
-        <section className={styles.activeShiftCard} aria-label="Informasi shift aktif">
-          <div className={styles.activeShiftHeader}>
-            <span className={styles.infoBadge} aria-hidden="true">i</span>
-            <h2 className={styles.activeShiftTitle}>
-              {activeShift ? `Shift aktif : ${activeShift.nama_shift}` : loading ? 'Memuat informasi shift...' : 'Belum ada shift aktif'}
-            </h2>
-          </div>
-
-          {activeShift ? (
-            <div className={styles.activeShiftSpecs}>
-              <p className={styles.specRow}>
-                Jadwal : <strong>{formatShiftDays(activeShift.hari)}</strong>
-              </p>
-              <p className={styles.specRow}>
-                Waktu Shift : <strong>{activeShift.start_shift.slice(0, 5)}–{activeShift.end_shift.slice(0, 5)} WIB</strong>
-              </p>
-              <p className={styles.specRow}>
-                Toleransi telat : <strong>{activeShift.late_tolerance_minutes} menit</strong>
-              </p>
-              <p className={styles.specRow}>
-                Lokasi : <strong>{activeShift.alamat}</strong>
-              </p>
+        <section className={styles.mainGrid}>
+          <article className={styles.card} aria-label="Informasi shift aktif">
+            <div className={styles.cardHeading}>
+              <div>
+                <span className={styles.kicker}>KETENTUAN AKTIF</span>
+                <h2>{activeShift ? activeShift.nama_shift : loading ? 'Memuat shift aktif...' : 'Belum ada shift aktif'}</h2>
+              </div>
+              {activeShift && (
+                <span className={`${styles.activeBadge} ${activeShift.is_open_today ? styles.activeBadgeOpen : styles.activeBadgeClosed}`}>
+                  {activeShift.is_open_today ? 'Beroperasi' : 'Libur'}
+                </span>
+              )}
             </div>
-          ) : !loading ? (
-            <p className={styles.activeShiftEmpty}>
-              Staff Presensi belum menetapkan jadwal shift aktif untuk lokasi penempatan Anda.
-            </p>
-          ) : null}
-        </section>
 
-        <section className={styles.card} aria-label="Daftar jadwal dan shift">
-          <div className={styles.cardHeading}>
-            <div>
-              <span className={styles.kicker}>DAFTAR SHIFT</span>
-              <h2>Daftar Jadwal dan Shift</h2>
-            </div>
-            <span className={styles.monthTag}>
-              <CalendarIcon />
-              <span>{formatMonthTitle(displayMonth)}</span>
-            </span>
-          </div>
+            {activeShift ? (
+              <div className={styles.detailBody}>
+                <div className={`${styles.shiftBanner} ${activeShift.is_open_today ? styles.shiftBannerActive : styles.shiftBannerWarn}`}>
+                  <span className={styles.infoBadge} aria-hidden="true">i</span>
+                  <div className={styles.shiftBannerText}>
+                    <strong>Presensi mengikuti {activeShift.nama_shift}</strong>
+                    <span>
+                      Hari ini {activeShift.today_day} — {activeShift.is_open_today ? 'sesi presensi dibuka sesuai jam shift.' : 'tidak ada sesi presensi terjadwal hari ini.'}
+                    </span>
+                  </div>
+                </div>
 
-          <BlueScrollArea className={styles.tableWrap}>
-            <table className={styles.table}>
-              <thead>
-                <tr>
-                  <th>Nama Shift</th>
-                  <th>Hari dan Jam</th>
-                  <th>Lokasi Masuk</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <tr>
-                    <td colSpan={4} className={styles.emptyCell}>Memuat daftar jadwal shift...</td>
-                  </tr>
-                ) : schedules.length ? (
-                  schedules.map((shift) => (
-                    <tr key={shift.shift_id}>
-                      <td>
-                        <strong>{shift.nama_shift}</strong>
-                      </td>
-                      <td>
-                        <strong>{formatShiftDays(shift.hari)}</strong>
-                        <small>{shift.start_shift.slice(0, 5)} – {shift.end_shift.slice(0, 5)} WIB</small>
-                      </td>
-                      <td>
-                        <strong>Di Kantor</strong>
-                        <small className={styles.addressSub} title={shift.alamat}>{shift.alamat}</small>
-                      </td>
-                      <td>
-                        <span className={`${styles.statusText} ${shift.shift_status === 'Aktif' ? styles.statusActive : styles.statusInactive}`}>
-                          {shift.shift_status}
+                <div className={styles.dayStripBlock}>
+                  <span className={styles.detailLabel}>Hari Berlaku ({formatShiftDays(activeShift.hari)})</span>
+                  <div className={styles.dayStrip} role="list" aria-label="Hari operasional shift aktif">
+                    {ALL_SIX_DAYS.map((day) => {
+                      const isOperating = activeShift.hari.includes(day);
+                      const isTodayOperating = isOperating && activeShift.today_day === day;
+                      return (
+                        <span
+                          key={day}
+                          role="listitem"
+                          className={[
+                            styles.dayChip,
+                            isOperating ? styles.dayChipActive : styles.dayChipInactive,
+                            isTodayOperating ? styles.dayChipToday : '',
+                          ].filter(Boolean).join(' ')}
+                        >
+                          {DAY_SHORT_LABELS[day]}
                         </span>
-                      </td>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                <dl className={styles.specList}>
+                  <div className={styles.specItem}>
+                    <dt>Waktu Shift</dt>
+                    <dd>{activeShift.start_shift.slice(0, 5)} – {activeShift.end_shift.slice(0, 5)} WIB</dd>
+                  </div>
+                  <div className={styles.specItem}>
+                    <dt>Toleransi Telat</dt>
+                    <dd>{activeShift.late_tolerance_minutes} menit</dd>
+                  </div>
+                  <div className={styles.specItem}>
+                    <dt>Aturan Pulang</dt>
+                    <dd>{activeShift.allow_checkout_outside_radius ? 'Pulang di luar kantor diizinkan' : 'Wajib di dalam radius kantor'}</dd>
+                  </div>
+                  <div className={styles.specItem}>
+                    <dt>Lokasi &amp; Radius Kantor</dt>
+                    <dd>
+                      <span>{activeShift.alamat}</span>
+                    </dd>
+                  </div>
+                </dl>
+              </div>
+            ) : !loading ? (
+              <div className={styles.emptyPanel}>
+                <strong>Shift aktif belum tersedia</strong>
+                <p>Staff Presensi belum menetapkan jadwal shift aktif untuk lokasi penempatan Anda.</p>
+              </div>
+            ) : (
+              <div className={styles.emptyPanel}>
+                <strong>Memuat rincian jadwal...</strong>
+              </div>
+            )}
+          </article>
+
+          <article className={styles.card} aria-label="Daftar jadwal dan shift">
+            <div className={styles.cardHeading}>
+              <div>
+                <span className={styles.kicker}>DAFTAR SHIFT</span>
+                <h2>Semua jadwal shift</h2>
+              </div>
+              <div className={styles.tableMeta}>
+                <span className={styles.monthTag}>
+                  <CalendarIcon />
+                  <span>{formatMonthTitle(displayMonth)}</span>
+                </span>
+                <span className={styles.countTag}>{summary.total} shift</span>
+              </div>
+            </div>
+
+            <BlueScrollArea className={styles.tableWrap}>
+              <div className={styles.tableHScroll}>
+                <table className={styles.table}>
+                  <thead>
+                    <tr>
+                      <th>Nama Shift</th>
+                      <th>Hari &amp; Jam</th>
+                      <th>Lokasi</th>
+                      <th>Status</th>
                     </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={4} className={styles.emptyCell}>Belum ada jadwal shift yang terdaftar.</td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </BlueScrollArea>
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={4} className={styles.emptyCell}>Memuat daftar jadwal shift...</td>
+                      </tr>
+                    ) : schedules.length ? (
+                      schedules.map((shift) => (
+                        <tr key={shift.shift_id}>
+                          <td>
+                            <strong>{shift.nama_shift}</strong>
+                            <small>
+                              Toleransi {shift.late_tolerance_minutes} mnt · {shift.allow_checkout_outside_radius ? 'Pulang bebas' : 'Wajib di kantor'}
+                            </small>
+                          </td>
+                          <td>
+                            <strong>{formatShiftDays(shift.hari)}</strong>
+                            <small>{shift.start_shift.slice(0, 5)} – {shift.end_shift.slice(0, 5)} WIB</small>
+                          </td>
+                          <td>
+                            <strong className={styles.addressPrimary} title={shift.alamat}>{shift.alamat}</strong>
+                            <small>Radius {shift.radius_meters} m</small>
+                          </td>
+                          <td>
+                            <span className={`${styles.statusText} ${shift.shift_status === 'Aktif' ? styles.statusActive : styles.statusInactive}`}>
+                              {shift.shift_status}
+                            </span>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} className={styles.emptyCell}>Belum ada jadwal shift yang terdaftar.</td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </BlueScrollArea>
+          </article>
         </section>
       </div>
     </UsersPageShell>

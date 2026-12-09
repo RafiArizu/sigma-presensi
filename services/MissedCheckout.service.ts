@@ -4,6 +4,7 @@ import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceInSigmaPresensi as attendance,
+  attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
   auditEventsInSigmaPresensi as auditEvents,
   locationInSigmaPresensi as locations,
@@ -11,8 +12,11 @@ import {
   placementsInSigmaPresensi as placements,
   shiftsInSigmaPresensi as shifts,
   usersInSigmaPresensi as users,
+  verificationInSigmaPresensi as verification,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
+import { deletePrivatePhoto, parseValidatedPhotoDataUrl, savePrivatePhoto } from '../adapters/privatePhotoStorage.js';
+import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
 import { jakartaToday } from './accountCredentials.js';
 import {
   calculateDistanceMeters,
@@ -40,13 +44,23 @@ export type MissedCheckoutCandidate = {
 export type SubmitMissedCheckoutInput = {
   participantUserId: number;
   workDate?: string;
+  photoDataUrl?: string;
+  capturedAt?: string;
   latitude?: number | null;
   longitude?: number | null;
+  accuracyMeters?: number;
   actorUserId?: number;
   authorityScope?: 'peserta' | 'staff_presensi';
   checkoutOutsideRadiusOverride?: boolean;
   now?: Date;
 };
+
+const MAX_ACCEPTABLE_ACCURACY_METERS = 2000;
+const PHOTO_RETENTION_DAYS = 30;
+
+function addDaysIso(date: Date, days: number): string {
+  return new Date(date.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
+}
 
 async function findActiveParticipant(participantUserId: number) {
   const rows = await db
@@ -68,6 +82,33 @@ async function findActiveParticipant(participantUserId: number) {
   return rows[0] ?? null;
 }
 
+async function loadCurrentSsotLocationAndPolicy() {
+  const activeShift = await StaffScheduleModel.findActiveShift();
+  if (!activeShift) return null;
+
+  const locRows = await db
+    .select({
+      id: locations.id,
+      alamat: locations.alamat,
+      latitude: locations.latitude,
+      longitude: locations.longitude,
+      radiusMeters: locations.radiusMeters,
+    })
+    .from(locations)
+    .where(and(eq(locations.id, Number(activeShift.location_id)), isNull(locations.deletedAt)))
+    .limit(1);
+
+  if (!locRows[0]) return null;
+  return {
+    allowCheckoutOutsideRadius: activeShift.allow_checkout_outside_radius,
+    locationId: String(locRows[0].id),
+    alamat: locRows[0].alamat,
+    latitude: locRows[0].latitude,
+    longitude: locRows[0].longitude,
+    radiusMeters: Number(locRows[0].radiusMeters),
+  };
+}
+
 export async function getParticipantEligibleMissedCheckout(
   participantUserId: number,
   now: Date = new Date(),
@@ -78,7 +119,8 @@ export async function getParticipantEligibleMissedCheckout(
   const today = jakartaToday(now);
   const yesterday = shiftIsoDate(today, -1);
 
-  const [sessionRows, approvedLeaveRows] = await Promise.all([
+  const [ssotPolicy, sessionRows, approvedLeaveRows] = await Promise.all([
+    loadCurrentSsotLocationAndPolicy(),
     db
       .select({
         workDate: workSessions.workDate,
@@ -86,6 +128,7 @@ export async function getParticipantEligibleMissedCheckout(
         isLate: attendanceRecords.isLate,
         lateMinutes: attendanceRecords.lateMinutes,
         lateReason: attendanceRecords.lateReason,
+        policySnapshot: workSessions.policySnapshot,
         allowCheckoutOutsideRadius: shifts.allowCheckoutOutsideRadius,
         locationId: locations.id,
         alamat: locations.alamat,
@@ -97,24 +140,15 @@ export async function getParticipantEligibleMissedCheckout(
       })
       .from(workSessions)
       .innerJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
-      .innerJoin(shifts, eq(shifts.id, workSessions.shiftId))
-      .innerJoin(locations, eq(locations.id, workSessions.locationId))
+      .leftJoin(shifts, eq(shifts.id, workSessions.shiftId))
+      .leftJoin(locations, eq(locations.id, workSessions.locationId))
       .leftJoin(attendance, eq(attendance.attendanceRecordId, attendanceRecords.id))
       .where(and(eq(workSessions.participantUserId, participantUserId), eq(workSessions.workDate, yesterday)))
       .groupBy(
-        workSessions.workDate,
-        attendanceRecords.status,
-        attendanceRecords.isLate,
-        attendanceRecords.lateMinutes,
-        attendanceRecords.lateReason,
-        attendanceRecords.effectiveCheckInAt,
-        attendanceRecords.effectiveCheckOutAt,
-        shifts.allowCheckoutOutsideRadius,
+        workSessions.id,
+        attendanceRecords.id,
+        shifts.id,
         locations.id,
-        locations.alamat,
-        locations.latitude,
-        locations.longitude,
-        locations.radiusMeters,
       )
       .limit(1),
     db
@@ -142,19 +176,24 @@ export async function getParticipantEligibleMissedCheckout(
   });
   if (!eligibility.eligible || !row.checkInAt) return null;
 
+  const snapshot = typeof row.policySnapshot === 'object' && row.policySnapshot !== null
+    ? (row.policySnapshot as Record<string, unknown>)
+    : null;
+  const fallbackAllowOutside = row.allowCheckoutOutsideRadius ?? (typeof snapshot?.allow_checkout_outside_radius === 'boolean' ? snapshot.allow_checkout_outside_radius : true);
+
   return {
     work_date: row.workDate,
     check_in_at: row.checkInAt,
     is_late: Boolean(row.isLate),
     late_minutes: Number(row.lateMinutes ?? 0),
     late_reason: row.lateReason ?? null,
-    allow_checkout_outside_radius: Boolean(row.allowCheckoutOutsideRadius ?? true),
+    allow_checkout_outside_radius: ssotPolicy ? ssotPolicy.allowCheckoutOutsideRadius : Boolean(fallbackAllowOutside),
     location: {
-      id: String(row.locationId),
-      alamat: row.alamat,
-      latitude: row.latitude,
-      longitude: row.longitude,
-      radius_meters: Number(row.radiusMeters),
+      id: ssotPolicy?.locationId ?? (row.locationId !== null ? String(row.locationId) : '0'),
+      alamat: ssotPolicy?.alamat ?? row.alamat ?? 'Lokasi Kantor',
+      latitude: ssotPolicy?.latitude ?? row.latitude ?? '0',
+      longitude: ssotPolicy?.longitude ?? row.longitude ?? '0',
+      radius_meters: ssotPolicy?.radiusMeters ?? Number(row.radiusMeters ?? snapshot?.radius_meters ?? 100),
     },
   };
 }
@@ -175,142 +214,256 @@ export async function submitParticipantMissedCheckout(input: SubmitMissedCheckou
   const authorityScope = input.authorityScope ?? 'peserta';
   const actorUserId = input.actorUserId ?? input.participantUserId;
 
-  return db.transaction(async (tx) => {
-    const sessionRows = await tx
-      .select({
-        sessionId: workSessions.id,
-        recordId: attendanceRecords.id,
-        workDate: workSessions.workDate,
-        recordStatus: attendanceRecords.status,
-        allowCheckoutOutsideRadius: shifts.allowCheckoutOutsideRadius,
-        locLat: locations.latitude,
-        locLng: locations.longitude,
-        radiusMeters: locations.radiusMeters,
-        checkInAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in'), ${attendanceRecords.effectiveCheckInAt})`,
-        checkOutAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_out'), ${attendanceRecords.effectiveCheckOutAt})`,
-      })
-      .from(workSessions)
-      .innerJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
-      .innerJoin(shifts, eq(shifts.id, workSessions.shiftId))
-      .innerJoin(locations, eq(locations.id, workSessions.locationId))
-      .leftJoin(attendance, eq(attendance.attendanceRecordId, attendanceRecords.id))
-      .where(and(
-        eq(workSessions.participantUserId, input.participantUserId),
-        eq(workSessions.workDate, targetWorkDate),
-      ))
-      .groupBy(
-        workSessions.id,
-        attendanceRecords.id,
-        workSessions.workDate,
-        attendanceRecords.status,
-        attendanceRecords.effectiveCheckInAt,
-        attendanceRecords.effectiveCheckOutAt,
-        shifts.allowCheckoutOutsideRadius,
-        locations.latitude,
-        locations.longitude,
-        locations.radiusMeters,
-      )
-      .limit(1);
-
-    const target = sessionRows[0];
-    if (!target) {
-      throw Object.assign(new Error('CHECKIN_REQUIRED'), { code: 'CHECKIN_REQUIRED' });
-    }
-
-    const approvedLeave = await tx
-      .select({ id: absenceRequests.id })
-      .from(absenceRequests)
-      .where(and(
-        eq(absenceRequests.participantUserId, input.participantUserId),
-        eq(absenceRequests.status, 'approved'),
-        lte(absenceRequests.startDate, targetWorkDate),
-        gte(absenceRequests.endDate, targetWorkDate),
-      ))
-      .limit(1);
-
-    if (approvedLeave[0]) {
-      throw Object.assign(new Error('H_PLUS_1_LEAVE_CONFLICT'), { code: 'H_PLUS_1_LEAVE_CONFLICT' });
-    }
-
-    const eligibility = evaluateLateCheckoutEligibility({
-      workDate: target.workDate,
-      today,
-      hasCheckIn: Boolean(target.checkInAt),
-      hasCheckOut: Boolean(target.checkOutAt),
-      recordStatus: target.recordStatus,
+  if (authorityScope === 'peserta' && (!input.photoDataUrl || !input.photoDataUrl.trim())) {
+    throw Object.assign(new Error('PHOTO_REQUIRED'), {
+      code: 'PHOTO_REQUIRED',
+      message: 'Foto bukti wajib diambil melalui kamera untuk presensi pulang susulan.',
     });
+  }
 
-    if (!eligibility.eligible) {
-      throw Object.assign(new Error(eligibility.code), { code: eligibility.code, message: eligibility.message });
-    }
+  if (
+    input.accuracyMeters !== undefined
+    && (!Number.isFinite(input.accuracyMeters) || input.accuracyMeters < 0 || input.accuracyMeters > MAX_ACCEPTABLE_ACCURACY_METERS)
+  ) {
+    throw Object.assign(new Error('LOCATION_ACCURACY_UNACCEPTABLE'), {
+      code: 'LOCATION_ACCURACY_UNACCEPTABLE',
+      message: `Akurasi lokasi perangkat terlalu rendah (${Math.round(input.accuracyMeters)} m). Aktifkan GPS presisi tinggi dan coba lagi.`,
+    });
+  }
 
-    let checkoutOutsideRadius = Boolean(input.checkoutOutsideRadiusOverride ?? false);
-    if (input.checkoutOutsideRadiusOverride === undefined) {
-      const hasCoords =
-        typeof input.latitude === 'number'
-        && Number.isFinite(input.latitude)
-        && typeof input.longitude === 'number'
-        && Number.isFinite(input.longitude);
-      const distanceMeters = hasCoords
-        ? calculateDistanceMeters(
-            { latitude: Number(target.locLat), longitude: Number(target.locLng) },
-            { latitude: input.latitude!, longitude: input.longitude! },
-          )
-        : null;
-      const locEval = evaluateVerificationLocation({
-        action: 'check_out',
-        distanceMeters,
-        radiusMeters: Number(target.radiusMeters),
-        allowCheckoutOutsideRadius: Boolean(target.allowCheckoutOutsideRadius ?? true),
-      });
-      if (!locEval.allowed) {
-        throw Object.assign(new Error(locEval.code), { code: locEval.code, message: locEval.message });
-      }
-      checkoutOutsideRadius = locEval.checkoutOutsideRadius;
-    }
-
-    const checkOutAt = now.toISOString();
-
-    await tx
-      .update(workSessions)
-      .set({ status: 'completed', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
-      .where(eq(workSessions.id, target.sessionId));
-
-    await tx
-      .update(attendanceRecords)
-      .set({
-        status: 'completed',
-        effectiveCheckOutAt: checkOutAt,
-        checkoutOutsideRadius,
-        version: sql`${attendanceRecords.version} + 1`,
-        updatedAt: sql`CURRENT_TIMESTAMP(6)`,
-      })
-      .where(eq(attendanceRecords.id, target.recordId));
-
-    await tx.insert(auditEvents).values({
-      actorUserId: Number.isFinite(actorUserId) ? actorUserId : null,
-      authorityScope,
-      action: 'missed_checkout_h_plus_1_submitted',
-      entityType: 'attendance_record',
-      entityId: String(target.recordId),
-      requestId: crypto.randomUUID(),
-      safeChanges: {
+  const validatedPhoto = input.photoDataUrl ? parseValidatedPhotoDataUrl(input.photoDataUrl) : null;
+  const ssotPolicy = await loadCurrentSsotLocationAndPolicy();
+  const storedPhoto = input.photoDataUrl
+    ? await savePrivatePhoto({
         participantUserId: input.participantUserId,
-        workDate: target.workDate,
-        recoveredOn: today,
-        previousStatus: target.recordStatus,
-        nextStatus: 'completed',
-        checkoutOutsideRadius,
-      },
-    });
+        dataUrl: input.photoDataUrl,
+        monthPartition: targetWorkDate.slice(0, 7),
+      })
+    : null;
 
-    return {
-      participant_user_id: String(input.participantUserId),
-      work_date: target.workDate,
-      recovered_on: today,
-      status: 'completed' as const,
-      check_out_at: checkOutAt,
-      checkout_outside_radius: checkoutOutsideRadius,
-    };
-  });
+  try {
+    return await db.transaction(async (tx) => {
+      const sessionRows = await tx
+        .select({
+          sessionId: workSessions.id,
+          recordId: attendanceRecords.id,
+          workDate: workSessions.workDate,
+          policySnapshot: workSessions.policySnapshot,
+          recordStatus: attendanceRecords.status,
+          allowCheckoutOutsideRadius: shifts.allowCheckoutOutsideRadius,
+          locLat: locations.latitude,
+          locLng: locations.longitude,
+          radiusMeters: locations.radiusMeters,
+          checkInAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in'), ${attendanceRecords.effectiveCheckInAt})`,
+          checkOutAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_out'), ${attendanceRecords.effectiveCheckOutAt})`,
+        })
+        .from(workSessions)
+        .innerJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
+        .leftJoin(shifts, eq(shifts.id, workSessions.shiftId))
+        .leftJoin(locations, eq(locations.id, workSessions.locationId))
+        .leftJoin(attendance, eq(attendance.attendanceRecordId, attendanceRecords.id))
+        .where(and(
+          eq(workSessions.participantUserId, input.participantUserId),
+          eq(workSessions.workDate, targetWorkDate),
+        ))
+        .groupBy(
+          workSessions.id,
+          attendanceRecords.id,
+          shifts.id,
+          locations.id,
+        )
+        .limit(1);
+
+      const target = sessionRows[0];
+      if (!target) {
+        throw Object.assign(new Error('CHECKIN_REQUIRED'), { code: 'CHECKIN_REQUIRED' });
+      }
+
+      const approvedLeave = await tx
+        .select({ id: absenceRequests.id })
+        .from(absenceRequests)
+        .where(and(
+          eq(absenceRequests.participantUserId, input.participantUserId),
+          eq(absenceRequests.status, 'approved'),
+          lte(absenceRequests.startDate, targetWorkDate),
+          gte(absenceRequests.endDate, targetWorkDate),
+        ))
+        .limit(1);
+
+      if (approvedLeave[0]) {
+        throw Object.assign(new Error('H_PLUS_1_LEAVE_CONFLICT'), { code: 'H_PLUS_1_LEAVE_CONFLICT' });
+      }
+
+      const eligibility = evaluateLateCheckoutEligibility({
+        workDate: target.workDate,
+        today,
+        hasCheckIn: Boolean(target.checkInAt),
+        hasCheckOut: Boolean(target.checkOutAt),
+        recordStatus: target.recordStatus,
+      });
+
+      if (!eligibility.eligible) {
+        throw Object.assign(new Error(eligibility.code), { code: eligibility.code, message: eligibility.message });
+      }
+
+      const targetLat = ssotPolicy?.latitude ?? target.locLat;
+      const targetLng = ssotPolicy?.longitude ?? target.locLng;
+      const targetRadiusMeters = ssotPolicy?.radiusMeters ?? Number(target.radiusMeters ?? 0);
+      const allowOutsideRadius = ssotPolicy?.allowCheckoutOutsideRadius ?? Boolean(target.allowCheckoutOutsideRadius ?? true);
+
+      let checkoutOutsideRadius = Boolean(input.checkoutOutsideRadiusOverride ?? false);
+      let resolvedDistanceMeters: number | null = null;
+      let resolvedWithinRadius: boolean | null = null;
+      let resolvedLocationPolicy: 'strict_radius' | 'outside_allowed' = allowOutsideRadius ? 'outside_allowed' : 'strict_radius';
+
+      if (input.checkoutOutsideRadiusOverride === undefined) {
+        const hasCoords =
+          typeof input.latitude === 'number'
+          && Number.isFinite(input.latitude)
+          && typeof input.longitude === 'number'
+          && Number.isFinite(input.longitude);
+        const distanceMeters = hasCoords && targetLat !== null && targetLng !== null
+          ? calculateDistanceMeters(
+              { latitude: Number(targetLat), longitude: Number(targetLng) },
+              { latitude: input.latitude!, longitude: input.longitude! },
+            )
+          : null;
+        const locEval = evaluateVerificationLocation({
+          action: 'check_out',
+          distanceMeters,
+          radiusMeters: targetRadiusMeters,
+          allowCheckoutOutsideRadius: allowOutsideRadius,
+        });
+        if (!locEval.allowed) {
+          throw Object.assign(new Error(locEval.code), { code: locEval.code, message: locEval.message });
+        }
+        checkoutOutsideRadius = locEval.checkoutOutsideRadius;
+        resolvedDistanceMeters = distanceMeters;
+        resolvedWithinRadius = locEval.withinRadius;
+        resolvedLocationPolicy = locEval.locationPolicy;
+      }
+
+      const checkOutAt = now.toISOString();
+      let photoId: string | null = null;
+
+      if (storedPhoto && validatedPhoto) {
+        const tokenHash = crypto.createHash('sha256').update(crypto.randomUUID()).digest('hex');
+        const capturedClientIso = input.capturedAt && !Number.isNaN(new Date(input.capturedAt).getTime())
+          ? new Date(input.capturedAt).toISOString()
+          : checkOutAt;
+        const hasCoords =
+          typeof input.latitude === 'number'
+          && Number.isFinite(input.latitude)
+          && typeof input.longitude === 'number'
+          && Number.isFinite(input.longitude);
+
+        const insertedVerification = await tx
+          .insert(verification)
+          .values({
+            tokenHash,
+            userId: input.participantUserId,
+            workSessionId: target.sessionId,
+            action: 'check_out',
+            status: 'consumed',
+            expiresAt: addDaysIso(now, 1),
+            consumedAt: checkOutAt,
+            latitude: hasCoords ? input.latitude!.toFixed(7) : null,
+            longitude: hasCoords ? input.longitude!.toFixed(7) : null,
+            accuracyMeters: input.accuracyMeters !== undefined ? input.accuracyMeters.toFixed(2) : null,
+            locationCapturedAt: capturedClientIso,
+            distanceMeters: resolvedDistanceMeters !== null ? resolvedDistanceMeters.toFixed(2) : null,
+            locationValidatedAt: checkOutAt,
+            withinRadius: resolvedWithinRadius,
+            locationPolicy: resolvedLocationPolicy,
+          })
+          .returning({ id: verification.id });
+
+        const verificationId = insertedVerification[0]?.id;
+        if (!verificationId) {
+          throw new Error('VERIFICATION_CREATE_FAILED');
+        }
+
+        const insertedPhoto = await tx
+          .insert(attendancePhotos)
+          .values({
+            userId: input.participantUserId,
+            verificationId,
+            privateStorageKey: storedPhoto.storageKey,
+            mimeType: storedPhoto.mimeType,
+            sizeBytes: storedPhoto.sizeBytes,
+            sha256: storedPhoto.sha256,
+            capturedAtClient: capturedClientIso,
+            receivedAtServer: checkOutAt,
+            status: 'available',
+            retentionUntil: addDaysIso(now, PHOTO_RETENTION_DAYS),
+          })
+          .returning({ id: attendancePhotos.id });
+
+        if (!insertedPhoto[0]) {
+          throw new Error('PHOTO_METADATA_CREATE_FAILED');
+        }
+        photoId = String(insertedPhoto[0].id);
+
+        await tx
+          .insert(attendance)
+          .values({
+            attendanceRecordId: target.recordId,
+            verificationId,
+            type: 'check_out',
+            source: 'web',
+            occurredAtServer: checkOutAt,
+          })
+          .onConflictDoNothing({ target: [attendance.attendanceRecordId, attendance.type] });
+      }
+
+      await tx
+        .update(workSessions)
+        .set({ status: 'completed', updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+        .where(eq(workSessions.id, target.sessionId));
+
+      await tx
+        .update(attendanceRecords)
+        .set({
+          status: 'completed',
+          effectiveCheckOutAt: checkOutAt,
+          checkoutOutsideRadius,
+          version: sql`${attendanceRecords.version} + 1`,
+          updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+        })
+        .where(eq(attendanceRecords.id, target.recordId));
+
+      await tx.insert(auditEvents).values({
+        actorUserId: Number.isFinite(actorUserId) ? actorUserId : null,
+        authorityScope,
+        action: 'missed_checkout_h_plus_1_submitted',
+        entityType: 'attendance_record',
+        entityId: String(target.recordId),
+        requestId: crypto.randomUUID(),
+        safeChanges: {
+          participantUserId: input.participantUserId,
+          workDate: target.workDate,
+          recoveredOn: today,
+          previousStatus: target.recordStatus,
+          nextStatus: 'completed',
+          checkoutOutsideRadius,
+          photoId,
+        },
+      });
+
+      return {
+        participant_user_id: String(input.participantUserId),
+        work_date: target.workDate,
+        recovered_on: today,
+        status: 'completed' as const,
+        check_out_at: checkOutAt,
+        checkout_outside_radius: checkoutOutsideRadius,
+        photo_id: photoId,
+      };
+    });
+  } catch (error) {
+    if (storedPhoto) {
+      await deletePrivatePhoto(storedPhoto.storageKey);
+    }
+    throw error;
+  }
 }

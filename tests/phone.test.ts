@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeIndonesianMobilePhone as normalizeBackendPhone } from '../services/phone.js';
-import { participantPatchSchema, participantSchema } from '../controllers/admin/StaffParticipants.controller.js';
+import { participantPatchSchema, participantSchema } from '../controllers/staff/StaffParticipants.controller.js';
 import {
   formatIndonesianPhoneForSubmit,
   matchesIndonesianPhoneQuery,

@@ -192,7 +192,7 @@ export const idempotencyRecordsInSigmaPresensi = sigmaPresensi.table("idempotenc
 	idempotencyKey: varchar("idempotency_key", { length: 128 }).notNull(),
 	requestFingerprint: char("request_fingerprint", { length: 64 }).notNull(),
 	operationStatus: varchar("operation_status", { length: 32 }).default('processing').notNull(),
-	resultReference: varchar("result_reference", { length: 255 }).default(sql`NULL`),
+	resultReference: text("result_reference").default(sql`NULL`),
 	responseStatus: smallint("response_status"),
 	expiresAt: timestamp("expires_at", { precision: 6, withTimezone: true, mode: 'string' }).notNull(),
 	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
