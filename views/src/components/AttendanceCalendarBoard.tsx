@@ -18,6 +18,7 @@ export type SharedCalendarDayRecord = {
   check_out_at: string | null;
   is_late?: boolean;
   late_minutes?: number;
+  late_duration_compact_label?: string;
   late_reason?: string | null;
   checkout_outside_radius?: boolean;
   leave_type: string | null;
@@ -289,7 +290,7 @@ export default function AttendanceCalendarBoard({
             </div>
             {activeDay.is_late && (
               <div className={styles.detailItem}>
-                <span>Keterangan telat ({activeDay.late_minutes ?? 0} mnt)</span>
+                <span>Keterangan telat ({activeDay.late_duration_compact_label ?? `${activeDay.late_minutes ?? 0} mnt`})</span>
                 <strong>{activeDay.late_reason || '-'}</strong>
               </div>
             )}

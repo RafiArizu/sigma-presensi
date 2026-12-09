@@ -1,6 +1,7 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { jakartaTodayDate, StaffAttendanceCalendarModel } from '../../models/StaffAttendanceCalendarModel.js';
+import { attachLateDurationLabels } from '../peserta/PesertaAttendance.controller.js';
 
 const calendarQuerySchema = z.object({
   participant_user_id: z.string().regex(/^\d+$/, 'ID peserta tidak valid').optional(),
@@ -40,7 +41,10 @@ export const staffAttendanceCalendarController: RequestHandler = async (request,
       return;
     }
 
-    response.json(data);
+    response.json({
+      ...data,
+      days: data.days.map(attachLateDurationLabels),
+    });
   } catch (error) {
     next(error);
   }

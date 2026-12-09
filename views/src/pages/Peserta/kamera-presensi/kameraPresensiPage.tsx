@@ -438,6 +438,7 @@ export default function PesertaKameraPresensiPage() {
         work_date?: string;
         is_late?: boolean;
         late_minutes?: number;
+        late_duration_label?: string;
         within_radius?: boolean;
         checkout_outside_radius?: boolean;
       } | undefined;
@@ -448,7 +449,7 @@ export default function PesertaKameraPresensiPage() {
           : formatWibClock(new Date());
       const statusDetail = actionMode === 'check_in'
         ? attendance?.is_late
-          ? `${recordedClock} · Hadir (Telat ${attendance.late_minutes ?? 0} menit)`
+          ? `${recordedClock} · Hadir (Telat ${attendance.late_duration_label ?? `${attendance.late_minutes ?? 0} menit`})`
           : `${recordedClock} · Dalam Area Presensi`
         : attendance?.checkout_outside_radius
           ? `${recordedClock} · Pulang Di Luar Area`

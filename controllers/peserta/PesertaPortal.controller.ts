@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { readPrivateDocument } from '../../adapters/privateDocumentStorage.js';
 import { PesertaPortalModel } from '../../models/PesertaPortalModel.js';
 import { StaffScheduleModel } from '../../models/StaffScheduleModel.js';
+import { attachLateDurationLabels, formatLateDuration } from './PesertaAttendance.controller.js';
 import {
   cancelParticipantLeaveRequest,
   changeParticipantPassword,
@@ -78,7 +79,30 @@ export const pesertaDashboardController: RequestHandler = async (request, respon
       response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Data peserta tidak ditemukan.' });
       return;
     }
-    response.json(dashboard);
+
+    let currentLateMinutes = 0;
+    const activeShift = dashboard.today.active_shift;
+    if (dashboard.today.status === 'Belum Presensi' && dashboard.today.is_open_today && activeShift) {
+      const normalizedStart = activeShift.start_shift.length === 5
+        ? `${activeShift.start_shift}:00`
+        : activeShift.start_shift.slice(0, 8);
+      const startMs = new Date(`${dashboard.today.work_date}T${normalizedStart}+07:00`).getTime();
+      const deadlineMs = startMs + activeShift.late_tolerance_minutes * 60_000;
+      const nowMs = Date.now();
+      if (!Number.isNaN(deadlineMs) && nowMs > deadlineMs) {
+        currentLateMinutes = Math.max(1, Math.floor((nowMs - startMs) / 60_000));
+      }
+    }
+
+    response.json({
+      ...dashboard,
+      today: {
+        ...attachLateDurationLabels(dashboard.today),
+        current_late_minutes: currentLateMinutes,
+        current_late_duration_label: formatLateDuration(currentLateMinutes),
+      },
+      days: dashboard.days.map(attachLateDurationLabels),
+    });
   } catch (error) {
     next(error);
   }

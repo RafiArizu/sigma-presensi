@@ -27,6 +27,8 @@ type HistoryItem = {
   check_out_at: string | null;
   is_late: boolean;
   late_minutes: number;
+  late_duration_label?: string;
+  late_duration_compact_label?: string;
   late_reason: string | null;
   checkout_outside_radius: boolean;
   leave_type: string | null;
@@ -60,6 +62,8 @@ type PresensiOverview = {
     check_out_at: string | null;
     is_late: boolean;
     late_minutes: number;
+    late_duration_label?: string;
+    late_duration_compact_label?: string;
     late_reason: string | null;
     checkout_outside_radius: boolean;
     leave_type: string | null;
@@ -157,7 +161,9 @@ function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
 
   const status = data.today.status;
   const checkedInTitle = data.today.is_late || status === 'Hadir (Telat)'
-    ? 'Anda sudah melakukan presensi masuk (telat)'
+    ? data.today.late_minutes > 0
+      ? `Anda sudah melakukan presensi masuk (telat ${data.today.late_duration_label ?? `${data.today.late_minutes} menit`})`
+      : 'Anda sudah melakukan presensi masuk (telat)'
     : 'Anda sudah melakukan presensi masuk';
 
   if (status === 'Hadir' || status === 'Hadir (Telat)') {
@@ -485,7 +491,7 @@ export default function PesertaPresensiPage() {
                   <strong>Masuk {formatClock(data.today.check_in_at)} · Pulang {formatClock(data.today.check_out_at)}</strong>
                   <span>
                     {data.today.is_late
-                      ? `Terlambat ${data.today.late_minutes} menit (${data.today.late_reason ?? '-'})`
+                      ? `Terlambat ${data.today.late_duration_label ?? `${data.today.late_minutes} menit`} (${data.today.late_reason ?? '-'})`
                       : data.today.leave_reason
                         ? `${data.today.leave_type ?? 'Izin'}: ${data.today.leave_reason}`
                         : data.today.checkout_outside_radius
@@ -632,7 +638,7 @@ export default function PesertaPresensiPage() {
                       </td>
                       <td>
                         <strong>{formatTableTime(item.check_in_at)}</strong>
-                        {item.is_late && <small>Telat {item.late_minutes} mnt</small>}
+                        {item.is_late && <small>Telat {item.late_duration_compact_label ?? `${item.late_minutes} mnt`}</small>}
                       </td>
                       <td>
                         <strong>{formatTableTime(item.check_out_at)}</strong>

@@ -43,6 +43,9 @@ type DashboardResponse = {
     check_out_at: string | null;
     is_late: boolean;
     late_minutes: number;
+    late_duration_label?: string;
+    current_late_minutes?: number;
+    current_late_duration_label?: string;
     late_reason: string | null;
     checkout_outside_radius: boolean;
     leave_type: string | null;
@@ -169,16 +172,11 @@ export default function PesertaHomePage() {
       ? `${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)} WIB`
       : null;
 
-    let isLateNow = false;
-    let lateMinutesNow = 0;
-    if (today.status === 'Belum Presensi' && today.is_open_today && activeShift) {
-      const normalizedStart = activeShift.start_shift.length === 5 ? `${activeShift.start_shift}:00` : activeShift.start_shift.slice(0, 8);
-      const startMs = new Date(`${today.work_date}T${normalizedStart}+07:00`).getTime();
-      const deadlineMs = startMs + activeShift.late_tolerance_minutes * 60_000;
-      const nowMs = Date.now();
-      isLateNow = !Number.isNaN(deadlineMs) && nowMs > deadlineMs;
-      lateMinutesNow = isLateNow ? Math.max(1, Math.floor((nowMs - startMs) / 60_000)) : 0;
-    }
+    const isLateNow = today.status === 'Belum Presensi'
+      && today.is_open_today
+      && Boolean(activeShift)
+      && Number(today.current_late_minutes ?? 0) > 0;
+    const lateDurationNow = today.current_late_duration_label ?? `${today.current_late_minutes ?? 0} menit`;
 
     if (data.missedCheckout) {
       return {
@@ -197,7 +195,7 @@ export default function PesertaHomePage() {
           toneClass: styles.alertToneDanger,
           ctaClass: styles.alertLinkDanger,
           href: '/peserta/presensi',
-          title: `Anda belum presensi masuk hari ini (Terlambat ${lateMinutesNow} menit)`,
+          title: `Anda belum presensi masuk hari ini (Terlambat ${lateDurationNow})`,
           description: `Jam masuk shift ${activeShift.nama_shift} (${shiftWindow}) sudah melewati batas toleransi.`,
           ctaLabel: 'Presensi masuk',
         };
@@ -222,7 +220,9 @@ export default function PesertaHomePage() {
         ctaClass: '',
         href: '/peserta/presensi',
         title: today.is_late
-          ? 'Anda sudah melakukan presensi masuk (telat)'
+          ? today.late_minutes > 0
+            ? `Anda sudah melakukan presensi masuk (telat ${today.late_duration_label ?? `${today.late_minutes} menit`})`
+            : 'Anda sudah melakukan presensi masuk (telat)'
           : 'Anda sudah melakukan presensi masuk',
         description: `Masuk tercatat pukul ${formatClock(today.check_in_at)}. Selesaikan presensi pulang sesuai jadwal shift.`,
         ctaLabel: 'Presensi pulang',

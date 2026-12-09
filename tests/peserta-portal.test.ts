@@ -8,7 +8,10 @@ import {
   pesertaProfileUpdateController,
   pesertaScheduleController,
 } from '../controllers/peserta/PesertaPortal.controller.js';
-import { pesertaCheckInController } from '../controllers/peserta/PesertaAttendance.controller.js';
+import {
+  formatLateDuration,
+  pesertaCheckInController,
+} from '../controllers/peserta/PesertaAttendance.controller.js';
 import { PesertaPortalModel } from '../models/PesertaPortalModel.js';
 import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
 import * as pesertaLeaveService from '../services/PesertaLeave.service.js';
@@ -233,5 +236,14 @@ describe('Peserta private photo adapter & controller validation', () => {
       reason: 'Demam tinggi surat dokter menyusul',
       removeAttachment: true,
     });
+  });
+
+  it('formats late durations under 60 minutes in minutes and >= 60 minutes as HH:MM', () => {
+    expect(formatLateDuration(0)).toBe('0 menit');
+    expect(formatLateDuration(45)).toBe('45 menit');
+    expect(formatLateDuration(45, true)).toBe('45 mnt');
+    expect(formatLateDuration(60)).toBe('01:00 jam');
+    expect(formatLateDuration(75, true)).toBe('01:15 jam');
+    expect(formatLateDuration(125)).toBe('02:05 jam');
   });
 });
