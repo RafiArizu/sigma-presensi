@@ -1,10 +1,16 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import deleteIcon from '../../../assets/icons/icon-delete.svg';
+import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
+import searchIcon from '../../../assets/icons/icons-search.svg';
 import styles from '../../../styles/PengajuanIzinPage.module.css';
 
 type LeaveStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
 type LeaveType = 'Izin' | 'Sakit';
+
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const ALLOWED_UPLOAD_TYPES = new Set(['image/png', 'image/jpeg', 'application/pdf']);
 
 type LeaveRequestItem = {
   id: string;
@@ -17,6 +23,8 @@ type LeaveRequestItem = {
   decision_reason: string | null;
   decided_at: string | null;
   decided_by_name: string | null;
+  document_id?: string | null;
+  document_mime_type?: string | null;
   created_at: string;
 };
 
@@ -40,6 +48,34 @@ function formatRange(startDate: string, endDate: string): string {
   return `${formatDate(startDate)} – ${formatDate(endDate)}`;
 }
 
+function formatDateTime(value: string | null | undefined): string {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  return `${new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: 'Asia/Jakarta',
+  }).format(date)} WIB`;
+}
+
+function formatDocumentType(mimeType: string | null | undefined): string {
+  if (mimeType === 'application/pdf') return 'Dokumen PDF';
+  if (mimeType === 'image/png') return 'Gambar PNG';
+  if (mimeType === 'image/jpeg') return 'Gambar JPEG';
+  return 'Berkas Lampiran';
+}
+
+function statusPillClass(status: LeaveStatus): string {
+  if (status === 'approved') return styles.detailPillApproved;
+  if (status === 'rejected') return styles.detailPillRejected;
+  if (status === 'cancelled') return styles.detailPillCancelled;
+  return styles.detailPillPending;
+}
+
 function statusLabel(status: LeaveStatus): string {
   if (status === 'approved') return 'Disetujui';
   if (status === 'rejected') return 'Ditolak';
@@ -54,6 +90,28 @@ function statusClass(status: LeaveStatus): string {
   return styles.statusPending;
 }
 
+function readFileAsDataUrl(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (typeof reader.result === 'string') {
+        resolve(reader.result);
+      } else {
+        reject(new Error('Gagal membaca berkas yang dipilih.'));
+      }
+    };
+    reader.onerror = () => reject(new Error('Gagal membaca berkas yang dipilih.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes >= 1024 * 1024) {
+    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  }
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+}
+
 export default function PesertaPengajuanIzinPage() {
   const [requests, setRequests] = useState<LeaveRequestItem[]>([]);
   const [period, setPeriod] = useState<PlacementPeriod | null>(null);
@@ -62,15 +120,27 @@ export default function PesertaPengajuanIzinPage() {
   const [feedback, setFeedback] = useState('');
 
   const [type, setType] = useState<LeaveType>('Izin');
-  const [startDate, setStartDate] = useState(todayJakartaIso);
-  const [endDate, setEndDate] = useState(todayJakartaIso);
   const [reason, setReason] = useState('');
+  const [attachmentName, setAttachmentName] = useState('');
+  const [attachmentSize, setAttachmentSize] = useState(0);
+  const [attachmentDataUrl, setAttachmentDataUrl] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   const [filterStatus, setFilterStatus] = useState<'Semua' | LeaveStatus>('Semua');
   const [query, setQuery] = useState('');
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [detailItem, setDetailItem] = useState<LeaveRequestItem | null>(null);
+  const [editItem, setEditItem] = useState<LeaveRequestItem | null>(null);
+  const [editType, setEditType] = useState<LeaveType>('Izin');
+  const [editReason, setEditReason] = useState('');
+  const [editAttachmentName, setEditAttachmentName] = useState('');
+  const [editAttachmentSize, setEditAttachmentSize] = useState(0);
+  const [editAttachmentDataUrl, setEditAttachmentDataUrl] = useState('');
+  const [editRemoveAttachment, setEditRemoveAttachment] = useState(false);
+  const [editError, setEditError] = useState('');
+  const [updatingEdit, setUpdatingEdit] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const editFileInputRef = useRef<HTMLInputElement>(null);
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
@@ -96,13 +166,15 @@ export default function PesertaPengajuanIzinPage() {
   }, [loadRequests]);
 
   useEffect(() => {
-    if (!detailItem) return undefined;
+    if (!detailItem && !editItem) return undefined;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape') setDetailItem(null);
+      if (event.key !== 'Escape') return;
+      if (detailItem) setDetailItem(null);
+      if (editItem && !updatingEdit) setEditItem(null);
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [detailItem]);
+  }, [detailItem, editItem, updatingEdit]);
 
   const counts = useMemo(() => ({
     total: requests.length,
@@ -121,20 +193,135 @@ export default function PesertaPengajuanIzinPage() {
     })
   ), [filterStatus, query, requests]);
 
+  function clearAttachment() {
+    setAttachmentName('');
+    setAttachmentSize(0);
+    setAttachmentDataUrl('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  }
+
+  function handleResetForm() {
+    setType('Izin');
+    setReason('');
+    clearAttachment();
+    setError('');
+    setFeedback('');
+  }
+
+  async function readValidatedAttachment(file: File): Promise<{ name: string; size: number; dataUrl: string }> {
+    if (!ALLOWED_UPLOAD_TYPES.has(file.type)) {
+      throw new Error('Format berkas bukti harus PNG, JPEG, atau PDF.');
+    }
+    if (file.size > MAX_UPLOAD_BYTES) {
+      throw new Error('Ukuran berkas bukti maksimal 5 MB.');
+    }
+    const dataUrl = await readFileAsDataUrl(file);
+    return { name: file.name, size: file.size, dataUrl };
+  }
+
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setError('');
+
+    try {
+      const next = await readValidatedAttachment(file);
+      setAttachmentName(next.name);
+      setAttachmentSize(next.size);
+      setAttachmentDataUrl(next.dataUrl);
+    } catch (readErr) {
+      clearAttachment();
+      setError(readErr instanceof Error ? readErr.message : 'Gagal membaca berkas bukti.');
+    }
+  }
+
+  function clearEditAttachment(markRemoved = false) {
+    setEditAttachmentName('');
+    setEditAttachmentSize(0);
+    setEditAttachmentDataUrl('');
+    setEditRemoveAttachment(markRemoved);
+    if (editFileInputRef.current) {
+      editFileInputRef.current.value = '';
+    }
+  }
+
+  function openEditModal(item: LeaveRequestItem) {
+    setEditItem(item);
+    setEditType(item.type === 'Sakit' ? 'Sakit' : 'Izin');
+    setEditReason(item.reason);
+    clearEditAttachment(false);
+    setEditError('');
+  }
+
+  async function handleEditFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setEditError('');
+
+    try {
+      const next = await readValidatedAttachment(file);
+      setEditAttachmentName(next.name);
+      setEditAttachmentSize(next.size);
+      setEditAttachmentDataUrl(next.dataUrl);
+      setEditRemoveAttachment(false);
+    } catch (readErr) {
+      clearEditAttachment(false);
+      setEditError(readErr instanceof Error ? readErr.message : 'Gagal membaca berkas bukti.');
+    }
+  }
+
+  async function handleEditSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editItem) return;
+    setEditError('');
+    setError('');
+    setFeedback('');
+
+    if (editReason.trim().length < 5) {
+      setEditError('Alasan pengajuan minimal 5 karakter.');
+      return;
+    }
+
+    setUpdatingEdit(true);
+    try {
+      const response = await fetch(`/api/peserta/leave-requests/${editItem.id}`, {
+        method: 'PUT',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: editType,
+          reason: editReason.trim(),
+          attachmentDataUrl: editAttachmentDataUrl || undefined,
+          removeAttachment: editRemoveAttachment && !editAttachmentDataUrl ? true : undefined,
+        }),
+      });
+      const json = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(typeof json.message === 'string' ? json.message : 'Pengajuan izin gagal diperbarui.');
+      }
+      setEditItem(null);
+      setFeedback('Pengajuan izin berhasil diperbarui.');
+      await loadRequests();
+    } catch (updateErr) {
+      setEditError(updateErr instanceof Error ? updateErr.message : 'Pengajuan izin gagal diperbarui.');
+    } finally {
+      setUpdatingEdit(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
     setFeedback('');
 
-    if (endDate < startDate) {
-      setError('Tanggal selesai izin tidak boleh lebih awal dari tanggal mulai.');
-      return;
-    }
     if (reason.trim().length < 5) {
       setError('Alasan pengajuan minimal 5 karakter.');
       return;
     }
 
+    const today = todayJakartaIso();
     setSubmitting(true);
     try {
       const response = await fetch('/api/peserta/leave-requests', {
@@ -143,9 +330,10 @@ export default function PesertaPengajuanIzinPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           type,
-          startDate,
-          endDate,
+          startDate: today,
+          endDate: today,
           reason: reason.trim(),
+          attachmentDataUrl: attachmentDataUrl || undefined,
         }),
       });
       const json = await response.json().catch(() => ({}));
@@ -153,6 +341,7 @@ export default function PesertaPengajuanIzinPage() {
         throw new Error(typeof json.message === 'string' ? json.message : 'Pengajuan izin gagal dikirim.');
       }
       setReason('');
+      clearAttachment();
       setFeedback('Pengajuan izin berhasil dikirim dan menunggu peninjauan Staff Presensi.');
       await loadRequests();
     } catch (reasonErr) {
@@ -261,60 +450,76 @@ export default function PesertaPengajuanIzinPage() {
         <section className={styles.mainGrid}>
           <article className={styles.card}>
             <div>
-              <p className={styles.kicker}>PENGAJUAN</p>
-              <h2 className={styles.cardTitle}>Ajukan izin atau sakit</h2>
+              <p className={styles.formKicker}>Pengajuan Izin</p>
+              <h2 className={styles.cardTitle}>Ajukan Izin atau Sakit</h2>
             </div>
-
-            <p className={styles.subtleCaption}>
-              Berstatus Menunggu hingga ditinjau Staff Presensi dan dapat dibatalkan sebelum diputuskan.
-            </p>
 
             <form className={styles.form} onSubmit={handleSubmit}>
               <label className={styles.field}>
                 <span className={styles.fieldLabel}>Jenis Pengajuan</span>
-                <select
-                  className={styles.select}
-                  value={type}
-                  onChange={(event) => setType(event.target.value as LeaveType)}
-                >
-                  <option value="Izin">Izin</option>
-                  <option value="Sakit">Sakit</option>
-                </select>
+                <div className={styles.selectWrap}>
+                  <select
+                    className={styles.select}
+                    value={type}
+                    onChange={(event) => setType(event.target.value as LeaveType)}
+                  >
+                    <option value="Izin">Izin</option>
+                    <option value="Sakit">Sakit</option>
+                  </select>
+                  <svg className={styles.selectChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </div>
               </label>
 
-              <div className={styles.dateRow}>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Tanggal Mulai</span>
-                  <input
-                    type="date"
-                    className={styles.input}
-                    required
-                    min={period?.startDate}
-                    max={period?.endDate}
-                    value={startDate}
-                    onChange={(event) => {
-                      const nextStart = event.target.value;
-                      setStartDate(nextStart);
-                      if (endDate < nextStart) setEndDate(nextStart);
-                    }}
-                  />
+              <div className={styles.field}>
+                <label className={styles.fieldLabel} htmlFor="leave-proof-upload">
+                  Upload bukti izin/sakit
                 </label>
-                <label className={styles.field}>
-                  <span className={styles.fieldLabel}>Tanggal Selesai</span>
+                <div className={styles.uploadField}>
                   <input
-                    type="date"
-                    className={styles.input}
-                    required
-                    min={startDate || period?.startDate}
-                    max={period?.endDate}
-                    value={endDate}
-                    onChange={(event) => setEndDate(event.target.value)}
+                    id="leave-proof-upload"
+                    ref={fileInputRef}
+                    className={styles.uploadInput}
+                    type="file"
+                    accept="image/png,image/jpeg,application/pdf,.png,.jpg,.jpeg,.pdf"
+                    onChange={(event) => void handleFileChange(event)}
                   />
-                </label>
+                  <button
+                    type="button"
+                    className={styles.uploadTrigger}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Upload File
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.uploadNameButton}
+                    onClick={() => fileInputRef.current?.click()}
+                    title={attachmentName || 'Choose your file PNG, JPEG, or PDF (Max 5mb)'}
+                  >
+                    <span className={attachmentName ? styles.uploadFileSelected : styles.uploadPlaceholder}>
+                      {attachmentName
+                        ? `${attachmentName} (${formatFileSize(attachmentSize)})`
+                        : 'Choose your file PNG, JPEG, or PDF (Max 5mb)'}
+                    </span>
+                  </button>
+                  {attachmentName && (
+                    <button
+                      type="button"
+                      className={styles.uploadClear}
+                      onClick={clearAttachment}
+                      aria-label="Hapus file bukti"
+                      title="Hapus file"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
               </div>
 
               <label className={styles.field}>
-                <span className={styles.fieldLabel}>Alasan Ketidakhadiran</span>
+                <span className={styles.fieldLabel}>Keterangan Izin</span>
                 <textarea
                   className={styles.textarea}
                   required
@@ -329,7 +534,20 @@ export default function PesertaPengajuanIzinPage() {
 
               <div className={styles.formActions}>
                 <button type="submit" className={styles.primaryButton} disabled={submitting}>
-                  {submitting ? 'Mengirim...' : 'Kirim pengajuan'}
+                  {submitting ? 'Mengirim...' : 'Kirim Pengajuan'}
+                </button>
+                <button
+                  type="button"
+                  className={styles.resetButton}
+                  onClick={handleResetForm}
+                  disabled={submitting}
+                  aria-label="Reset formulir pengajuan"
+                  title="Reset formulir"
+                >
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                    <polyline points="21 3 21 9 15 9" />
+                  </svg>
                 </button>
               </div>
             </form>
@@ -369,72 +587,223 @@ export default function PesertaPengajuanIzinPage() {
             </div>
 
             <BlueScrollArea className={styles.tableWrap}>
-              <table className={styles.table}>
-                <thead>
-                  <tr>
-                    <th>Jenis &amp; Tanggal</th>
-                    <th>Alasan</th>
-                    <th>Status</th>
-                    <th>Aksi</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {loading ? (
+              <div className={styles.tableHScroll}>
+                <table className={styles.table}>
+                  <thead>
                     <tr>
-                      <td colSpan={4} className={styles.emptyCell}>Memuat riwayat pengajuan...</td>
+                      <th>Jenis &amp; Tanggal</th>
+                      <th>Alasan</th>
+                      <th>Status</th>
+                      <th>Aksi</th>
                     </tr>
-                  ) : visibleRequests.length ? (
-                    visibleRequests.map((item) => (
-                      <tr key={item.id}>
-                        <td>
-                          <strong>{item.type}</strong>
-                          <small>{formatRange(item.start_date, item.end_date)}</small>
-                        </td>
-                        <td className={styles.reasonCell}>
-                          <span className={styles.reasonText}>{item.reason}</span>
-                          {item.decision_reason && <small>Keputusan: {item.decision_reason}</small>}
-                        </td>
-                        <td>
-                          <span className={`${styles.statusBadge} ${statusClass(item.status)}`}>
-                            {statusLabel(item.status)}
-                          </span>
-                        </td>
-                        <td>
-                          <div className={styles.rowActions}>
-                            <button
-                              type="button"
-                              className={styles.detailButton}
-                              onClick={() => setDetailItem(item)}
-                            >
-                              Detail
-                            </button>
-                            {item.status === 'pending' && (
+                  </thead>
+                  <tbody>
+                    {loading ? (
+                      <tr>
+                        <td colSpan={4} className={styles.emptyCell}>Memuat riwayat pengajuan...</td>
+                      </tr>
+                    ) : visibleRequests.length ? (
+                      visibleRequests.map((item) => (
+                        <tr key={item.id}>
+                          <td>
+                            <strong>{item.type}</strong>
+                            <small>{formatRange(item.start_date, item.end_date)}</small>
+                          </td>
+                          <td className={styles.reasonCell}>
+                            <span className={styles.reasonText}>{item.reason}</span>
+                            {item.decision_reason && <small>Keputusan: {item.decision_reason}</small>}
+                          </td>
+                          <td>
+                            <span className={`${styles.statusText} ${statusClass(item.status)}`}>
+                              {statusLabel(item.status)}
+                            </span>
+                          </td>
+                          <td>
+                            <div className={styles.rowActions}>
                               <button
                                 type="button"
-                                className={styles.cancelButton}
-                                onClick={() => void handleCancel(item)}
-                                disabled={cancellingId === item.id}
+                                className={`${styles.actionIconButton} ${styles.actionDetailIcon}`}
+                                onClick={() => setDetailItem(item)}
+                                aria-label={`Lihat detail pengajuan ${item.type} ${formatRange(item.start_date, item.end_date)}`}
+                                title="Detail"
                               >
-                                {cancellingId === item.id ? 'Membatalkan...' : 'Batalkan'}
+                                <img src={searchIcon} alt="" aria-hidden="true" className={styles.actionIconSvg} />
                               </button>
-                            )}
-                          </div>
+                              {item.status === 'pending' && (
+                                <>
+                                  <button
+                                    type="button"
+                                    className={`${styles.actionIconButton} ${styles.actionEditIcon}`}
+                                    onClick={() => openEditModal(item)}
+                                    aria-label={`Edit pengajuan ${item.type} ${formatRange(item.start_date, item.end_date)}`}
+                                    title="Edit"
+                                  >
+                                    <img src={editOrUpdateIcon} alt="" aria-hidden="true" className={styles.actionIconSvg} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className={`${styles.actionIconButton} ${styles.actionDeleteIcon}`}
+                                    onClick={() => void handleCancel(item)}
+                                    disabled={cancellingId === item.id}
+                                    aria-label={`Batalkan pengajuan ${item.type} ${formatRange(item.start_date, item.end_date)}`}
+                                    title={cancellingId === item.id ? 'Membatalkan...' : 'Batalkan'}
+                                  >
+                                    <img src={deleteIcon} alt="" aria-hidden="true" className={styles.actionIconSvg} />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      ))
+                    ) : (
+                      <tr>
+                        <td colSpan={4} className={styles.emptyCell}>
+                          {requests.length ? 'Tidak ada pengajuan yang cocok dengan filter.' : 'Belum ada pengajuan izin atau sakit.'}
                         </td>
                       </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={4} className={styles.emptyCell}>
-                        {requests.length ? 'Tidak ada pengajuan yang cocok dengan filter.' : 'Belum ada pengajuan izin atau sakit.'}
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
+                    )}
+                  </tbody>
+                </table>
+              </div>
             </BlueScrollArea>
           </article>
         </section>
       </div>
+
+      {editItem && (
+        <div
+          className={styles.modalBackdrop}
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !updatingEdit) setEditItem(null);
+          }}
+        >
+          <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="leave-edit-title">
+            <div className={styles.modalHeader}>
+              <div>
+                <p className={styles.kicker}>PERBARUI PENGAJUAN</p>
+                <h3 id="leave-edit-title">Edit Pengajuan Izin</h3>
+              </div>
+              <button
+                type="button"
+                className={styles.modalCloseButton}
+                onClick={() => setEditItem(null)}
+                disabled={updatingEdit}
+                aria-label="Tutup form edit pengajuan"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  <line x1="18" y1="6" x2="6" y2="18" />
+                  <line x1="6" y1="6" x2="18" y2="18" />
+                </svg>
+              </button>
+            </div>
+
+            {editError && <p className={styles.feedbackError} role="alert">{editError}</p>}
+
+            <form className={styles.form} onSubmit={handleEditSubmit}>
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>Jenis Pengajuan</span>
+                <div className={styles.selectWrap}>
+                  <select
+                    className={styles.select}
+                    value={editType}
+                    onChange={(event) => setEditType(event.target.value as LeaveType)}
+                    disabled={updatingEdit}
+                  >
+                    <option value="Izin">Izin</option>
+                    <option value="Sakit">Sakit</option>
+                  </select>
+                  <svg className={styles.selectChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m6 9 6 6 6-6" />
+                  </svg>
+                </div>
+              </label>
+
+              <div className={styles.field}>
+                <label className={styles.fieldLabel} htmlFor="edit-leave-proof-upload">
+                  Upload bukti izin/sakit
+                </label>
+                <div className={styles.uploadField}>
+                  <input
+                    id="edit-leave-proof-upload"
+                    ref={editFileInputRef}
+                    className={styles.uploadInput}
+                    type="file"
+                    accept="image/png,image/jpeg,application/pdf,.png,.jpg,.jpeg,.pdf"
+                    onChange={(event) => void handleEditFileChange(event)}
+                    disabled={updatingEdit}
+                  />
+                  <button
+                    type="button"
+                    className={styles.uploadTrigger}
+                    onClick={() => editFileInputRef.current?.click()}
+                    disabled={updatingEdit}
+                  >
+                    Upload File
+                  </button>
+                  <button
+                    type="button"
+                    className={styles.uploadNameButton}
+                    onClick={() => editFileInputRef.current?.click()}
+                    disabled={updatingEdit}
+                    title={editAttachmentName || 'Choose your file PNG, JPEG, or PDF (Max 5mb)'}
+                  >
+                    <span className={editAttachmentName || (editItem.document_id && !editRemoveAttachment) ? styles.uploadFileSelected : styles.uploadPlaceholder}>
+                      {editAttachmentName
+                        ? `${editAttachmentName} (${formatFileSize(editAttachmentSize)})`
+                        : editItem.document_id && !editRemoveAttachment
+                          ? 'Bukti terunggah (pilih file baru untuk mengganti)'
+                          : 'Choose your file PNG, JPEG, or PDF (Max 5mb)'}
+                    </span>
+                  </button>
+                  {(editAttachmentName || (editItem.document_id && !editRemoveAttachment)) && (
+                    <button
+                      type="button"
+                      className={styles.uploadClear}
+                      onClick={() => clearEditAttachment(Boolean(editItem.document_id))}
+                      disabled={updatingEdit}
+                      aria-label="Hapus file bukti"
+                      title="Hapus file"
+                    >
+                      ×
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              <label className={styles.field}>
+                <span className={styles.fieldLabel}>Keterangan Izin</span>
+                <textarea
+                  className={styles.textarea}
+                  required
+                  minLength={5}
+                  maxLength={500}
+                  value={editReason}
+                  onChange={(event) => setEditReason(event.target.value)}
+                  disabled={updatingEdit}
+                  placeholder="Tuliskan alasan izin atau kondisi sakit secara jelas..."
+                />
+                <span className={styles.charHint}>{editReason.length}/500 karakter</span>
+              </label>
+
+              <div className={styles.modalActions}>
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => setEditItem(null)}
+                  disabled={updatingEdit}
+                >
+                  Batal
+                </button>
+                <button type="submit" className={styles.primaryButton} disabled={updatingEdit}>
+                  {updatingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       {detailItem && (
         <div
@@ -444,11 +813,16 @@ export default function PesertaPengajuanIzinPage() {
             if (event.target === event.currentTarget) setDetailItem(null);
           }}
         >
-          <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="leave-detail-title">
+          <section
+            className={`${styles.modalCard} ${styles.detailModalCard}`}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-detail-title"
+          >
             <div className={styles.modalHeader}>
               <div>
                 <p className={styles.kicker}>DETAIL PENGAJUAN</p>
-                <h3 id="leave-detail-title">{detailItem.type}</h3>
+                <h3 id="leave-detail-title">Rincian pengajuan {detailItem.type}</h3>
               </div>
               <button
                 type="button"
@@ -462,25 +836,109 @@ export default function PesertaPengajuanIzinPage() {
                 </svg>
               </button>
             </div>
-            <div className={styles.detailList}>
-              <div className={styles.detailItem}>
-                <small>Periode</small>
+
+            <div className={styles.detailSummaryCard}>
+              <div className={styles.detailSummaryLead}>
+                <span className={styles.detailSummaryIcon} aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                    <polyline points="14 2 14 8 20 8" />
+                    <line x1="8" y1="13" x2="16" y2="13" />
+                    <line x1="8" y1="17" x2="13" y2="17" />
+                  </svg>
+                </span>
+                <div className={styles.detailSummaryMeta}>
+                  <strong>Pengajuan {detailItem.type}</strong>
+                  <span>Diajukan {formatDateTime(detailItem.created_at)}</span>
+                </div>
+              </div>
+              <span className={`${styles.detailStatusPill} ${statusPillClass(detailItem.status)}`}>
+                {statusLabel(detailItem.status)}
+              </span>
+            </div>
+
+            <div className={styles.detailGrid}>
+              <div className={styles.detailBox}>
+                <small>Periode Izin</small>
                 <strong>{formatRange(detailItem.start_date, detailItem.end_date)}</strong>
               </div>
-              <div className={styles.detailItem}>
-                <small>Status</small>
-                <strong>{statusLabel(detailItem.status)}</strong>
+              <div className={styles.detailBox}>
+                <small>Jenis Pengajuan</small>
+                <strong>{detailItem.type}</strong>
               </div>
-              <div className={styles.detailItem}>
+
+              <div className={`${styles.detailBox} ${styles.detailBoxFull}`}>
                 <small>Alasan Peserta</small>
-                <strong>{detailItem.reason}</strong>
+                <p className={styles.detailReasonText}>{detailItem.reason}</p>
               </div>
-              {detailItem.decision_reason && (
-                <div className={styles.detailItem}>
-                  <small>Catatan Keputusan ({detailItem.decided_by_name ?? 'Staff Presensi'})</small>
-                  <strong>{detailItem.decision_reason}</strong>
+
+              {detailItem.document_id && (
+                <div className={`${styles.detailBox} ${styles.detailBoxFull} ${styles.detailAttachmentRow}`}>
+                  <div>
+                    <small>Bukti Lampiran</small>
+                    <strong>{formatDocumentType(detailItem.document_mime_type)}</strong>
+                  </div>
+                  <a
+                    className={styles.attachmentButton}
+                    href={`/api/peserta/leave-requests/${detailItem.id}/document`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <span>Lihat Lampiran</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
+                      <polyline points="15 3 21 3 21 9" />
+                      <line x1="10" y1="14" x2="21" y2="3" />
+                    </svg>
+                  </a>
                 </div>
               )}
+
+              {(detailItem.decision_reason || detailItem.decided_at) && (
+                <div
+                  className={[
+                    styles.detailBox,
+                    styles.detailBoxFull,
+                    styles.detailDecisionBox,
+                    detailItem.status === 'rejected'
+                      ? styles.detailDecisionRejected
+                      : detailItem.status === 'approved'
+                        ? styles.detailDecisionApproved
+                        : '',
+                  ].filter(Boolean).join(' ')}
+                >
+                  <div className={styles.detailDecisionHeader}>
+                    <small>Catatan Keputusan ({detailItem.decided_by_name ?? 'Staff Presensi'})</small>
+                    {detailItem.decided_at && <span className={styles.detailDecisionDate}>{formatDateTime(detailItem.decided_at)}</span>}
+                  </div>
+                  <p className={styles.detailReasonText}>
+                    {detailItem.decision_reason ?? statusLabel(detailItem.status)}
+                  </p>
+                </div>
+              )}
+            </div>
+
+            <div className={styles.modalActions}>
+              {detailItem.status === 'pending' && (
+                <button
+                  type="button"
+                  className={styles.secondaryButton}
+                  onClick={() => {
+                    const target = detailItem;
+                    setDetailItem(null);
+                    openEditModal(target);
+                  }}
+                >
+                  Edit Pengajuan
+                </button>
+              )}
+              <button
+                type="button"
+                className={`${styles.primaryButton} ${styles.detailDoneButton}`}
+                onClick={() => setDetailItem(null)}
+              >
+                Tutup
+              </button>
             </div>
           </section>
         </div>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import UsersPageShell from '../../Admin/users/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import PresensiFeedback, { consumePresensiFeedbackFlash, type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
@@ -140,7 +140,7 @@ type CameraStageConfig = {
   tone: 'default' | 'success' | 'warning' | 'danger' | 'muted';
   icon: 'camera' | 'check' | 'warning';
   title: string;
-  subtitle: string;
+  subtitle: ReactNode;
   mode: 'navigate' | 'static';
 };
 
@@ -156,23 +156,34 @@ function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
   }
 
   const status = data.today.status;
+  const checkedInTitle = data.today.is_late || status === 'Hadir (Telat)'
+    ? 'Anda sudah melakukan presensi masuk (telat)'
+    : 'Anda sudah melakukan presensi masuk';
+
   if (status === 'Hadir' || status === 'Hadir (Telat)') {
     return {
       tone: 'success',
       icon: 'check',
-      title: 'Anda sudah presensi masuk',
-      subtitle: `Presensi hari ini tercatat (${status}).`,
+      title: checkedInTitle,
+      subtitle: 'Presensi masuk dan pulang hari ini sudah tercatat lengkap.',
       mode: 'static',
     };
   }
 
   if (status === 'Belum Presensi Pulang') {
+    const checkoutTime = data.today.active_shift?.end_shift
+      ? `${data.today.active_shift.end_shift.slice(0, 5)} WIB`
+      : 'jam pulang shift aktif';
     return {
-      tone: 'warning',
-      icon: 'camera',
-      title: 'Anda Belum Presensi Pulang!',
-      subtitle: 'Lakukan Pemotretan wajah untuk Presensi',
-      mode: 'navigate',
+      tone: 'success',
+      icon: 'check',
+      title: checkedInTitle,
+      subtitle: (
+        <>
+          Tunggu pada jam <span className={styles.cameraPromptTime}>{checkoutTime}</span>, dan lakukan pemotretan wajah untuk presensi pulang.
+        </>
+      ),
+      mode: 'static',
     };
   }
 
@@ -213,6 +224,22 @@ function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
     subtitle: 'Kamera presensi dibuka pada hari operasional shift aktif.',
     mode: 'static',
   };
+}
+
+function stageIconToneClass(tone: CameraStageConfig['tone']): string {
+  if (tone === 'success') return styles.cameraPromptIconSuccess;
+  if (tone === 'warning') return styles.cameraPromptIconWarning;
+  if (tone === 'danger') return styles.cameraPromptIconDanger;
+  if (tone === 'muted') return styles.cameraPromptIconMuted;
+  return '';
+}
+
+function stageTitleToneClass(tone: CameraStageConfig['tone']): string {
+  if (tone === 'success') return styles.cameraPromptTitleSuccess;
+  if (tone === 'warning') return styles.cameraPromptTitleWarning;
+  if (tone === 'danger') return styles.cameraPromptTitleDanger;
+  if (tone === 'muted') return styles.cameraPromptTitleMuted;
+  return '';
 }
 
 function Icon({ name }: { name: 'in' | 'out' | 'count' | 'camera' | 'calendar' | 'photo' | 'check' | 'warning' }) {
@@ -430,45 +457,23 @@ export default function PesertaPresensiPage() {
                     href="/peserta/kamera-presensi"
                     aria-label={cameraStageConfig.title}
                   >
-                    <span
-                      className={`${styles.cameraPromptIcon} ${
-                        cameraStageConfig.tone === 'warning' ? styles.cameraPromptIconWarning : ''
-                      }`}
-                    >
+                    <span className={`${styles.cameraPromptIcon} ${stageIconToneClass(cameraStageConfig.tone)}`}>
                       <Icon name={cameraStageConfig.icon} />
                     </span>
-                    <strong
-                      className={cameraStageConfig.tone === 'warning' ? styles.cameraPromptTitleWarning : undefined}
-                    >
+                    <strong className={stageTitleToneClass(cameraStageConfig.tone)}>
                       {cameraStageConfig.title}
                     </strong>
-                    <span>{cameraStageConfig.subtitle}</span>
+                    <p className={styles.cameraPromptSubtitle}>{cameraStageConfig.subtitle}</p>
                   </a>
                 ) : (
                   <div className={styles.cameraPromptStatic} role="status">
-                    <span
-                      className={`${styles.cameraPromptIcon} ${
-                        cameraStageConfig.tone === 'success'
-                          ? styles.cameraPromptIconSuccess
-                          : cameraStageConfig.tone === 'danger'
-                            ? styles.cameraPromptIconDanger
-                            : styles.cameraPromptIconMuted
-                      }`}
-                    >
+                    <span className={`${styles.cameraPromptIcon} ${stageIconToneClass(cameraStageConfig.tone)}`}>
                       <Icon name={cameraStageConfig.icon} />
                     </span>
-                    <strong
-                      className={
-                        cameraStageConfig.tone === 'success'
-                          ? styles.cameraPromptTitleSuccess
-                          : cameraStageConfig.tone === 'danger'
-                            ? styles.cameraPromptTitleDanger
-                            : styles.cameraPromptTitleMuted
-                      }
-                    >
+                    <strong className={stageTitleToneClass(cameraStageConfig.tone)}>
                       {cameraStageConfig.title}
                     </strong>
-                    <span>{cameraStageConfig.subtitle}</span>
+                    <p className={styles.cameraPromptSubtitle}>{cameraStageConfig.subtitle}</p>
                   </div>
                 )}
               </div>

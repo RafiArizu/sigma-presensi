@@ -214,20 +214,26 @@ export default function PesertaHomePage() {
     }
 
     if (today.status === 'Belum Presensi Pulang') {
+      const checkoutTime = activeShift?.end_shift
+        ? `${activeShift.end_shift.slice(0, 5)} WIB`
+        : 'jadwal pulang';
       return {
-        toneClass: styles.alertToneWarning,
-        ctaClass: styles.alertLinkWarning,
+        toneClass: styles.alertTonePresent,
+        ctaClass: '',
         href: '/peserta/presensi',
-        title: 'Anda belum presensi pulang hari ini',
+        title: today.is_late
+          ? 'Anda sudah melakukan presensi masuk (telat)'
+          : 'Anda sudah melakukan presensi masuk',
         description: `Masuk tercatat pukul ${formatClock(today.check_in_at)}. Selesaikan presensi pulang sesuai jadwal shift.`,
         ctaLabel: 'Presensi pulang',
+        badgeLabel: `Tunggu presensi pulang pada ${checkoutTime}`,
       };
     }
 
     if (today.status === 'Hadir' || today.status === 'Hadir (Telat)') {
       return {
-        toneClass: styles.alertToneOk,
-        ctaClass: '',
+        toneClass: styles.alertTonePresent,
+        ctaClass: styles.alertLinkPresent,
         href: '/peserta/presensi',
         title: `Presensi hari ini tercatat (${today.status})`,
         description: `Masuk ${formatClock(today.check_in_at)} · Pulang ${formatClock(today.check_out_at)}.`,
@@ -288,9 +294,13 @@ export default function PesertaHomePage() {
             <strong>{statusReminder.title}</strong>
             <span>{statusReminder.description}</span>
           </div>
-          <a className={`${styles.alertLink} ${statusReminder.ctaClass}`} href={statusReminder.href}>
-            {statusReminder.ctaLabel}
-          </a>
+          {statusReminder.badgeLabel ? (
+            <span className={styles.alertBadgePresent}>{statusReminder.badgeLabel}</span>
+          ) : (
+            <a className={`${styles.alertLink} ${statusReminder.ctaClass}`} href={statusReminder.href}>
+              {statusReminder.ctaLabel}
+            </a>
+          )}
         </section>
 
         <section className={styles.metrics} aria-label="Ringkasan kehadiran">

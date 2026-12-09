@@ -66,6 +66,20 @@
   border-left-color: #2f8b61;
 }
 
+.alertTonePresent {
+  border-color: #a6dfc7;
+  border-left-color: #39b98c;
+  background: #f1fbf6;
+}
+
+.alertTonePresent .alertText strong {
+  color: #166847;
+}
+
+.alertTonePresent .alertText span {
+  color: #1f6e4b;
+}
+
 .alertToneInfo {
   border-left-color: var(--sigma-navy);
 }
@@ -126,6 +140,31 @@
 
 .alertLinkDanger:hover {
   background: #c13f4b;
+}
+
+.alertLinkPresent {
+  background: #166847;
+}
+
+.alertLinkPresent:hover {
+  background: #125338;
+}
+
+.alertBadgePresent {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid #a6dfc7;
+  border-radius: 999px;
+  background: #d8f3e6;
+  color: #166847;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 .metrics {
@@ -491,5 +530,10 @@
 
   .card {
     padding: 20px;
+  }
+
+  .alertBadgePresent {
+    white-space: normal;
+    text-align: center;
   }
 }

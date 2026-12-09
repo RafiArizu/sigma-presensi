@@ -25,6 +25,7 @@ export const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
 app.use(helmet());
 app.use(cors({ origin: frontendOrigin, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
+app.use('/api/peserta/leave-requests', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '2mb' }));
 app.use(session({
   store: new PgSession({ pool, tableName: 'express_sessions', createTableIfMissing: false }),

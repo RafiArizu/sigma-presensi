@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { parseValidatedPhotoDataUrl } from '../adapters/privatePhotoStorage.js';
+import { MAX_DOCUMENT_BYTES, parseValidatedDocumentDataUrl } from '../adapters/privateDocumentStorage.js';
 import {
   pesertaLeaveCreateController,
+  pesertaLeaveUpdateController,
   pesertaPasswordChangeController,
   pesertaProfileUpdateController,
   pesertaScheduleController,
@@ -9,6 +11,7 @@ import {
 import { pesertaCheckInController } from '../controllers/peserta/PesertaAttendance.controller.js';
 import { PesertaPortalModel } from '../models/PesertaPortalModel.js';
 import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
+import * as pesertaLeaveService from '../services/PesertaLeave.service.js';
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -137,5 +140,98 @@ describe('Peserta private photo adapter & controller validation', () => {
     expect(result?.summary).toEqual({ total: 3, active: 1, inactive: 2 });
     expect(result?.activeShift?.shift_name).toBe('Shift Pagi');
     expect(result?.currentMonth).toMatch(/^\d{4}-\d{2}$/);
+  });
+
+  it('validates PNG, JPEG, and PDF leave proof documents up to 5 MB and rejects forged or oversized files', () => {
+    const pngBytes = Buffer.alloc(128, 0x00);
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(pngBytes);
+    expect(parseValidatedDocumentDataUrl(`data:image/png;base64,${pngBytes.toString('base64')}`).mimeType).toBe('image/png');
+
+    const pdfBytes = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(120, 0x20)]);
+    expect(parseValidatedDocumentDataUrl(`data:application/pdf;base64,${pdfBytes.toString('base64')}`).mimeType).toBe('application/pdf');
+
+    const forgedPdf = Buffer.alloc(120, 0x41);
+    expect(() => parseValidatedDocumentDataUrl(`data:application/pdf;base64,${forgedPdf.toString('base64')}`)).toThrow(/Isi berkas bukti tidak sesuai/);
+
+    expect(() => parseValidatedDocumentDataUrl(`data:text/plain;base64,${Buffer.alloc(120, 0x41).toString('base64')}`)).toThrow(/Format berkas bukti harus PNG, JPEG, atau PDF/);
+
+    const oversized = Buffer.alloc(MAX_DOCUMENT_BYTES + 1, 0x00);
+    Buffer.from([0xff, 0xd8, 0xff]).copy(oversized);
+    expect(() => parseValidatedDocumentDataUrl(`data:image/jpeg;base64,${oversized.toString('base64')}`)).toThrow(/Ukuran berkas bukti maksimal 5 MB/);
+  });
+
+  it('allows creating leave requests without explicit dates and forwards attachmentDataUrl', async () => {
+    const pdfBytes = Buffer.concat([Buffer.from('%PDF-1.4\n'), Buffer.alloc(120, 0x20)]);
+    const dataUrl = `data:application/pdf;base64,${pdfBytes.toString('base64')}`;
+    const createSpy = vi.spyOn(pesertaLeaveService, 'createParticipantLeaveRequest').mockResolvedValue({
+      id: '10',
+      type: 'Sakit',
+      start_date: '2026-12-08',
+      end_date: '2026-12-08',
+      reason: 'Demam dan perlu istirahat',
+      status: 'pending',
+      version: 1,
+      created_at: '2026-12-08T06:00:00Z',
+      document_id: '5',
+    });
+
+    const req = {
+      session: { userId: '10' },
+      body: { type: 'Sakit', reason: 'Demam dan perlu istirahat', attachmentDataUrl: dataUrl },
+    } as never;
+    const res = createMockResponse();
+
+    await pesertaLeaveCreateController(req, res as never, (() => undefined) as never);
+    expect(res.statusCode).toBe(201);
+    expect(createSpy).toHaveBeenCalledWith({
+      participantUserId: 10,
+      type: 'Sakit',
+      reason: 'Demam dan perlu istirahat',
+      attachmentDataUrl: dataUrl,
+    });
+  });
+
+  it('validates and forwards peserta leave request updates via pesertaLeaveUpdateController', async () => {
+    const invalidIdRes = createMockResponse();
+    await pesertaLeaveUpdateController({
+      session: { userId: '10' },
+      params: { id: 'abc' },
+      body: { type: 'Izin', reason: 'Perubahan alasan izin' },
+    } as never, invalidIdRes as never, (() => undefined) as never);
+    expect(invalidIdRes.statusCode).toBe(400);
+
+    const shortReasonRes = createMockResponse();
+    await pesertaLeaveUpdateController({
+      session: { userId: '10' },
+      params: { id: '12' },
+      body: { type: 'Izin', reason: 'abc' },
+    } as never, shortReasonRes as never, (() => undefined) as never);
+    expect(shortReasonRes.statusCode).toBe(400);
+
+    const updateSpy = vi.spyOn(pesertaLeaveService, 'updateParticipantLeaveRequest').mockResolvedValue({
+      id: '12',
+      type: 'Sakit',
+      start_date: '2026-12-08',
+      end_date: '2026-12-08',
+      reason: 'Demam tinggi surat dokter menyusul',
+      status: 'pending',
+      version: 2,
+      document_id: null,
+    });
+
+    const okRes = createMockResponse();
+    await pesertaLeaveUpdateController({
+      session: { userId: '10' },
+      params: { id: '12' },
+      body: { type: 'Sakit', reason: 'Demam tinggi surat dokter menyusul', removeAttachment: true },
+    } as never, okRes as never, (() => undefined) as never);
+    expect(okRes.statusCode).toBe(200);
+    expect(updateSpy).toHaveBeenCalledWith({
+      participantUserId: 10,
+      leaveId: 12,
+      type: 'Sakit',
+      reason: 'Demam tinggi surat dokter menyusul',
+      removeAttachment: true,
+    });
   });
 });

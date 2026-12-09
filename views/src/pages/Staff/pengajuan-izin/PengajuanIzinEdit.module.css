@@ -1,0 +1,228 @@
+.metaGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  padding: 0 28px 22px;
+}
+
+.metaCard {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: var(--sigma-card-background);
+}
+
+.metaCard small {
+  color: var(--sigma-text-card);
+  font-size: 0.68rem;
+  letter-spacing: 0.03em;
+}
+
+.metaCard strong {
+  overflow-wrap: anywhere;
+  color: var(--sigma-navy);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.errorNote {
+  margin: 0 28px 16px;
+}
+
+.form {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  padding: 0 28px 28px;
+}
+
+.field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.labelRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--sigma-navy);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.requiredMark {
+  color: #c63d45;
+  font-size: 0.88rem;
+  line-height: 1;
+}
+
+.reasonReadonlyCard {
+  min-height: 104px;
+  padding: 12px 14px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 7px;
+  background: var(--sigma-card-background);
+}
+
+.reasonReadonlyCard p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--sigma-text-card);
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.control,
+.textarea {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 7px;
+  background: var(--sigma-background);
+  color: var(--sigma-text-card);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.control {
+  min-height: 44px;
+  padding: 10px 12px;
+}
+
+.textarea {
+  min-height: 108px;
+  padding: 12px 14px;
+  resize: vertical;
+  line-height: 1.5;
+}
+
+.textarea::placeholder {
+  color: #5b6b84;
+  font-weight: 500;
+}
+
+.control:focus-visible,
+.textarea:focus-visible,
+.secondaryButton:focus-visible,
+.primaryButton:focus-visible,
+.approveButton:focus-visible,
+.rejectButton:focus-visible,
+.closeButton:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 6px;
+}
+
+.secondaryButton,
+.primaryButton,
+.approveButton,
+.rejectButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border-radius: 8px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+}
+
+.actionIcon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.secondaryButton {
+  border: 1px solid var(--sigma-border-sub);
+  background: transparent;
+  color: var(--sigma-navy);
+}
+
+.secondaryButton:hover:not(:disabled) {
+  background: #f4f7fc;
+}
+
+.primaryButton {
+  border: 0;
+  background: var(--sigma-navy);
+  color: #ffffff;
+}
+
+.primaryButton:hover:not(:disabled) {
+  background: var(--sigma-sub-navy);
+}
+
+.approveButton {
+  border: 1px solid #9bd5b6;
+  background: #d8f3e6;
+  color: #166847;
+}
+
+.approveButton:hover:not(:disabled) {
+  background: #c7ecd9;
+}
+
+.rejectButton {
+  border: 0;
+  background: #c63d45;
+  color: #ffffff;
+}
+
+.rejectButton:hover:not(:disabled) {
+  background: #ad3139;
+}
+
+.secondaryButton:disabled,
+.primaryButton:disabled,
+.approveButton:disabled,
+.rejectButton:disabled,
+.closeButton:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+@media (max-width: 700px) {
+  .metaGrid {
+    grid-template-columns: 1fr;
+    padding: 0 20px 18px;
+  }
+
+  .errorNote {
+    margin: 0 20px 14px;
+  }
+
+  .form {
+    padding: 0 20px 22px;
+  }
+
+  .actions {
+    flex-direction: column-reverse;
+  }
+
+  .secondaryButton,
+  .primaryButton,
+  .approveButton,
+  .rejectButton {
+    width: 100%;
+  }
+}
