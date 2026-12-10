@@ -15,7 +15,6 @@ import {
   updateStaffParticipant,
 } from '../services/StaffParticipant.service.js';
 import { staffParticipantCreateController } from '../controllers/staff/StaffParticipants.controller.js';
-import { userController } from '../controllers/admin/User.controller.js';
 
 describe('staff participant service smoke tests', () => {
   it('lists participants and handles missing placement ids safely', async () => {
@@ -95,7 +94,7 @@ describe('staff participant service smoke tests', () => {
     }
   });
 
-  it('rejects empty or missing email in participant and user controllers as well as DB constraints', async () => {
+  it('rejects empty or missing email in participant controller as well as DB constraints', async () => {
     const runController = async (handler: typeof staffParticipantCreateController, body: Record<string, unknown>) => {
       let statusCode = 200;
       let payload: unknown = null;
@@ -122,15 +121,6 @@ describe('staff participant service smoke tests', () => {
     });
     expect(participantMissingEmail.statusCode).toBe(400);
     expect(participantMissingEmail.payload).toMatchObject({ code: 'INVALID_PARTICIPANT_INPUT' });
-
-    const userMissingEmail = await runController(userController.create, {
-      name: 'User Tanpa Email',
-      email: '',
-      role: 'peserta',
-      status: 'active',
-    });
-    expect(userMissingEmail.statusCode).toBe(400);
-    expect(userMissingEmail.payload).toMatchObject({ code: 'INVALID_USER_INPUT' });
 
     await expect(
       db.insert(users).values({

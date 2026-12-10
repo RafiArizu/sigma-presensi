@@ -2364,14 +2364,46 @@
 }
 
 .header-notification {
+  position: relative;
   display: grid;
   place-items: center;
-  width: 42px;
-  height: 42px;
+  width: 44px;
+  height: 44px;
   border: 0;
+  border-radius: 10px;
   background: transparent;
   color: #d7a156;
+  text-decoration: none;
   cursor: pointer;
+}
+
+.header-notification:hover,
+.header-notification-active {
+  background: rgba(36, 78, 150, 0.08);
+}
+
+.header-notification:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.header-notification-badge {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border: 2px solid var(--sigma-background);
+  border-radius: 999px;
+  background: #c8454f;
+  color: #ffffff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .header-notification svg {
@@ -2442,7 +2474,6 @@
     font-size: .78rem;
   }
 
-  .header-notification,
   .header-divider {
     display: none;
   }

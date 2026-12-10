@@ -111,13 +111,27 @@ export async function savePrivatePhoto(input: {
   };
 }
 
-export async function deletePrivatePhoto(storageKey: string): Promise<void> {
+export type RemovePrivatePhotoResult = 'deleted' | 'missing' | 'error';
+
+/** Removes a stored private photo file and reports whether it was deleted, already missing, or failed to unlink. */
+export async function removePrivatePhotoFile(storageKey: string): Promise<RemovePrivatePhotoResult> {
   try {
     const fullPath = resolveSafeStoragePath(storageKey);
     await fs.unlink(fullPath);
-  } catch {
-    // Ignore missing/already cleaned photo files on rollback cleanup.
+    return 'deleted';
+  } catch (error) {
+    const code = typeof error === 'object' && error !== null && 'code' in error
+      ? (error as { code?: string }).code
+      : undefined;
+    if (code === 'ENOENT') {
+      return 'missing';
+    }
+    return 'error';
   }
+}
+
+export async function deletePrivatePhoto(storageKey: string): Promise<void> {
+  await removePrivatePhotoFile(storageKey);
 }
 
 export async function readPrivatePhoto(storageKey: string): Promise<Buffer | null> {

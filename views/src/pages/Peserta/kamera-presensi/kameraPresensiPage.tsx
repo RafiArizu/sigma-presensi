@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import UsersPageShell from '../../Admin/users/usersPageShell';
+import UsersPageShell from '../../../components/usersPageShell';
 import { savePresensiFeedbackFlash } from '../../../components/PresensiFeedback';
 import logoIcon from '../../../assets/icons/logo-sementara.svg';
 import styles from '../../../styles/KameraPresensiPage.module.css';

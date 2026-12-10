@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import UsersPageShell from '../../Admin/users/usersPageShell';
+import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import styles from '../../../styles/institutPendidikanPage.module.css';
@@ -16,7 +16,7 @@ function BuildingIcon() { return <svg viewBox="0 0 24 24" fill="none" stroke="cu
 
 const emptyForm: InstitutionForm = { name: '', type: 'Sekolah', status: 'Aktif' };
 
-export default function InstitutPendidikanPage({ role = 'staff_presensi' }: { role?: 'staff_presensi' | 'super_admin' }) {
+export default function InstitutPendidikanPage() {
   const [query, setQuery] = useState('');
   const [type, setType] = useState<'Semua' | InstitutionType>('Semua');
   const [status, setStatus] = useState<'Semua' | InstitutionStatus>('Semua');
@@ -31,7 +31,6 @@ export default function InstitutPendidikanPage({ role = 'staff_presensi' }: { ro
   const [isDeleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
-  const isSuperAdmin = role === 'super_admin';
 
   const loadInstitutions = async () => {
     setLoading(true);
@@ -134,7 +133,7 @@ export default function InstitutPendidikanPage({ role = 'staff_presensi' }: { ro
     }
   }
 
-  return <UsersPageShell role={role} eyebrow={`${isSuperAdmin ? 'SUPER ADMIN' : 'STAFF PRESENSI'} / DATA INSTITUT`} title="Data Institut Pendidikan" description="Kelola data sekolah dan perguruan tinggi dengan nama yang konsisten.">
+  return <UsersPageShell role="staff_presensi" eyebrow="STAFF PRESENSI / DATA INSTITUT" title="Data Institut Pendidikan" description="Kelola data sekolah dan perguruan tinggi dengan nama yang konsisten.">
     <div className={styles.page}>
       <section className={styles.heroCard}><div><span className={styles.kicker}>DATA MASTER PENDIDIKAN</span><h1>Data Institut Pendidikan</h1><p>Satu sumber data untuk nama sekolah dan perguruan tinggi peserta.</p></div><button className={styles.primaryButton} type="button" onClick={openCreate}><span aria-hidden="true">+</span>Tambah Institut</button></section>
       {error && <p role="alert">{error}</p>}

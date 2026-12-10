@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import UsersPageShell from '../../Admin/users/usersPageShell';
+import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';

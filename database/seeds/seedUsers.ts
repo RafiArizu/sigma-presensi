@@ -11,12 +11,6 @@ type SeedUser = {
 };
 
 const seedUsers: SeedUser[] = [
-
-  // Akun Super Admin
-  { name: 'Admin Sigma', email: 'adminsigma@example.com', password: 'password', role: 'super_admin', status: 'active' },
-  { name: 'Admin Sigma 2', email: 'adminsigma_2@example.com', password: 'password', role: 'super_admin', status: 'active' },
-  { name: 'Admin Sigma 3', email: 'adminsigma_3@example.com', password: 'password', role: 'super_admin', status: 'active' },
-
   // Akun Staff Presensi
   { name: 'Staff Presensi 1', email: 'staff.presensi1@example.com', password: 'password', role: 'staff_presensi', status: 'active' },
   { name: 'Staff Presensi 2', email: 'staff.presensi2@example.com', password: 'password', role: 'staff_presensi', status: 'active' },

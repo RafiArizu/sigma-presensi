@@ -92,7 +92,7 @@ export const usersInSigmaPresensi = sigmaPresensi.table("users", {
 	uniqueIndex("uq_users_email_lower").using("btree", sql`lower((email)::text)`),
 	uniqueIndex("uq_users_user_name_lower").using("btree", sql`lower((user_name)::text)`),
 	unique("uq_users_email").on(table.email),
-	check("users_role_check", sql`(role)::text = ANY ((ARRAY['peserta'::character varying, 'staff_presensi'::character varying, 'super_admin'::character varying])::text[])`),
+	check("users_role_check", sql`(role)::text = ANY ((ARRAY['peserta'::character varying, 'staff_presensi'::character varying])::text[])`),
 	check("users_status_check", sql`(status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'inactive'::character varying])::text[])`),
 	check("users_email_non_empty_check", sql`length(btrim((email)::text)) > 0`),
 ]);

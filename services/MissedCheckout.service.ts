@@ -18,6 +18,7 @@ import {
 import { deletePrivatePhoto, parseValidatedPhotoDataUrl, savePrivatePhoto } from '../adapters/privatePhotoStorage.js';
 import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
 import { jakartaToday } from './accountCredentials.js';
+import { computePhotoRetentionUntilIso } from './PhotoRetention.service.js';
 import {
   calculateDistanceMeters,
   evaluateLateCheckoutEligibility,
@@ -56,7 +57,6 @@ export type SubmitMissedCheckoutInput = {
 };
 
 const MAX_ACCEPTABLE_ACCURACY_METERS = 2000;
-const PHOTO_RETENTION_DAYS = 30;
 
 function addDaysIso(date: Date, days: number): string {
   return new Date(date.getTime() + days * 24 * 60 * 60 * 1000).toISOString();
@@ -395,7 +395,7 @@ export async function submitParticipantMissedCheckout(input: SubmitMissedCheckou
             capturedAtClient: capturedClientIso,
             receivedAtServer: checkOutAt,
             status: 'available',
-            retentionUntil: addDaysIso(now, PHOTO_RETENTION_DAYS),
+            retentionUntil: computePhotoRetentionUntilIso(now),
           })
           .returning({ id: attendancePhotos.id });
 

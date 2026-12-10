@@ -4,9 +4,18 @@
 
 ## Tujuan
 
-Dokumen ini menjadi aturan kerja AI Agent saat mengerjakan Front-End dan Back-End pada project `sigma-presensi`.
+Dokumen ini menjadi aturan kerja AI Agent saat mengerjakan Front-End dan Back-End pada project `sigma-presensi` dengan **2 role aktif** (`peserta` dan `staff_presensi`).
 
 AI Agent wajib membaca dan mengikuti dokumen ini sebelum membuat, mengubah, memindahkan, atau menghapus file project.
+
+## 1A. Model Role Aktif (`peserta` & `staff_presensi`)
+
+- Sistem hanya memiliki **2 role** yang sah di aplikasi dan constraint database (`users_role_check`): `peserta` dan `staff_presensi`.
+- Autentikasi dan otorisasi wajib **fail-closed**: akun atau sesi di luar `'peserta'` dan `'staff_presensi'` wajib ditolak saat login (`/api/auth/login`) dan sesinya langsung dicabut pada pemeriksaan sesi (`/api/auth/currentUser`, `requireRole`).
+- Pembagian tanggung jawab per role & Back-End:
+  - **`peserta`** (`controllers/peserta/`, `/api/peserta/*`): dashboard & kalender pribadi, presensi masuk/pulang/pulang susulan H+1 (foto + geofence Haversine), jadwal shift aktif (read-only), pengajuan/ubah/batal izin & sakit beserta dokumen privat, serta profil & ganti password sendiri (`/api/peserta/profile*`).
+  - **`staff_presensi`** (`controllers/staff/`, `/api/staff/*`): dashboard operasional, pantau presensi & koreksi harian/H+1, manajemen peserta & penempatan, data institut pendidikan, manajemen jadwal shift & lokasi (SSOT), keputusan pengajuan izin/sakit, serta pengaturan profil & ganti password mandiri (`/api/staff/profile*`, halaman `/staff/settings`).
+  - **Operasi Sistem Back-End (CLI & Scheduler, tanpa Web UI)**: manajemen akun `staff_presensi` dilakukan via CLI (`database/manageStaff.ts` / `npm run staff:cli` melalui `services/StaffAccountAdmin.service.ts`) dengan pencabutan sesi aktif pada `express_sessions`; pembersihan retensi foto presensi dilakukan otomatis oleh scheduler (`services/PhotoRetention.service.ts` + `services/DailyWorkSession.service.ts`) dan manual via `database/cleanupPhotos.ts` (`npm run photos:cleanup`).
 
 ## 1. Kepatuhan terhadap Instruksi User
 
@@ -71,29 +80,33 @@ Struktur root project wajib clean dan mengikuti konsep MVC berikut:
 
 ```text
 sigma-presensi/
-├── adapters/              # Adapter face engine, session, storage, atau integrasi
-├── config/                # Environment, database pool, session, dan konfigurasi server
-├── controllers/           # HTTP controller; tidak menyimpan query SQL
+├── adapters/              # Adapter penyimpanan berkas privat (privatePhotoStorage.ts, privateDocumentStorage.ts)
+├── config/                # Environment, database pool, dan konfigurasi session
+├── controllers/           # HTTP controller (auth/, staff/, peserta/, Health.controller.ts); tidak menyimpan query SQL
 ├── database/
-│   ├── migrations/        # Migrasi SQL berversi
-│   └── seeds/             # Seed lokal tanpa secret produksi
+│   ├── migrations/        # Migrasi SQL berversi (001..024+)
+│   ├── seeds/             # Seed lokal untuk staff_presensi & peserta tanpa secret produksi
+│   ├── migrate.ts         # Runner migrasi PostgreSQL
+│   ├── manageStaff.ts     # CLI Back-End untuk manajemen akun staff_presensi (npm run staff:cli)
+│   └── cleanupPhotos.ts   # Runner CLI pembersihan retensi foto (npm run photos:cleanup)
+├── db/                    # Client Drizzle ORM (client.ts) dan definisi schema (schema/)
 ├── docs/                  # Dokumentasi teknis, API, runbook, dan keputusan
-├── middlewares/           # Auth, role, CSRF, validasi, rate limit, error handler
+├── middlewares/           # Auth, role guard (peserta / staff_presensi), same-origin, dan keamanan
 ├── models/                # Entitas, tipe domain, repository, dan query Drizzle ORM
-├── routes/                # Pemetaan endpoint ke controller
-├── services/              # Aturan bisnis dan transaksi lintas model
-├── tests/                 # Unit, integration, dan E2E test
+├── routes/                # Pemetaan endpoint /api/auth/*, /api/staff/*, /api/peserta/* ke controller
+├── services/              # Aturan bisnis, transaksi lintas model, scheduler, retensi foto, & layanan CLI staff
+├── tests/                 # Unit dan integration test Vitest
 ├── views/                 # React + Vite + TypeScript sebagai View
 │   ├── src/
-│   │   ├── api/           # HTTP client dan API adapter
-│   │   ├── components/    # Komponen UI reusable
-│   │   ├── pages/         # Halaman dan route-level UI
-│   │   └── styles/        # CSS global dan token visual
+│   │   ├── api/           # Session cache client & adapter
+│   │   ├── components/    # Komponen UI reusable (termasuk sidebar, header, usersPageShell)
+│   │   ├── pages/         # Halaman Auth/, Peserta/, dan Staff/
+│   │   └── styles/        # CSS global, CSS Modules, dan token visual
 │   ├── index.html
 │   ├── package.json
 │   └── vite.config.ts
 ├── app.ts                 # Bootstrap Express, middleware, dan routes
-├── server.ts              # Listener Node.js
+├── server.ts              # Listener Node.js + startup scheduler
 ├── package.json           # Dependency dan script backend/orchestrator
 ├── tsconfig.json
 ├── .env.example
@@ -134,7 +147,8 @@ sigma-presensi/
 - Hanya Back-End yang mengakses PostgreSQL.
 - Gunakan Drizzle ORM sebagai lapisan akses database PostgreSQL. Controller tidak boleh menulis raw SQL; query ORM ditempatkan di model/repository atau service yang relevan. Connection pool, transaksi, dan parameter binding tetap dikelola melalui adapter database Drizzle.
 - Validasi request dilakukan di server.
-- Otorisasi role dan kepemilikan resource wajib ditegakkan di Back-End pada setiap endpoint yang relevan.
+- Otorisasi role (`peserta` / `staff_presensi`) dan kepemilikan resource wajib ditegakkan di Back-End pada setiap endpoint yang relevan.
+- Pembuatan, aktivasi/penonaktifan, dan reset password akun `staff_presensi` hanya melalui CLI Back-End (`database/manageStaff.ts`), sedangkan perubahan profil dan password sendiri oleh `staff_presensi` maupun `peserta` wajib memverifikasi sesi, password lama (untuk ganti password), dan mencabut sesi perangkat lain pada `express_sessions`.
 - Sesi autentikasi server menggunakan cookie yang aman sesuai environment.
 - State-changing request berbasis cookie wajib memiliki perlindungan CSRF sesuai arsitektur deployment.
 - CORS harus menggunakan origin eksplisit; jangan memakai wildcard bersama credentials.

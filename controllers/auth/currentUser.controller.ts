@@ -1,6 +1,8 @@
 import type { RequestHandler } from 'express';
 import { UserModel } from '../../models/UserModel.js';
 import { PesertaModel } from '../../models/PesertaModel.js';
+import { DEFAULT_ACCOUNT_PASSWORD } from '../../services/accountCredentials.js';
+import { verifyPassword } from '../../services/password.js';
 
 type currentUser = {
   currentUser: RequestHandler;
@@ -17,13 +19,26 @@ const currentUser: RequestHandler = async (request, response, next) => {
 
     const user = await UserModel.findById(request.session.userId);
     const participant = user?.role === 'peserta' ? await PesertaModel.findByUserId(user.id) : null;
-    if (!user || user.status !== 'active' || (user.role === 'peserta' && (!participant || participant.selesai_prakerin < jakartaToday()))) {
+    if (!user || user.status !== 'active' || (user.role !== 'peserta' && user.role !== 'staff_presensi') || (user.role === 'peserta' && (!participant || participant.selesai_prakerin < jakartaToday()))) {
       request.session.destroy(() => undefined);
       response.status(401).json({ code: 'SESSION_INVALID', message: 'Sesi tidak valid' });
       return;
     }
 
-    response.json({ user: { id: user.id, name: user.user_name, user_name: user.user_name, email: user.email, role: user.role } });
+    const passwordChanged = user.role === 'peserta'
+      ? (user.password_hash ? !(await verifyPassword(user.password_hash, DEFAULT_ACCOUNT_PASSWORD)) : false)
+      : true;
+
+    response.json({
+      user: {
+        id: user.id,
+        name: user.user_name,
+        user_name: user.user_name,
+        email: user.email,
+        role: user.role,
+        password_changed: passwordChanged,
+      },
+    });
   } catch (error) {
     next(error);
   }
