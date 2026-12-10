@@ -21,6 +21,7 @@ const JAKARTA_WEEKDAY_MAP: Record<string, string> = {
 export interface StaffScheduleRow {
   shift_id: string;
   nama_shift: string;
+  check_in_open_time: string;
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
@@ -52,6 +53,17 @@ export interface StaffLocationMetrics {
   inactive: number;
 }
 
+export function computeDefaultCheckInOpenTime(startTime: string): string {
+  const [hoursStr, minutesStr] = startTime.slice(0, 5).split(':');
+  const hours = Number(hoursStr);
+  const minutes = Number(minutesStr);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return '07:00';
+  const totalMinutes = Math.max(0, hours * 60 + minutes - 60);
+  const hh = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+  const mm = String(totalMinutes % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
 export function normalizeShiftDays(days?: readonly string[] | null): ShiftDay[] {
   if (!days || days.length === 0) return [...DEFAULT_SHIFT_DAYS];
   const validSet = new Set(days);
@@ -76,6 +88,7 @@ export function isShiftOperatingOnDate(hari: readonly string[], dateString?: str
 const scheduleSelection = {
   shift_id: shifts.id,
   nama_shift: shifts.namaShift,
+  check_in_open_time: shifts.checkInOpenTime,
   start_shift: shifts.startShift,
   end_shift: shifts.endShift,
   hari: shifts.hari,
@@ -99,6 +112,7 @@ const locationSelection = {
 const toScheduleRow = (row: {
   shift_id: number;
   nama_shift: string;
+  check_in_open_time?: string | null;
   start_shift: string;
   end_shift: string;
   hari: string[];
@@ -111,6 +125,7 @@ const toScheduleRow = (row: {
 }): StaffScheduleRow => ({
   shift_id: String(row.shift_id),
   nama_shift: row.nama_shift,
+  check_in_open_time: row.check_in_open_time ?? computeDefaultCheckInOpenTime(row.start_shift),
   start_shift: row.start_shift,
   end_shift: row.end_shift,
   hari: normalizeShiftDays(row.hari),
@@ -201,6 +216,7 @@ export const StaffScheduleModel = {
 
   async create(input: {
     name: string;
+    checkInOpenTime?: string;
     startTime: string;
     endTime: string;
     days?: ShiftDay[];
@@ -211,6 +227,7 @@ export const StaffScheduleModel = {
     staffUserId: string;
   }): Promise<string | null> {
     const normalizedDays = normalizeShiftDays(input.days);
+    const checkInOpenTime = input.checkInOpenTime ?? computeDefaultCheckInOpenTime(input.startTime);
     const lateToleranceMinutes = input.lateToleranceMinutes ?? 5;
     const allowCheckoutOutsideRadius = input.allowCheckoutOutsideRadius ?? true;
     return db.transaction(async (tx) => {
@@ -234,6 +251,7 @@ export const StaffScheduleModel = {
           namaShift: input.name,
           staffUserId: Number(input.staffUserId),
           locationId: input.locationId,
+          checkInOpenTime,
           startShift: input.startTime,
           endShift: input.endTime,
           hari: normalizedDays,
@@ -250,6 +268,7 @@ export const StaffScheduleModel = {
     id: string,
     input: {
       name: string;
+      checkInOpenTime?: string;
       startTime: string;
       endTime: string;
       days?: ShiftDay[];
@@ -261,6 +280,7 @@ export const StaffScheduleModel = {
     },
   ): Promise<boolean | null> {
     const normalizedDays = normalizeShiftDays(input.days);
+    const checkInOpenTime = input.checkInOpenTime ?? computeDefaultCheckInOpenTime(input.startTime);
     const lateToleranceMinutes = input.lateToleranceMinutes ?? 5;
     const allowCheckoutOutsideRadius = input.allowCheckoutOutsideRadius ?? true;
     return db.transaction(async (tx) => {
@@ -283,6 +303,7 @@ export const StaffScheduleModel = {
         .set({
           namaShift: input.name,
           locationId: input.locationId,
+          checkInOpenTime,
           startShift: input.startTime,
           endShift: input.endTime,
           hari: normalizedDays,

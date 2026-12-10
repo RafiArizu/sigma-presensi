@@ -6,6 +6,7 @@ import '../../../styles/AdminDashboard.css';
 export type ManagedShiftDetail = {
   shift_id: string;
   nama_shift: string;
+  check_in_open_time?: string;
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
@@ -127,11 +128,8 @@ export default function StaffScheduleLocationDetailPage({ shift, onClose }: Deta
       icon: 'checkout',
     },
     { label: 'Lokasi presensi', value: shift.alamat, icon: 'location' },
-    {
-      label: 'Radius lokasi',
-      value: `${Number(shift.radius_meters).toLocaleString('id-ID')} meter`,
-      icon: 'radius',
-    },
+    { label: 'Radius lokasi', value: `${Number(shift.radius_meters).toLocaleString('id-ID')} meter`, icon: 'radius' },
+    { label: 'Jam presensi dibuka', value: formatTime(shift.check_in_open_time ?? shift.start_shift), icon: 'clock' },
     { label: 'Jam masuk', value: formatTime(shift.start_shift), icon: 'calendar' },
     { label: 'Jam pulang', value: formatTime(shift.end_shift), icon: 'calendar' },
   ];

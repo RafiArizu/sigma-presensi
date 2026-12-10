@@ -6,6 +6,7 @@ import '../../../styles/AdminDashboard.css';
 type Shift = {
   shift_id: string;
   nama_shift: string;
+  check_in_open_time?: string;
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
@@ -20,6 +21,7 @@ type Location = { id: string; alamat: string; radius_meters: string; status: str
 type FormState = {
   name: string;
   days: ShiftDay[];
+  checkInOpenTime: string;
   startTime: string;
   endTime: string;
   lateToleranceMinutes: number;
@@ -40,6 +42,7 @@ export default function StaffScheduleLocationEditPage({ shift, locations, onClos
   const [form, setForm] = useState<FormState>({
     name: shift.nama_shift,
     days: shift.hari?.length ? [...shift.hari] : [...DEFAULT_SHIFT_DAYS],
+    checkInOpenTime: shift.check_in_open_time ? timeValue(shift.check_in_open_time) : timeValue(shift.start_shift),
     startTime: timeValue(shift.start_shift),
     endTime: timeValue(shift.end_shift),
     lateToleranceMinutes: shift.late_tolerance_minutes ?? 5,
@@ -59,6 +62,7 @@ export default function StaffScheduleLocationEditPage({ shift, locations, onClos
     event.preventDefault();
     const validationError = validateShiftScheduleInput({
       days: form.days,
+      checkInOpenTime: form.checkInOpenTime,
       startTime: form.startTime,
       endTime: form.endTime,
     });
@@ -122,13 +126,19 @@ export default function StaffScheduleLocationEditPage({ shift, locations, onClos
                 </select>
               </label>
 
-              <label>
-                <span className="staff-form-label-row">Status<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                <select required value={form.status} onChange={(event) => update('status', event.target.value as FormState['status'])}>
-                  <option value="Aktif">Aktif</option>
-                  <option value="Non Aktif">Non Aktif</option>
-                </select>
-              </label>
+              <div className="staff-shift-form-row">
+                <label>
+                  <span className="staff-form-label-row">Status<span className="staff-required-mark" aria-hidden="true">*</span></span>
+                  <select required value={form.status} onChange={(event) => update('status', event.target.value as FormState['status'])}>
+                    <option value="Aktif">Aktif</option>
+                    <option value="Non Aktif">Non Aktif</option>
+                  </select>
+                </label>
+                <label>
+                  <span className="staff-form-label-row">Jam presensi dibuka<span className="staff-required-mark" aria-hidden="true">*</span></span>
+                  <input required type="time" value={form.checkInOpenTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('checkInOpenTime', event.target.value)} />
+                </label>
+              </div>
 
               <div className="staff-shift-form-row">
                 <label>

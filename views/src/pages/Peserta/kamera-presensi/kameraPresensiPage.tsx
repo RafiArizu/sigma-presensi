@@ -7,6 +7,7 @@ import styles from '../../../styles/KameraPresensiPage.module.css';
 type ShiftInfo = {
   shift_id: string;
   nama_shift: string;
+  check_in_open_time?: string;
   start_shift: string;
   end_shift: string;
   hari: string[];
@@ -38,6 +39,7 @@ type PresensiOverviewResponse = {
     work_date: string;
     status: string;
     is_open_today: boolean;
+    check_in_window_open?: boolean;
     active_shift: ShiftInfo | null;
     check_in_at: string | null;
     check_out_at: string | null;
@@ -227,7 +229,9 @@ export default function PesertaKameraPresensiPage() {
   const actionMode: 'check_in' | 'check_out' | 'missed_checkout' | null = useMemo(() => {
     if (!data) return null;
     if (data.missedCheckout) return 'missed_checkout';
-    if (data.today.status === 'Belum Presensi' && data.today.is_open_today) return 'check_in';
+    if (data.today.status === 'Belum Presensi' && data.today.is_open_today && data.today.check_in_window_open !== false) {
+      return 'check_in';
+    }
     if (data.today.status === 'Belum Presensi Pulang') return 'check_out';
     return null;
   }, [data]);
@@ -633,11 +637,13 @@ export default function PesertaKameraPresensiPage() {
           <section className={styles.stateCard}>
             <h2>Presensi kamera tidak tersedia</h2>
             <p>
-              {data?.today.status === 'Hadir' || data?.today.status === 'Hadir (Telat)'
-                ? 'Presensi masuk dan pulang hari ini sudah tercatat.'
-                : data?.today.status === 'Izin'
-                  ? `Status hari ini tercatat ${data.today.status}.`
-                  : 'Saat ini belum ada sesi presensi aktif yang terbuka untuk Anda.'}
+              {data?.today.status === 'Belum Presensi' && data.today.is_open_today && data.today.check_in_window_open === false
+                ? `Presensi masuk belum dibuka. Jadwal presensi masuk dibuka pukul ${(data.today.active_shift?.check_in_open_time ?? data.today.active_shift?.start_shift ?? '07:00').slice(0, 5)} WIB.`
+                : data?.today.status === 'Hadir' || data?.today.status === 'Hadir (Telat)'
+                  ? 'Presensi masuk dan pulang hari ini sudah tercatat.'
+                  : data?.today.status === 'Izin'
+                    ? `Status hari ini tercatat ${data.today.status}.`
+                    : 'Saat ini belum ada sesi presensi aktif yang terbuka untuk Anda.'}
             </p>
             <a className={styles.primaryButton} href="/peserta/presensi">
               Kembali ke Presensi Saya

@@ -39,6 +39,7 @@ type DashboardResponse = {
     work_date: string;
     status: string;
     is_open_today: boolean;
+    check_in_window_open?: boolean;
     check_in_at: string | null;
     check_out_at: string | null;
     is_late: boolean;
@@ -52,6 +53,7 @@ type DashboardResponse = {
     leave_reason: string | null;
     active_shift: {
       nama_shift: string;
+      check_in_open_time?: string;
       start_shift: string;
       end_shift: string;
       hari: string[];
@@ -190,6 +192,20 @@ export default function PesertaHomePage() {
     }
 
     if (today.status === 'Belum Presensi' && today.is_open_today && activeShift) {
+      if (today.check_in_window_open === false) {
+        const openTime = activeShift.check_in_open_time
+          ? `${activeShift.check_in_open_time.slice(0, 5)} WIB`
+          : `${activeShift.start_shift.slice(0, 5)} WIB`;
+        return {
+          toneClass: styles.alertToneMuted,
+          ctaClass: '',
+          href: '/peserta/jadwal',
+          title: `Presensi masuk dibuka pukul ${openTime}`,
+          description: `Shift ${activeShift.nama_shift} (${shiftWindow}). Presensi masuk dapat dilakukan mulai pukul ${openTime}.`,
+          ctaLabel: 'Lihat jadwal',
+        };
+      }
+
       if (isLateNow) {
         return {
           toneClass: styles.alertToneDanger,

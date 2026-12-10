@@ -8,6 +8,7 @@ const idSchema = z.string().regex(/^\d+$/, 'ID tidak valid');
 const shiftSchema = z.object({
   name: z.string().trim().min(1, 'Nama shift wajib diisi').max(250, 'Nama shift maksimal 250 karakter'),
   days: z.array(z.enum(ALLOWED_SHIFT_DAYS)).min(1, 'Pilih minimal 1 hari berlaku (Senin–Sabtu)').default([...DEFAULT_SHIFT_DAYS]),
+  checkInOpenTime: z.string().regex(/^\d{2}:\d{2}$/, 'Jam presensi dibuka tidak valid').optional(),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Jam masuk tidak valid'),
   endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Jam pulang tidak valid'),
   lateToleranceMinutes: z.coerce
@@ -20,6 +21,13 @@ const shiftSchema = z.object({
   locationId: z.coerce.number().int().positive(),
   status: z.enum(['Aktif', 'Non Aktif']),
 }).superRefine((value, context) => {
+  if (value.checkInOpenTime && value.checkInOpenTime > value.startTime) {
+    context.addIssue({
+      code: 'custom',
+      path: ['checkInOpenTime'],
+      message: 'Jam presensi dibuka tidak boleh lebih lambat dari jam masuk',
+    });
+  }
   if (value.endTime <= value.startTime) {
     context.addIssue({ code: 'custom', path: ['endTime'], message: 'Jam pulang harus setelah jam masuk' });
   }
@@ -27,7 +35,7 @@ const shiftSchema = z.object({
 
 function firstValidationError(error: z.ZodError): string {
   const fieldErrors = error.flatten().fieldErrors as Record<string, string[] | undefined>;
-  for (const key of ['name', 'days', 'startTime', 'endTime', 'lateToleranceMinutes', 'allowCheckoutOutsideRadius', 'locationId', 'status']) {
+  for (const key of ['name', 'days', 'checkInOpenTime', 'startTime', 'endTime', 'lateToleranceMinutes', 'allowCheckoutOutsideRadius', 'locationId', 'status']) {
     if (fieldErrors[key]?.[0]) return fieldErrors[key]![0];
   }
   return 'Data shift tidak valid';

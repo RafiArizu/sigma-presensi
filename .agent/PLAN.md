@@ -78,7 +78,7 @@ Navigasi pada `views/src/components/sidebar.tsx` menjadi 5 menu utama:
 
 ### 2.1 Migrasi SQL
 
-- File migrasi baru: `database/migrations/025_participant_evaluations_and_profile_fields.sql`
+- File migrasi baru: `database/migrations/026_participant_evaluations_and_profile_fields.sql`
 - Jalankan melalui `npm run db:migrate` dan sinkronkan definisi Drizzle pada `db/schema/schema.ts`.
 
 ### 2.2 Perubahan Tabel `sigma_presensi.peserta`
@@ -194,7 +194,7 @@ Seluruh endpoint dilindungi `requireAuth` + `requireRole('staff_presensi')`:
    - Ekstrak & integrasikan `PengajuanIzinSection` ke `/staff/pantau-presensi` (+ alias `/staff/izin-kehadiran`).
    - Rapikan sidebar `staff_presensi` dan uji semua navigasi, modal, serta sinkronisasi antar tab.
 3. **Tahap 2 — Migrasi Database & Skema Drizzle**:
-   - Buat `database/migrations/025_participant_evaluations_and_profile_fields.sql`.
+   - Buat `database/migrations/026_participant_evaluations_and_profile_fields.sql`.
    - Jalankan `npm run db:migrate` dan perbarui `db/schema/schema.ts`.
 4. **Tahap 3 — Back-end Penilaian & Update Peserta**:
    - Tambahkan dukungan `jurusan` & `divisi` pada service/controller peserta.

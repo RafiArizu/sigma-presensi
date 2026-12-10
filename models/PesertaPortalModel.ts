@@ -16,8 +16,9 @@ import {
   verificationInSigmaPresensi as verification,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
-import { jakartaToday } from '../services/accountCredentials.js';
-import { buildShiftPolicySnapshot, evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
+import { DEFAULT_ACCOUNT_PASSWORD, jakartaToday } from '../services/accountCredentials.js';
+import { verifyPassword } from '../services/password.js';
+import { buildShiftPolicySnapshot, evaluateCheckInWindow, evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
 import { buildJakartaUtcTimestamp, ensureTodayWorkSessions } from '../services/DailyWorkSession.service.js';
 import { getParticipantEligibleMissedCheckout, type MissedCheckoutCandidate } from '../services/MissedCheckout.service.js';
 import { StaffScheduleModel, type ActiveShiftInfo, type StaffScheduleRow } from './StaffScheduleModel.js';
@@ -45,6 +46,7 @@ export type ParticipantProfileInfo = {
   placement_id: string;
   placement_status: 'Aktif' | 'Selesai';
   staff_name: string | null;
+  password_changed: boolean;
 };
 
 export type ParticipantTodayStatus =
@@ -60,6 +62,7 @@ export type ParticipantTodayState = {
   work_date: string;
   status: ParticipantTodayStatus;
   is_open_today: boolean;
+  check_in_window_open: boolean;
   active_shift: (ActiveShiftInfo & {
     location_latitude: string;
     location_longitude: string;
@@ -166,6 +169,7 @@ export const PesertaPortalModel = {
         userId: users.id,
         userName: users.userName,
         email: users.email,
+        passwordHash: users.passwordHash,
         role: users.role,
         accountStatus: users.status,
         namaLengkap: peserta.namaLengkap,
@@ -205,6 +209,9 @@ export const PesertaPortalModel = {
     const isWithinPeriod = row.mulaiPrakerin <= today && row.selesaiPrakerin >= today;
     const computedPlacementStatus: 'Aktif' | 'Selesai' =
       row.placementStatus === 'Aktif' && isWithinPeriod ? 'Aktif' : 'Selesai';
+    const passwordChanged = row.passwordHash
+      ? !(await verifyPassword(row.passwordHash, DEFAULT_ACCOUNT_PASSWORD))
+      : false;
 
     return {
       user_id: String(row.userId),
@@ -222,6 +229,7 @@ export const PesertaPortalModel = {
       placement_id: String(row.placementId),
       placement_status: computedPlacementStatus,
       staff_name: staffRows[0]?.namaAkun || staffRows[0]?.userName || null,
+      password_changed: passwordChanged,
     };
   },
 
@@ -424,10 +432,20 @@ export const PesertaPortalModel = {
       status = 'Tidak Hadir';
     }
 
+    const checkInWindowOpen = isOpenToday && activeShift
+      ? evaluateCheckInWindow({
+        checkInAt: now,
+        workDate: today,
+        checkInOpenTime: activeShift.check_in_open_time,
+        startShift: activeShift.start_shift,
+      }).allowed
+      : false;
+
     return {
       work_date: today,
       status,
       is_open_today: isOpenToday,
+      check_in_window_open: checkInWindowOpen,
       active_shift: activeShift,
       check_in_at: hasTrail ? session?.checkInAt ?? null : null,
       check_out_at: hasTrail ? session?.checkOutAt ?? null : null,

@@ -16,6 +16,7 @@ import searchIcon from '../../../assets/icons/icons-search.svg';
 type Shift = {
   shift_id: string;
   nama_shift: string;
+  check_in_open_time?: string;
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
@@ -183,6 +184,7 @@ export default function StaffScheduleLocationPage() {
         body: JSON.stringify({
           name: shift.nama_shift,
           days: shift.hari?.length ? shift.hari : DEFAULT_SHIFT_DAYS,
+          ...(shift.check_in_open_time ? { checkInOpenTime: timeValue(shift.check_in_open_time) } : {}),
           startTime: timeValue(shift.start_shift),
           endTime: timeValue(shift.end_shift),
           lateToleranceMinutes: shift.late_tolerance_minutes ?? 5,
@@ -372,7 +374,7 @@ export default function StaffScheduleLocationPage() {
 
           {!loading && (() => {
             const rawBannerDescription = activeShift
-              ? `${formatShiftDaysSummary(activeShift.hari)} · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${activeShift.late_tolerance_minutes ?? 5} mnt · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
+              ? `${formatShiftDaysSummary(activeShift.hari)} · Dibuka ${timeValue(activeShift.check_in_open_time ?? activeShift.start_shift)} WIB · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${activeShift.late_tolerance_minutes ?? 5} mnt · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
               : 'Aktifkan 1 shift pada daftar di bawah untuk mengaktifkan jadwal & lokasi presensi peserta.';
             const bannerDescription = truncateMaxWords(rawBannerDescription, 90);
 

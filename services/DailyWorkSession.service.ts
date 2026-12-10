@@ -67,6 +67,7 @@ async function loadActiveShiftForDate(tx: ActiveShiftQueryTx, targetDate: string
     .select({
       shift_id: shifts.id,
       nama_shift: shifts.namaShift,
+      check_in_open_time: shifts.checkInOpenTime,
       start_shift: shifts.startShift,
       end_shift: shifts.endShift,
       hari: shifts.hari,
@@ -95,6 +96,7 @@ async function loadActiveShiftForDate(tx: ActiveShiftQueryTx, targetDate: string
   return {
     shift_id: String(activeRow.shift_id),
     nama_shift: activeRow.nama_shift,
+    check_in_open_time: activeRow.check_in_open_time ?? activeRow.start_shift,
     start_shift: activeRow.start_shift,
     end_shift: activeRow.end_shift,
     hari: normalizeShiftDays(activeRow.hari),

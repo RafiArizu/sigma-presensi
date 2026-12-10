@@ -12,9 +12,10 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { deletePrivateDocument, parseValidatedDocumentDataUrl, savePrivateDocument } from '../adapters/privateDocumentStorage.js';
-import { jakartaToday } from './accountCredentials.js';
+import { DEFAULT_ACCOUNT_PASSWORD, jakartaToday } from './accountCredentials.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { normalizeIndonesianMobilePhone } from './phone.js';
+import { revokeUserExpressSessions } from './StaffAccountAdmin.service.js';
 
 export type ParticipantLeaveType = 'Izin' | 'Sakit';
 
@@ -539,9 +540,17 @@ export async function updateParticipantPhone(input: {
 
 export async function changeParticipantPassword(input: {
   participantUserId: number;
-  currentPassword: string;
+  currentPassword?: string;
   newPassword: string;
+  currentSessionId?: string;
 }) {
+  if (input.newPassword.length < 8 || !/\d/.test(input.newPassword) || !/[^A-Za-z0-9\s]/.test(input.newPassword)) {
+    throw Object.assign(new Error('WEAK_PASSWORD'), {
+      code: 'WEAK_PASSWORD',
+      message: 'Password baru wajib minimal 8 karakter dengan kombinasi angka dan karakter unik (seperti *, #, !, @).',
+    });
+  }
+
   const userRows = await db
     .select({
       id: users.id,
@@ -559,36 +568,66 @@ export async function changeParticipantPassword(input: {
   const user = userRows[0];
   if (!user || user.status !== 'active') return null;
 
-  const isCurrentValid = user.passwordHash ? await verifyPassword(user.passwordHash, input.currentPassword) : false;
-  if (!isCurrentValid) {
-    throw Object.assign(new Error('INVALID_CURRENT_PASSWORD'), {
-      code: 'INVALID_CURRENT_PASSWORD',
-      message: 'Password saat ini tidak sesuai.',
-    });
-  }
+  const usingDefaultPassword = user.passwordHash
+    ? await verifyPassword(user.passwordHash, DEFAULT_ACCOUNT_PASSWORD)
+    : false;
+  const providedCurrent = input.currentPassword && input.currentPassword.length > 0
+    ? input.currentPassword
+    : undefined;
 
-  if (input.currentPassword === input.newPassword) {
-    throw Object.assign(new Error('SAME_PASSWORD'), {
-      code: 'SAME_PASSWORD',
-      message: 'Password baru tidak boleh sama dengan password saat ini.',
-    });
+  if (usingDefaultPassword && !providedCurrent) {
+    if (input.newPassword === DEFAULT_ACCOUNT_PASSWORD) {
+      throw Object.assign(new Error('SAME_PASSWORD'), {
+        code: 'SAME_PASSWORD',
+        message: 'Password baru tidak boleh sama dengan password default.',
+      });
+    }
+  } else {
+    if (!providedCurrent) {
+      throw Object.assign(new Error('INVALID_CURRENT_PASSWORD'), {
+        code: 'INVALID_CURRENT_PASSWORD',
+        message: 'Password saat ini wajib diisi.',
+      });
+    }
+
+    const isCurrentValid = user.passwordHash ? await verifyPassword(user.passwordHash, providedCurrent) : false;
+    if (!isCurrentValid) {
+      throw Object.assign(new Error('INVALID_CURRENT_PASSWORD'), {
+        code: 'INVALID_CURRENT_PASSWORD',
+        message: 'Password saat ini tidak sesuai.',
+      });
+    }
+
+    if (providedCurrent === input.newPassword) {
+      throw Object.assign(new Error('SAME_PASSWORD'), {
+        code: 'SAME_PASSWORD',
+        message: 'Password baru tidak boleh sama dengan password saat ini.',
+      });
+    }
   }
 
   const nextHash = await hashPassword(input.newPassword);
-  await db
-    .update(users)
-    .set({ passwordHash: nextHash, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
-    .where(eq(users.id, user.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({ passwordHash: nextHash, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+      .where(eq(users.id, user.id));
 
-  await db.insert(auditEvents).values({
-    actorUserId: input.participantUserId,
-    authorityScope: 'peserta',
-    action: 'participant_password_changed',
-    entityType: 'user',
-    entityId: String(user.id),
-    requestId: crypto.randomUUID(),
-    safeChanges: { updatedOn: jakartaToday() },
+    await tx.insert(auditEvents).values({
+      actorUserId: input.participantUserId,
+      authorityScope: 'peserta',
+      action: 'participant_password_changed',
+      entityType: 'user',
+      entityId: String(user.id),
+      requestId: crypto.randomUUID(),
+      safeChanges: {
+        updatedOn: jakartaToday(),
+        firstTimeChange: usingDefaultPassword,
+      },
+    });
   });
+
+  await revokeUserExpressSessions(user.id, input.currentSessionId);
 
   return { changed: true };
 }

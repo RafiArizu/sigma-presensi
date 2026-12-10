@@ -233,6 +233,36 @@ export function evaluateVerificationLocation(input: {
   };
 }
 
+export function evaluateCheckInWindow(input: {
+  checkInAt: Date | string;
+  workDate: string;
+  checkInOpenTime?: string | null;
+  startShift: string;
+}): { allowed: true; openTimeLabel: string } | { allowed: false; code: 'CHECKIN_WINDOW_NOT_OPEN'; openTimeLabel: string; message: string } {
+  const rawOpen = input.checkInOpenTime && input.checkInOpenTime.trim().length >= 5
+    ? input.checkInOpenTime.trim()
+    : input.startShift;
+  const normalizedOpen = rawOpen.length === 5 ? `${rawOpen}:00` : rawOpen.slice(0, 8);
+  const openAt = new Date(`${input.workDate}T${normalizedOpen}+07:00`);
+  const checkInDate = input.checkInAt instanceof Date ? input.checkInAt : new Date(input.checkInAt);
+  const openTimeLabel = normalizedOpen.slice(0, 5);
+
+  if (Number.isNaN(openAt.getTime()) || Number.isNaN(checkInDate.getTime())) {
+    throw new Error('INVALID_CHECKIN_TIMESTAMP');
+  }
+
+  if (checkInDate.getTime() < openAt.getTime()) {
+    return {
+      allowed: false,
+      code: 'CHECKIN_WINDOW_NOT_OPEN',
+      openTimeLabel,
+      message: `Presensi masuk belum dibuka. Jadwal presensi masuk dibuka pukul ${openTimeLabel} WIB.`,
+    };
+  }
+
+  return { allowed: true, openTimeLabel };
+}
+
 export function evaluateCheckOutWindow(input: {
   checkOutAt: Date | string;
   workDate: string;
@@ -261,12 +291,13 @@ export function evaluateCheckOutWindow(input: {
 
 export function buildShiftPolicySnapshot(shift: Pick<
   ActiveShiftInfo,
-  'shift_id' | 'nama_shift' | 'start_shift' | 'end_shift' | 'hari' | 'late_tolerance_minutes' | 'allow_checkout_outside_radius' | 'location_id' | 'radius_meters'
+  'shift_id' | 'nama_shift' | 'check_in_open_time' | 'start_shift' | 'end_shift' | 'hari' | 'late_tolerance_minutes' | 'allow_checkout_outside_radius' | 'location_id' | 'radius_meters'
 >) {
   return {
     source: 'shifts',
     shift_id: shift.shift_id,
     nama_shift: shift.nama_shift,
+    check_in_open_time: shift.check_in_open_time,
     start_shift: shift.start_shift,
     end_shift: shift.end_shift,
     hari: shift.hari,

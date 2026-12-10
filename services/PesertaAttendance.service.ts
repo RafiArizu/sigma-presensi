@@ -24,6 +24,7 @@ import {
   buildShiftPolicySnapshot,
   calculateDistanceMeters,
   evaluateCheckInLateness,
+  evaluateCheckInWindow,
   evaluateCheckOutWindow,
   evaluateVerificationLocation,
   validateLateCheckInReason,
@@ -140,6 +141,7 @@ export async function submitParticipantAttendance(
       .select({
         shiftId: shifts.id,
         namaShift: shifts.namaShift,
+        checkInOpenTime: shifts.checkInOpenTime,
         startShift: shifts.startShift,
         endShift: shifts.endShift,
         hari: shifts.hari,
@@ -171,6 +173,7 @@ export async function submitParticipantAttendance(
     resolvedShift = {
       shift_id: String(fallbackRow.shiftId),
       nama_shift: fallbackRow.namaShift,
+      check_in_open_time: fallbackRow.checkInOpenTime ?? fallbackRow.startShift,
       start_shift: fallbackRow.startShift,
       end_shift: fallbackRow.endShift,
       hari: fallbackRow.hari as never,
@@ -218,6 +221,19 @@ export async function submitParticipantAttendance(
   let lateness = { isLate: false, lateMinutes: 0 };
   let normalizedLateReason: string | null = null;
   if (input.action === 'check_in') {
+    const checkInWindow = evaluateCheckInWindow({
+      checkInAt: now,
+      workDate: today,
+      checkInOpenTime: activeShift.check_in_open_time,
+      startShift: activeShift.start_shift,
+    });
+    if (!checkInWindow.allowed) {
+      throw Object.assign(new Error(checkInWindow.code), {
+        code: checkInWindow.code,
+        message: checkInWindow.message,
+      });
+    }
+
     const evaluated = evaluateCheckInLateness({
       checkInAt: now,
       workDate: today,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import LocationFeedback from '../../../components/LocationFeedback';
 import { cacheUser, clearPasswordReminderDismissed, getCachedUser } from '../../../api/authSession';
 import styles from '../../../styles/ProfilePage.module.css';
 
@@ -20,6 +21,7 @@ type ProfilePayload = {
     selesai_prakerin: string;
     placement_status: 'Aktif' | 'Selesai';
     staff_name: string | null;
+    password_changed?: boolean;
   };
   activeShift: {
     nama_shift: string;
@@ -59,10 +61,16 @@ export default function PesertaProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
+  const [feedbackPopup, setFeedbackPopup] = useState<{
+    message: string;
+    subtitle?: string;
+    resource: 'password' | 'user';
+  } | null>(null);
 
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [modalError, setModalError] = useState('');
   const [savingProfile, setSavingProfile] = useState(false);
 
@@ -71,6 +79,7 @@ export default function PesertaProfilePage() {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showCurrent, setShowCurrent] = useState(false);
   const [showNew, setShowNew] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
 
   const loadProfile = useCallback(async () => {
@@ -98,19 +107,25 @@ export default function PesertaProfilePage() {
   }, [loadProfile]);
 
   useEffect(() => {
-    if (window.location.hash !== '#ganti-password') return;
-    const section = document.getElementById('ganti-password');
-    if (section) {
-      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (!loading && data?.profile && window.location.hash === '#ganti-password') {
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setShowCurrent(false);
+      setShowNew(false);
+      setShowConfirm(false);
+      setModalError('');
+      setContactModalOpen(false);
+      setPasswordModalOpen(true);
     }
-  }, [loading]);
+  }, [loading, data]);
 
   useEffect(() => {
-    if (!contactModalOpen) return undefined;
+    if (!contactModalOpen && !passwordModalOpen) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !savingProfile) {
-        setContactModalOpen(false);
-      }
+      if (event.key !== 'Escape' || savingProfile || savingPassword) return;
+      setContactModalOpen(false);
+      setPasswordModalOpen(false);
     };
     document.addEventListener('keydown', onKeyDown);
     document.body.style.overflow = 'hidden';
@@ -118,14 +133,27 @@ export default function PesertaProfilePage() {
       document.removeEventListener('keydown', onKeyDown);
       document.body.style.overflow = '';
     };
-  }, [contactModalOpen, savingProfile]);
+  }, [contactModalOpen, passwordModalOpen, savingProfile, savingPassword]);
 
   function openContactModal() {
     if (!data?.profile) return;
     setEmail(data.profile.email);
     setPhone(data.profile.no_telp);
     setModalError('');
+    setPasswordModalOpen(false);
     setContactModalOpen(true);
+  }
+
+  function openPasswordModal() {
+    setCurrentPassword('');
+    setNewPassword('');
+    setConfirmPassword('');
+    setShowCurrent(false);
+    setShowNew(false);
+    setShowConfirm(false);
+    setModalError('');
+    setContactModalOpen(false);
+    setPasswordModalOpen(true);
   }
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
@@ -160,25 +188,32 @@ export default function PesertaProfilePage() {
 
   async function savePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
+    setModalError('');
     setFeedback('');
 
     if (newPassword.length < 8) {
-      setError('Password baru minimal 8 karakter.');
+      setModalError('Password baru minimal 8 karakter.');
+      return;
+    }
+    if (!/\d/.test(newPassword) || !/[^A-Za-z0-9\s]/.test(newPassword)) {
+      setModalError('Password baru harus mengandung kombinasi angka dan simbol (mis. !, @, #, *).');
       return;
     }
     if (newPassword !== confirmPassword) {
-      setError('Konfirmasi password tidak cocok dengan password baru.');
+      setModalError('Konfirmasi password belum sesuai dengan password baru.');
       return;
     }
 
     setSavingPassword(true);
     try {
+      const payloadBody = isUsingDefaultPassword
+        ? { newPassword, confirmPassword }
+        : { currentPassword, newPassword, confirmPassword };
       const response = await fetch('/api/peserta/profile/password', {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword, confirmPassword }),
+        body: JSON.stringify(payloadBody),
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) {
@@ -187,7 +222,19 @@ export default function PesertaProfilePage() {
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
+      setPasswordModalOpen(false);
+      setData((current) => (current
+        ? { ...current, profile: { ...current.profile, password_changed: true } }
+        : current));
+      if (window.location.hash === '#ganti-password') {
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      }
       setFeedback('Password akun Anda berhasil diperbarui.');
+      setFeedbackPopup({
+        message: 'Password berhasil diperbarui',
+        subtitle: 'Password baru akun Anda telah disimpan. Sesi perangkat lain juga telah diamankan.',
+        resource: 'password',
+      });
       const cached = getCachedUser();
       if (cached) {
         cacheUser({ ...cached, password_changed: true });
@@ -196,13 +243,33 @@ export default function PesertaProfilePage() {
       window.dispatchEvent(new CustomEvent('sigma:participant-password-changed'));
       window.dispatchEvent(new CustomEvent('sigma:notifications-refresh'));
     } catch (reasonErr) {
-      setError(reasonErr instanceof Error ? reasonErr.message : 'Password gagal diperbarui.');
+      setModalError(reasonErr instanceof Error ? reasonErr.message : 'Password gagal diperbarui.');
     } finally {
       setSavingPassword(false);
     }
   }
 
   const profile = data?.profile;
+  const isUsingDefaultPassword = profile?.password_changed === false;
+  const hasNewPasswordInput = newPassword.length > 0;
+  const isNewPasswordMinLength = newPassword.length >= 8;
+  const hasNewPasswordNumber = /\d/.test(newPassword);
+  const hasNewPasswordSpecial = /[^A-Za-z0-9\s]/.test(newPassword);
+  const isNewPasswordStrong = isNewPasswordMinLength && hasNewPasswordNumber && hasNewPasswordSpecial;
+  const newPasswordIndicatorText = !hasNewPasswordInput
+    ? 'Minimal 8 karakter dengan kombinasi angka dan simbol (mis. ! @ # *)'
+    : !isNewPasswordMinLength
+      ? 'Minimal 8 karakter, sertakan angka dan simbol'
+      : !hasNewPasswordNumber && !hasNewPasswordSpecial
+        ? 'Tambahkan kombinasi angka dan simbol (mis. ! @ # *)'
+        : !hasNewPasswordNumber
+          ? 'Tambahkan minimal 1 angka (0–9)'
+          : !hasNewPasswordSpecial
+            ? 'Tambahkan minimal 1 simbol (mis. ! @ # *)'
+            : 'Password memenuhi kriteria keamanan';
+  const hasConfirmInput = confirmPassword.length > 0;
+  const hasPasswordMismatch = hasConfirmInput && newPassword !== confirmPassword;
+  const hasPasswordMatch = hasConfirmInput && newPassword === confirmPassword;
   const shiftSummary = data?.activeShift
     ? `${data.activeShift.nama_shift} · ${data.activeShift.start_shift.slice(0, 5)}–${data.activeShift.end_shift.slice(0, 5)}`
     : '-';
@@ -225,20 +292,7 @@ export default function PesertaProfilePage() {
           )}
         </section>
 
-        <section className={styles.metrics} aria-label="Ringkasan identitas dan penempatan">
-          <article className={styles.metric}>
-            <span className={`${styles.metricIcon} ${styles.tonePurple}`} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="8" r="4" />
-                <path d="M5 20a7 7 0 0 1 14 0" />
-              </svg>
-            </span>
-            <div className={styles.metricBody}>
-              <span className={styles.metricLabel}>Nama peserta</span>
-              <strong className={styles.metricValue}>{profile?.nama_lengkap ?? '-'}</strong>
-            </div>
-          </article>
-
+        <section className={styles.metrics} aria-label="Ringkasan penempatan">
           <article className={styles.metric}>
             <span className={`${styles.metricIcon} ${styles.toneTeal}`} aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -287,18 +341,42 @@ export default function PesertaProfilePage() {
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
         <section className={styles.contentGrid}>
-          <article id="ganti-password" className={styles.card}>
+          <article className={styles.card}>
             <div className={styles.cardHeading}>
-              <span className={styles.cardBadgeIcon} aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="3" y="4" width="18" height="16" rx="2" />
-                  <circle cx="9" cy="10.5" r="2" />
-                  <path d="M6.5 16a3.5 3.5 0 0 1 5 0" />
-                  <line x1="14" y1="10" x2="18.5" y2="10" />
-                  <line x1="14" y1="14" x2="17.5" y2="14" />
-                </svg>
-              </span>
-              <h2 className={styles.cardTitle}>Detail &amp; kontak</h2>
+              <div className={styles.cardHeadingMain}>
+                <span className={styles.cardBadgeIcon} aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                    <rect x="3" y="4" width="18" height="16" rx="2" />
+                    <circle cx="9" cy="10.5" r="2" />
+                    <path d="M6.5 16a3.5 3.5 0 0 1 5 0" />
+                    <line x1="14" y1="10" x2="18.5" y2="10" />
+                    <line x1="14" y1="14" x2="17.5" y2="14" />
+                  </svg>
+                </span>
+                <div className={styles.cardTitleGroup}>
+                  <h2 className={styles.cardTitle}>Detail &amp; kontak</h2>
+                  <p className={styles.cardSubtitle}>Informasi akun dan kontak aktif yang terhubung ke sistem.</p>
+                </div>
+              </div>
+
+              {profile && (
+                <div className={styles.headerActions}>
+                  <button type="button" className={styles.primaryButton} onClick={openContactModal}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                    Edit kontak
+                  </button>
+                  <button type="button" className={styles.secondaryButton} onClick={openPasswordModal}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <rect x="4" y="11" width="16" height="9" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                    Ganti password
+                  </button>
+                </div>
+              )}
             </div>
 
             {profile ? (
@@ -356,14 +434,32 @@ export default function PesertaProfilePage() {
                   </div>
                 </div>
 
-                <div className={styles.formActions}>
-                  <button type="button" className={styles.primaryButton} onClick={openContactModal}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                <div
+                  className={`${styles.securityStrip} ${
+                    isUsingDefaultPassword ? styles.securityStripWarning : styles.securityStripSafe
+                  }`}
+                >
+                  <div className={styles.securityStripMain}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z" />
+                      {isUsingDefaultPassword ? (
+                        <>
+                          <line x1="12" y1="9" x2="12" y2="13" />
+                          <circle cx="12" cy="16" r="0.6" fill="currentColor" />
+                        </>
+                      ) : (
+                        <path d="m9 12 2 2 4-4" />
+                      )}
                     </svg>
-                    Edit kontak
-                  </button>
+                    <span>
+                      {isUsingDefaultPassword
+                        ? 'Password akun masih menggunakan password default sistem. Segera perbarui melalui tombol Ganti password.'
+                        : 'Keamanan akun aktif. Password pribadi sudah diperbarui dari default sistem.'}
+                    </span>
+                  </div>
+                  <span className={styles.securityStripBadge}>
+                    {isUsingDefaultPassword ? 'Perlu ganti password' : 'Password aman'}
+                  </span>
                 </div>
               </>
             ) : (
@@ -371,114 +467,6 @@ export default function PesertaProfilePage() {
                 {loading ? 'Memuat data profil...' : 'Data profil belum tersedia.'}
               </p>
             )}
-          </article>
-
-          <article id="ganti-password" className={styles.card}>
-            <div className={styles.cardHeading}>
-              <span className={styles.cardBadgeIcon} aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                  <rect x="4" y="11" width="16" height="9" rx="2" />
-                  <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                </svg>
-              </span>
-              <h2 className={styles.cardTitle}>Ganti password</h2>
-            </div>
-
-            <form className={styles.form} onSubmit={savePassword}>
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <circle cx="8.5" cy="14.5" r="3.5" />
-                    <path d="M11 12 20 3l2 2-2 2-1.5-1.5-2 2 1.5 1.5" />
-                  </svg>
-                  Password saat ini
-                </span>
-                <div className={styles.passwordField}>
-                  <input
-                    type={showCurrent ? 'text' : 'password'}
-                    className={`${styles.input} ${styles.passwordInput}`}
-                    autoComplete="current-password"
-                    required
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                    placeholder="Masukkan password saat ini"
-                  />
-                  <button
-                    type="button"
-                    className={styles.eyeButton}
-                    onClick={() => setShowCurrent((current) => !current)}
-                    aria-label={showCurrent ? 'Sembunyikan password saat ini' : 'Lihat password saat ini'}
-                    title={showCurrent ? 'Sembunyikan password' : 'Lihat password'}
-                    aria-pressed={showCurrent}
-                  >
-                    <EyeIcon visible={showCurrent} />
-                  </button>
-                </div>
-              </label>
-
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <rect x="4" y="11" width="16" height="9" rx="2" />
-                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                  </svg>
-                  Password baru
-                </span>
-                <div className={styles.passwordField}>
-                  <input
-                    type={showNew ? 'text' : 'password'}
-                    className={`${styles.input} ${styles.passwordInput}`}
-                    autoComplete="new-password"
-                    required
-                    minLength={8}
-                    maxLength={128}
-                    value={newPassword}
-                    onChange={(event) => setNewPassword(event.target.value)}
-                    placeholder="Minimal 8 karakter"
-                  />
-                  <button
-                    type="button"
-                    className={styles.eyeButton}
-                    onClick={() => setShowNew((current) => !current)}
-                    aria-label={showNew ? 'Sembunyikan password baru' : 'Lihat password baru'}
-                    title={showNew ? 'Sembunyikan password' : 'Lihat password'}
-                    aria-pressed={showNew}
-                  >
-                    <EyeIcon visible={showNew} />
-                  </button>
-                </div>
-              </label>
-
-              <label className={styles.field}>
-                <span className={styles.fieldLabel}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z" />
-                    <path d="m9 12 2 2 4-4" />
-                  </svg>
-                  Konfirmasi password baru
-                </span>
-                <input
-                  type={showNew ? 'text' : 'password'}
-                  className={styles.input}
-                  autoComplete="new-password"
-                  required
-                  minLength={8}
-                  maxLength={128}
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  placeholder="Ulangi password baru"
-                />
-              </label>
-
-              <div className={styles.formActions}>
-                <button type="submit" className={styles.primaryButton} disabled={savingPassword}>
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                    <polyline points="20 6 9 17 4 12" />
-                  </svg>
-                  {savingPassword ? 'Menyimpan...' : 'Simpan password'}
-                </button>
-              </div>
-            </form>
           </article>
         </section>
       </div>
@@ -574,6 +562,202 @@ export default function PesertaProfilePage() {
             </section>
           </BlueScrollArea>
         </div>
+      )}
+      {passwordModalOpen && profile && (
+        <div
+          className="user-create-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingPassword) {
+              setPasswordModalOpen(false);
+            }
+          }}
+        >
+          <BlueScrollArea className="staff-participant-modal-scroll">
+            <section
+              className="user-create-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="participant-password-modal-title"
+            >
+              <div className="staff-participant-modal-heading">
+                <div>
+                  <span className="admin-kicker">KEAMANAN AKUN</span>
+                  <h2 id="participant-password-modal-title">Ganti password akun</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!savingPassword) setPasswordModalOpen(false);
+                  }}
+                  aria-label="Tutup"
+                >
+                  ×
+                </button>
+              </div>
+
+              <form className="user-form staff-participant-form staff-institution-form" onSubmit={savePassword}>
+                <div>
+                  <aside className="staff-participant-note" role="note">
+                    <span className="staff-participant-note-mark" aria-hidden="true">i</span>
+                    <p>
+                      {isUsingDefaultPassword
+                        ? 'Anda masih menggunakan password default. Buat password baru minimal 8 karakter dengan kombinasi angka dan simbol.'
+                        : 'Masukkan password saat ini, lalu buat password baru minimal 8 karakter dengan kombinasi angka dan simbol.'}
+                    </p>
+                  </aside>
+
+                  {!isUsingDefaultPassword && (
+                    <label>
+                      <span className="staff-form-label-row">
+                        Password saat ini<span className="staff-required-mark" aria-hidden="true">*</span>
+                      </span>
+                      <div className={styles.passwordField}>
+                        <input
+                          type={showCurrent ? 'text' : 'password'}
+                          className={styles.passwordInput}
+                          autoComplete="current-password"
+                          required
+                          value={currentPassword}
+                          onChange={(event) => setCurrentPassword(event.target.value)}
+                          placeholder="Masukkan password saat ini"
+                        />
+                        <button
+                          type="button"
+                          className={styles.eyeButton}
+                          onClick={() => setShowCurrent((current) => !current)}
+                          aria-label={showCurrent ? 'Sembunyikan password saat ini' : 'Lihat password saat ini'}
+                          title={showCurrent ? 'Sembunyikan password' : 'Lihat password'}
+                          aria-pressed={showCurrent}
+                        >
+                          <EyeIcon visible={showCurrent} />
+                        </button>
+                      </div>
+                    </label>
+                  )}
+
+                  <label>
+                    <span className="staff-form-label-row">
+                      Password baru<span className="staff-required-mark" aria-hidden="true">*</span>
+                    </span>
+                    <div className={styles.passwordField}>
+                      <input
+                        type={showNew ? 'text' : 'password'}
+                        className={`${styles.passwordInput} ${
+                          hasNewPasswordInput
+                            ? (isNewPasswordStrong ? styles.inputMatch : styles.inputMismatch)
+                            : ''
+                        }`}
+                        autoComplete="new-password"
+                        required
+                        minLength={8}
+                        maxLength={128}
+                        value={newPassword}
+                        onChange={(event) => {
+                          setNewPassword(event.target.value);
+                          setModalError('');
+                        }}
+                        placeholder="Minimal 8 karakter, angka & simbol"
+                      />
+                      <button
+                        type="button"
+                        className={styles.eyeButton}
+                        onClick={() => setShowNew((current) => !current)}
+                        aria-label={showNew ? 'Sembunyikan password baru' : 'Lihat password baru'}
+                        title={showNew ? 'Sembunyikan password' : 'Lihat password'}
+                        aria-pressed={showNew}
+                      >
+                        <EyeIcon visible={showNew} />
+                      </button>
+                    </div>
+                    <small
+                      className={`${styles.fieldStatusText} ${
+                        !hasNewPasswordInput
+                          ? styles.fieldStatusMuted
+                          : (isNewPasswordStrong ? styles.fieldStatusSuccess : styles.fieldStatusError)
+                      }`}
+                      role={hasNewPasswordInput ? 'status' : undefined}
+                      aria-live={hasNewPasswordInput ? 'polite' : undefined}
+                    >
+                      {newPasswordIndicatorText}
+                    </small>
+                  </label>
+
+                  <label>
+                    <span className="staff-form-label-row">
+                      Konfirmasi password baru<span className="staff-required-mark" aria-hidden="true">*</span>
+                    </span>
+                    <div className={styles.passwordField}>
+                      <input
+                        type={showConfirm ? 'text' : 'password'}
+                        className={`${styles.passwordInput} ${
+                          hasPasswordMismatch
+                            ? styles.inputMismatch
+                            : (hasPasswordMatch ? styles.inputMatch : '')
+                        }`}
+                        autoComplete="new-password"
+                        required
+                        minLength={8}
+                        maxLength={128}
+                        aria-invalid={hasPasswordMismatch}
+                        value={confirmPassword}
+                        onChange={(event) => {
+                          setConfirmPassword(event.target.value);
+                          setModalError('');
+                        }}
+                        placeholder="Ulangi password baru"
+                      />
+                      <button
+                        type="button"
+                        className={styles.eyeButton}
+                        onClick={() => setShowConfirm((current) => !current)}
+                        aria-label={showConfirm ? 'Sembunyikan konfirmasi password baru' : 'Lihat konfirmasi password baru'}
+                        title={showConfirm ? 'Sembunyikan password' : 'Lihat password'}
+                        aria-pressed={showConfirm}
+                      >
+                        <EyeIcon visible={showConfirm} />
+                      </button>
+                    </div>
+                    {hasConfirmInput && (
+                      <small
+                        className={`${styles.fieldStatusText} ${
+                          hasPasswordMismatch ? styles.fieldStatusError : styles.fieldStatusSuccess
+                        }`}
+                        role="status"
+                        aria-live="polite"
+                      >
+                        {hasPasswordMismatch
+                          ? 'Konfirmasi password belum sesuai dengan password baru'
+                          : 'Konfirmasi password sudah sesuai'}
+                      </small>
+                    )}
+                  </label>
+
+                  {modalError && !hasPasswordMismatch && (
+                    <p className="dashboard-stats-note" role="alert" style={{ margin: 0 }}>
+                      {modalError}
+                    </p>
+                  )}
+                </div>
+
+                <div className="staff-participant-form-actions">
+                  <button className="primary-action" type="submit" disabled={savingPassword}>
+                    {savingPassword ? 'Menyimpan...' : 'Simpan password'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </BlueScrollArea>
+        </div>
+      )}
+      {feedbackPopup && (
+        <LocationFeedback
+          message={feedbackPopup.message}
+          subtitle={feedbackPopup.subtitle}
+          variant="success"
+          resource={feedbackPopup.resource}
+          onClose={() => setFeedbackPopup(null)}
+        />
       )}
     </UsersPageShell>
   );

@@ -36,8 +36,14 @@ const updateProfileSchema = z.object({
 });
 
 const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Password saat ini wajib diisi.').max(128),
-  newPassword: z.string().min(8, 'Password baru minimal 8 karakter.').max(128, 'Password baru maksimal 128 karakter.'),
+  currentPassword: z.string().max(128).optional(),
+  newPassword: z
+    .string()
+    .min(8, 'Password baru minimal 8 karakter.')
+    .max(128, 'Password baru maksimal 128 karakter.')
+    .refine((value) => /\d/.test(value) && /[^A-Za-z0-9\s]/.test(value), {
+      message: 'Password baru wajib kombinasi angka dan karakter unik (seperti *, #, !, @).',
+    }),
   confirmPassword: z.string().min(1, 'Konfirmasi password wajib diisi.').max(128),
 }).refine((value) => value.newPassword === value.confirmPassword, {
   message: 'Konfirmasi password tidak cocok dengan password baru.',
@@ -60,6 +66,7 @@ const KNOWN_ERROR_STATUS: Record<string, number> = {
   INVALID_EMAIL: 400,
   EMAIL_ALREADY_USED: 409,
   INVALID_CURRENT_PASSWORD: 400,
+  WEAK_PASSWORD: 400,
   SAME_PASSWORD: 400,
 };
 
@@ -320,8 +327,11 @@ export const pesertaPasswordChangeController: RequestHandler = async (request, r
   try {
     const result = await changeParticipantPassword({
       participantUserId: Number(request.session.userId),
-      currentPassword: parsed.data.currentPassword,
+      ...(parsed.data.currentPassword && parsed.data.currentPassword.length > 0
+        ? { currentPassword: parsed.data.currentPassword }
+        : {}),
       newPassword: parsed.data.newPassword,
+      ...(typeof request.sessionID === 'string' ? { currentSessionId: request.sessionID } : {}),
     });
     if (!result) {
       response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Akun peserta tidak ditemukan.' });

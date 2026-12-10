@@ -78,6 +78,37 @@ describe('Peserta private photo adapter & controller validation', () => {
     expect((res.payload as { code: string }).code).toBe('INVALID_PASSWORD_INPUT');
   });
 
+  it('rejects weak password without number and unique character in peserta password controller', async () => {
+    const req = {
+      session: { userId: '10' },
+      body: { newPassword: 'PasswordTanpaSimbol', confirmPassword: 'PasswordTanpaSimbol' },
+    } as never;
+    const res = createMockResponse();
+
+    await pesertaPasswordChangeController(req, res as never, (() => undefined) as never);
+    expect(res.statusCode).toBe(400);
+    expect((res.payload as { code: string }).code).toBe('INVALID_PASSWORD_INPUT');
+  });
+
+  it('allows first-time password change without currentPassword and forwards sessionID to revoke older sessions', async () => {
+    const changeSpy = vi.spyOn(pesertaLeaveService, 'changeParticipantPassword').mockResolvedValue({ changed: true });
+    const req = {
+      session: { userId: '10' },
+      sessionID: 'sess-current-123',
+      body: { newPassword: 'PasswordBaru123#', confirmPassword: 'PasswordBaru123#' },
+    } as never;
+    const res = createMockResponse();
+
+    await pesertaPasswordChangeController(req, res as never, (() => undefined) as never);
+    expect(res.statusCode).toBe(200);
+    expect(changeSpy).toHaveBeenCalledWith({
+      participantUserId: 10,
+      newPassword: 'PasswordBaru123#',
+      currentSessionId: 'sess-current-123',
+    });
+    expect(res.payload).toEqual({ changed: true });
+  });
+
   it('rejects missing photo or coordinates in peserta check-in controller', async () => {
     const req = {
       session: { userId: '10' },

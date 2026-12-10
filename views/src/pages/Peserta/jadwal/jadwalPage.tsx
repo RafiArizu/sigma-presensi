@@ -8,6 +8,7 @@ type ShiftStatus = 'Aktif' | 'Non Aktif';
 type ScheduleItem = {
   shift_id: string;
   nama_shift: string;
+  check_in_open_time?: string;
   start_shift: string;
   end_shift: string;
   hari: string[];
@@ -211,7 +212,11 @@ export default function PesertaJadwalPage() {
                   <div className={styles.shiftBannerText}>
                     <strong>Presensi mengikuti {activeShift.nama_shift}</strong>
                     <span>
-                      Hari ini {activeShift.today_day} — {activeShift.is_open_today ? 'sesi presensi dibuka sesuai jam shift.' : 'tidak ada sesi presensi terjadwal hari ini.'}
+                      Hari ini {activeShift.today_day} — {activeShift.is_open_today
+                        ? activeShift.check_in_open_time
+                          ? `presensi masuk dibuka mulai pukul ${activeShift.check_in_open_time.slice(0, 5)} WIB.`
+                          : 'sesi presensi dibuka sesuai jam shift.'
+                        : 'tidak ada sesi presensi terjadwal hari ini.'}
                     </span>
                   </div>
                 </div>
@@ -240,6 +245,10 @@ export default function PesertaJadwalPage() {
                 </div>
 
                 <dl className={styles.specList}>
+                  <div className={styles.specItem}>
+                    <dt>Jam Presensi Dibuka</dt>
+                    <dd>{activeShift.check_in_open_time ? `${activeShift.check_in_open_time.slice(0, 5)} WIB` : '-'}</dd>
+                  </div>
                   <div className={styles.specItem}>
                     <dt>Waktu Shift</dt>
                     <dd>{activeShift.start_shift.slice(0, 5)} – {activeShift.end_shift.slice(0, 5)} WIB</dd>
@@ -314,7 +323,10 @@ export default function PesertaJadwalPage() {
                           </td>
                           <td>
                             <strong>{formatShiftDays(shift.hari)}</strong>
-                            <small>{shift.start_shift.slice(0, 5)} – {shift.end_shift.slice(0, 5)} WIB</small>
+                            <small>
+                              {shift.check_in_open_time ? `Dibuka ${shift.check_in_open_time.slice(0, 5)} · ` : ''}
+                              {shift.start_shift.slice(0, 5)} – {shift.end_shift.slice(0, 5)} WIB
+                            </small>
                           </td>
                           <td>
                             <strong className={styles.addressPrimary} title={shift.alamat}>{shift.alamat}</strong>

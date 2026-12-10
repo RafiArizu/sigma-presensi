@@ -81,6 +81,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
     .select({
       shift_id: shifts.id,
       nama_shift: shifts.namaShift,
+      check_in_open_time: shifts.checkInOpenTime,
       start_shift: shifts.startShift,
       end_shift: shifts.endShift,
       hari: shifts.hari,
@@ -97,6 +98,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       ? {
           shift_id: String(rows[0].shift_id),
           nama_shift: rows[0].nama_shift,
+          check_in_open_time: rows[0].check_in_open_time ?? rows[0].start_shift,
           start_shift: rows[0].start_shift,
           end_shift: rows[0].end_shift,
           hari: rows[0].hari as never,
