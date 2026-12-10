@@ -3076,7 +3076,7 @@
   background: var(--sigma-navy);
 }
 
-/* Header rule is inset to the content edge, not stretched to the viewport. */
+/* Header rule spans full width edge-to-edge under header. */
 .dashboard-header {
   position: relative;
   border-bottom: 0;
@@ -3084,9 +3084,9 @@
 
 .dashboard-header::after {
   position: absolute;
-  right: clamp(28px, 4vw, 62px);
+  right: 0;
   bottom: 0;
-  left: clamp(28px, 4vw, 62px);
+  left: 0;
   height: 1px;
   background: var(--sigma-border-sub);
   content: '';
@@ -3209,8 +3209,8 @@
 }
 
 .dashboard-header::after {
-  right: clamp(28px, 4vw, 62px);
-  left: clamp(28px, 4vw, 62px);
+  right: 0;
+  left: 0;
   background: var(--sigma-border-sub);
 }
 

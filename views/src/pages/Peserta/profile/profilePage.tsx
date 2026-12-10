@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
+import BlueScrollArea from '../../../components/BlueScrollArea';
 import { cacheUser, clearPasswordReminderDismissed, getCachedUser } from '../../../api/authSession';
 import styles from '../../../styles/ProfilePage.module.css';
 
@@ -59,8 +60,11 @@ export default function PesertaProfilePage() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
 
+  const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
-  const [savingPhone, setSavingPhone] = useState(false);
+  const [contactModalOpen, setContactModalOpen] = useState(false);
+  const [modalError, setModalError] = useState('');
+  const [savingProfile, setSavingProfile] = useState(false);
 
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -80,6 +84,7 @@ export default function PesertaProfilePage() {
       }
       const payload = json as ProfilePayload;
       setData(payload);
+      setEmail(payload.profile.email);
       setPhone(payload.profile.no_telp);
     } catch (reasonErr) {
       setError(reasonErr instanceof Error ? reasonErr.message : 'Profil peserta gagal dimuat.');
@@ -100,28 +105,56 @@ export default function PesertaProfilePage() {
     }
   }, [loading]);
 
-  async function savePhone(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    if (!contactModalOpen) return undefined;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !savingProfile) {
+        setContactModalOpen(false);
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.body.style.overflow = '';
+    };
+  }, [contactModalOpen, savingProfile]);
+
+  function openContactModal() {
+    if (!data?.profile) return;
+    setEmail(data.profile.email);
+    setPhone(data.profile.no_telp);
+    setModalError('');
+    setContactModalOpen(true);
+  }
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
+    setModalError('');
     setFeedback('');
-    setSavingPhone(true);
+    setSavingProfile(true);
     try {
       const response = await fetch('/api/peserta/profile', {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ email, phone }),
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(typeof json.message === 'string' ? json.message : 'Nomor telepon gagal diperbarui.');
+        throw new Error(typeof json.message === 'string' ? json.message : 'Email dan nomor telepon gagal diperbarui.');
       }
-      setFeedback('Nomor telepon berhasil diperbarui.');
+      const cached = getCachedUser();
+      if (cached && typeof json.email === 'string') {
+        cacheUser({ ...cached, email: json.email });
+      }
+      setContactModalOpen(false);
+      setFeedback('Email dan nomor telepon berhasil diperbarui.');
       await loadProfile();
     } catch (reasonErr) {
-      setError(reasonErr instanceof Error ? reasonErr.message : 'Nomor telepon gagal diperbarui.');
+      setModalError(reasonErr instanceof Error ? reasonErr.message : 'Email dan nomor telepon gagal diperbarui.');
     } finally {
-      setSavingPhone(false);
+      setSavingProfile(false);
     }
   }
 
@@ -274,6 +307,19 @@ export default function PesertaProfilePage() {
                   <div className={styles.detailRow}>
                     <span className={styles.detailIcon} aria-hidden="true">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="8" r="4" />
+                        <path d="M5 20a7 7 0 0 1 14 0" />
+                      </svg>
+                    </span>
+                    <div className={styles.detailBody}>
+                      <small>Nama akun</small>
+                      <strong>{profile.nama_lengkap}</strong>
+                    </div>
+                  </div>
+
+                  <div className={styles.detailRow}>
+                    <span className={styles.detailIcon} aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="12" cy="12" r="4" />
                         <path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-4 7.5" />
                       </svg>
@@ -300,57 +346,25 @@ export default function PesertaProfilePage() {
                   <div className={styles.detailRow}>
                     <span className={styles.detailIcon} aria-hidden="true">
                       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
-                        <circle cx="9" cy="7" r="3.5" />
-                        <path d="m16 11 2 2 4-4" />
+                        <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6.1 6.1l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9z" />
                       </svg>
                     </span>
                     <div className={styles.detailBody}>
-                      <small>Pembimbing lapangan</small>
-                      <strong>{profile.staff_name ?? '-'}</strong>
-                    </div>
-                  </div>
-
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailIcon} aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M12 21s-6-5.3-6-10.5a6 6 0 1 1 12 0C18 15.7 12 21 12 21z" />
-                        <circle cx="12" cy="10.5" r="2" />
-                      </svg>
-                    </span>
-                    <div className={styles.detailBody}>
-                      <small>Lokasi penempatan</small>
-                      <strong>{data?.activeShift?.alamat ?? '-'}</strong>
+                      <small>Nomor telepon aktif</small>
+                      <strong>{profile.no_telp}</strong>
                     </div>
                   </div>
                 </div>
 
-                <form className={styles.form} onSubmit={savePhone}>
-                  <label className={styles.field}>
-                    <span className={styles.fieldLabel}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6.1 6.1l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9z" />
-                      </svg>
-                      Nomor telepon aktif
-                    </span>
-                    <input
-                      type="tel"
-                      className={styles.input}
-                      required
-                      value={phone}
-                      onChange={(event) => setPhone(event.target.value)}
-                      placeholder="081234567890 atau +6281234567890"
-                    />
-                  </label>
-                  <div className={styles.formActions}>
-                    <button type="submit" className={styles.primaryButton} disabled={savingPhone}>
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                        <polyline points="20 6 9 17 4 12" />
-                      </svg>
-                      {savingPhone ? 'Menyimpan...' : 'Perbarui nomor'}
-                    </button>
-                  </div>
-                </form>
+                <div className={styles.formActions}>
+                  <button type="button" className={styles.primaryButton} onClick={openContactModal}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                      <path d="M12 20h9" />
+                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                    </svg>
+                    Edit kontak
+                  </button>
+                </div>
               </>
             ) : (
               <p className={styles.emptyState}>
@@ -468,6 +482,99 @@ export default function PesertaProfilePage() {
           </article>
         </section>
       </div>
+
+      {contactModalOpen && profile && (
+        <div
+          className="user-create-modal-backdrop"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !savingProfile) {
+              setContactModalOpen(false);
+            }
+          }}
+        >
+          <BlueScrollArea className="staff-participant-modal-scroll">
+            <section
+              className="user-create-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="participant-contact-modal-title"
+            >
+              <div className="staff-participant-modal-heading">
+                <div>
+                  <span className="admin-kicker">EDIT KONTAK</span>
+                  <h2 id="participant-contact-modal-title">Edit kontak peserta</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!savingProfile) setContactModalOpen(false);
+                  }}
+                  aria-label="Tutup"
+                >
+                  ×
+                </button>
+              </div>
+
+              <form className="user-form staff-participant-form staff-institution-form" onSubmit={saveProfile}>
+                <div>
+                  <aside className="staff-participant-note" role="note">
+                    <span className="staff-participant-note-mark" aria-hidden="true">i</span>
+                    <p>Pastikan email dan nomor telepon aktif sesuai kontak yang bisa dihubungi.</p>
+                  </aside>
+
+                  <label>
+                    <span className="staff-form-label-row">
+                      Email<span className="staff-required-mark" aria-hidden="true">*</span>
+                    </span>
+                    <input
+                      type="email"
+                      required
+                      maxLength={254}
+                      value={email}
+                      onChange={(event) => setEmail(event.target.value)}
+                      placeholder="nama@contoh.com"
+                    />
+                  </label>
+
+                  <label>
+                    <span className="staff-form-label-row">
+                      Nomor telepon aktif<span className="staff-required-mark" aria-hidden="true">*</span>
+                    </span>
+                    <input
+                      type="tel"
+                      required
+                      value={phone}
+                      onChange={(event) => setPhone(event.target.value)}
+                      placeholder="081234567890 atau +6281234567890"
+                    />
+                  </label>
+
+                  {modalError && (
+                    <p className="dashboard-stats-note" role="alert" style={{ margin: 0 }}>
+                      {modalError}
+                    </p>
+                  )}
+                </div>
+
+                <div className="staff-participant-form-actions">
+                  <button
+                    className="secondary-action"
+                    type="button"
+                    disabled={savingProfile}
+                    onClick={() => setContactModalOpen(false)}
+                  >
+                    Batal
+                  </button>
+                  <button className="primary-action" type="submit" disabled={savingProfile}>
+                    {savingProfile ? 'Menyimpan...' : 'Simpan Perubahan'}
+                  </button>
+                </div>
+              </form>
+            </section>
+          </BlueScrollArea>
+        </div>
+      )}
     </UsersPageShell>
   );
 }

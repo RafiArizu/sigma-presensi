@@ -238,6 +238,37 @@ describe('Peserta private photo adapter & controller validation', () => {
     });
   });
 
+  it('rejects invalid email and forwards email + phone in peserta profile update controller', async () => {
+    const invalidEmailRes = createMockResponse();
+    await pesertaProfileUpdateController({
+      session: { userId: '10' },
+      body: { email: 'bukan-email', phone: '081234567890' },
+    } as never, invalidEmailRes as never, (() => undefined) as never);
+    expect(invalidEmailRes.statusCode).toBe(400);
+    expect((invalidEmailRes.payload as { code: string }).code).toBe('INVALID_EMAIL_INPUT');
+
+    const updateSpy = vi.spyOn(pesertaLeaveService, 'updateParticipantProfile').mockResolvedValue({
+      no_telp: '+6281234567890',
+      email: 'baru@example.com',
+    });
+
+    const okRes = createMockResponse();
+    await pesertaProfileUpdateController({
+      session: { userId: '10' },
+      body: { email: 'baru@example.com', phone: '081234567890' },
+    } as never, okRes as never, (() => undefined) as never);
+    expect(okRes.statusCode).toBe(200);
+    expect(updateSpy).toHaveBeenCalledWith({
+      participantUserId: 10,
+      phone: '081234567890',
+      email: 'baru@example.com',
+    });
+    expect(okRes.payload).toEqual({
+      no_telp: '+6281234567890',
+      email: 'baru@example.com',
+    });
+  });
+
   it('formats late durations under 60 minutes in minutes and >= 60 minutes as HH:MM', () => {
     expect(formatLateDuration(0)).toBe('0 menit');
     expect(formatLateDuration(45)).toBe('45 menit');

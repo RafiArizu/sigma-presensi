@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
@@ -437,9 +437,10 @@ export async function updateParticipantLeaveRequest(input: {
   }
 }
 
-export async function updateParticipantPhone(input: {
+export async function updateParticipantProfile(input: {
   participantUserId: number;
   phone: string;
+  email?: string;
 }) {
   const normalizedPhone = normalizeIndonesianMobilePhone(input.phone);
   if (!normalizedPhone) {
@@ -449,9 +450,21 @@ export async function updateParticipantPhone(input: {
     });
   }
 
+  let normalizedEmail: string | undefined;
+  if (input.email !== undefined) {
+    const trimmedEmail = input.email.trim();
+    if (!trimmedEmail || trimmedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      throw Object.assign(new Error('INVALID_EMAIL'), {
+        code: 'INVALID_EMAIL',
+        message: 'Format email tidak valid.',
+      });
+    }
+    normalizedEmail = trimmedEmail;
+  }
+
   return db.transaction(async (tx) => {
     const participantRows = await tx
-      .select({ id: peserta.id })
+      .select({ id: peserta.id, currentEmail: users.email })
       .from(peserta)
       .innerJoin(users, eq(users.id, peserta.userId))
       .where(and(
@@ -462,7 +475,26 @@ export async function updateParticipantPhone(input: {
       ))
       .limit(1);
 
-    if (!participantRows[0]) return null;
+    const participantRow = participantRows[0];
+    if (!participantRow) return null;
+
+    if (normalizedEmail !== undefined) {
+      const duplicateRows = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(
+          sql`lower(${users.email}) = lower(${normalizedEmail})`,
+          ne(users.id, input.participantUserId),
+        ))
+        .limit(1);
+
+      if (duplicateRows[0]) {
+        throw Object.assign(new Error('EMAIL_ALREADY_USED'), {
+          code: 'EMAIL_ALREADY_USED',
+          message: 'Email sudah digunakan oleh akun lain.',
+        });
+      }
+    }
 
     await tx
       .update(peserta)
@@ -471,21 +503,38 @@ export async function updateParticipantPhone(input: {
 
     await tx
       .update(users)
-      .set({ noTelp: normalizedPhone, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+      .set({
+        noTelp: normalizedPhone,
+        ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+        updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+      })
       .where(eq(users.id, input.participantUserId));
 
     await tx.insert(auditEvents).values({
       actorUserId: input.participantUserId,
       authorityScope: 'peserta',
-      action: 'participant_phone_updated',
+      action: normalizedEmail !== undefined ? 'participant_profile_updated' : 'participant_phone_updated',
       entityType: 'peserta',
       entityId: String(input.participantUserId),
       requestId: crypto.randomUUID(),
-      safeChanges: { updatedOn: jakartaToday() },
+      safeChanges: {
+        updatedOn: jakartaToday(),
+        ...(normalizedEmail !== undefined && normalizedEmail !== participantRow.currentEmail ? { emailChanged: true } : {}),
+      },
     });
 
-    return { no_telp: normalizedPhone };
+    return {
+      no_telp: normalizedPhone,
+      email: normalizedEmail ?? participantRow.currentEmail,
+    };
   });
+}
+
+export async function updateParticipantPhone(input: {
+  participantUserId: number;
+  phone: string;
+}) {
+  return updateParticipantProfile(input);
 }
 
 export async function changeParticipantPassword(input: {

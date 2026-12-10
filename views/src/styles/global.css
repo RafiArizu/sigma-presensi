@@ -1,5 +1,5 @@
 @import url('https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap');
-:root{--sigma-navy:#244E96;--sigma-sub-navy:#2C58A2;--sigma-background:#D8E2F0;--sigma-card-background:#EEF3F9;--sigma-text-main:#244E96;--sigma-border-sub:#BCCFEF;--sigma-text-sidebar:#D8E2F0;--sigma-text-card:#535151;--sigma-purple:#7567A8;font-family:Poppins,'Plus Jakarta Sans',sans-serif;font-synthesis:none;color:var(--sigma-text-main);background:var(--sigma-background)}*{box-sizing:border-box}body{margin:0}button,input{font:inherit}
+:root{--sigma-navy:#244E96;--sigma-sub-navy:#47679e;--sigma-background:#D8E2F0;--sigma-card-background:#EEF3F9;--sigma-text-main:#244E96;--sigma-border-sub:#BCCFEF;--sigma-text-sidebar:#D8E2F0;--sigma-text-card:#535151;--sigma-purple:#7567A8;font-family:Poppins,'Plus Jakarta Sans',sans-serif;font-synthesis:none;color:var(--sigma-text-main);background:var(--sigma-background)}*{box-sizing:border-box}body{margin:0}button,input{font:inherit}
 
 /* SIGMA motion: short, quiet transitions for navigation and controls. */
 
