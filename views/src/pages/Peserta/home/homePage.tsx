@@ -6,7 +6,7 @@ import AttendanceCalendarBoard, {
   type SharedCalendarDayRecord,
   type SharedCalendarSummary,
 } from '../../../components/AttendanceCalendarBoard';
-import UsersPageShell from '../../Admin/users/usersPageShell';
+import UsersPageShell from '../../../components/usersPageShell';
 import calendarStyles from '../../../styles/AttendanceCalendarCard.module.css';
 import styles from '../../../styles/HomePage.module.css';
 

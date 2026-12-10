@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import '../../styles/Login.css';
-import { cacheUser } from '../../api/authSession';
+import { cacheUser, clearPasswordReminderDismissed } from '../../api/authSession';
 import AuthMessage from '../../components/AuthMessage';
 
-type LoginResponse = { user: { id: string; name: string; user_name: string; email: string | null; role: string } };
+type LoginResponse = { user: { id: string; name: string; user_name: string; email: string | null; role: string; password_changed?: boolean } };
 
 export default function Login() {
   const [identifier, setIdentifier] = useState('');
@@ -33,12 +33,11 @@ export default function Login() {
 
       if (!response.ok) throw new Error(data?.message ?? ('Server gagal memproses login (HTTP ' + response.status + ').'));
       if (!data?.user) throw new Error('Response login tidak valid. Coba muat ulang halaman.');
+      clearPasswordReminderDismissed();
       cacheUser(data.user);
-      const redirectPath = data.user.role === 'super_admin'
-        ? '/super-admin/dashboard'
-        : data.user.role === 'staff_presensi'
-          ? '/staff/dashboard'
-          : '/peserta/dashboard';
+      const redirectPath = data.user.role === 'staff_presensi'
+        ? '/staff/dashboard'
+        : '/peserta/dashboard';
       window.location.assign(redirectPath);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : 'Login gagal');

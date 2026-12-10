@@ -4,9 +4,11 @@ export type CachedUser = {
   user_name?: string;
   email: string | null;
   role: string;
+  password_changed?: boolean;
 };
 
 const CACHE_KEY = 'sigma.currentUser';
+const PASSWORD_REMINDER_DISMISSED_KEY = 'sigma.passwordReminderDismissed';
 
 export function getCachedUser<T extends CachedUser>(): T | null {
   try {
@@ -27,9 +29,29 @@ export function cacheUser(user: CachedUser): void {
 export function clearCachedUser(): void {
   try {
     sessionStorage.removeItem(CACHE_KEY);
+    sessionStorage.removeItem(PASSWORD_REMINDER_DISMISSED_KEY);
   } catch {
   }
 }
 
+export function isPasswordReminderDismissed(userId: string): boolean {
+  try {
+    return sessionStorage.getItem(PASSWORD_REMINDER_DISMISSED_KEY) === String(userId);
+  } catch {
+    return false;
+  }
+}
 
+export function dismissPasswordReminder(userId: string): void {
+  try {
+    sessionStorage.setItem(PASSWORD_REMINDER_DISMISSED_KEY, String(userId));
+  } catch {
+  }
+}
 
+export function clearPasswordReminderDismissed(): void {
+  try {
+    sessionStorage.removeItem(PASSWORD_REMINDER_DISMISSED_KEY);
+  } catch {
+  }
+}

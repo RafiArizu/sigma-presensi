@@ -18,7 +18,7 @@ export function requireRole(...roles: UserRole[]): RequestHandler {
       }
 
       const user = await UserModel.findById(request.session.userId);
-      if (!user || user.status !== 'active') {
+      if (!user || user.status !== 'active' || (user.role !== 'peserta' && user.role !== 'staff_presensi')) {
         request.session.destroy(() => undefined);
         response.status(401).json({ code: 'SESSION_INVALID', message: 'Sesi tidak valid' });
         return;

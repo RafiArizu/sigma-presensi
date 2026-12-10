@@ -13,7 +13,7 @@ import institutPendidikanIcon from '../assets/icons/institut-pendidikan-sidebar.
 
 import styles from '../styles/Sidebar.module.css';
 
-export type UserRole = 'peserta' | 'staff_presensi' | 'super_admin';
+export type UserRole = 'peserta' | 'staff_presensi';
 
 type IconName = 'Dashboard' | 'users' | 'institutPendidikan' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'jadwal' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan';
 type NavigationItem = { label: string; href: string; icon: IconName; aliases?: string[] };
@@ -89,16 +89,10 @@ const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { label: 'Jadwal dan Lokasi', href: '/staff/jadwal-lokasi', icon: 'staffJadwal' },
     { label: 'Pengajuan Izin', href: '/staff/izin-kehadiran', icon: 'staffPengajuan' },
   ],
-  super_admin: [
-    { label: 'Dashboard', href: '/super-admin/dashboard', icon: 'Dashboard' },
-    { label: 'Users', href: '/super-admin/users', icon: 'users' },
-    { label: 'Data Institut Pendidikan', href: '/super-admin/institut-pendidikan', icon: 'institutPendidikan' },
-    { label: 'Kelola data', href: '/super-admin/data-governance', icon: 'data' },
-  ],
 };
 
-const settingsPaths: Record<UserRole, string> = { peserta: '/peserta/profile', staff_presensi: '/admin/settings', super_admin: '/super-admin/settings' };
-const roleLabels: Record<UserRole, string> = { peserta: 'Peserta', staff_presensi: 'Staff Presensi', super_admin: 'Super Admin' };
+const settingsPaths: Record<UserRole, string> = { peserta: '/peserta/profile', staff_presensi: '/staff/settings' };
+const roleLabels: Record<UserRole, string> = { peserta: 'Peserta', staff_presensi: 'Staff Presensi' };
 
 export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobileBottomNav = false }: SidebarProps) {
   const navigationItems = navigationByRole[role];

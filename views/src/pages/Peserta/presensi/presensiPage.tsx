@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import UsersPageShell from '../../Admin/users/usersPageShell';
+import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import PresensiFeedback, { consumePresensiFeedbackFlash, type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import styles from '../../../styles/PresensiPage.module.css';

@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { UserModel } from '../../models/UserModel.js';
 import { PesertaModel } from '../../models/PesertaModel.js';
+import { DEFAULT_ACCOUNT_PASSWORD } from '../../services/accountCredentials.js';
 import { verifyPassword } from '../../services/password.js';
 
 const loginSchema = z.object({
@@ -26,7 +27,7 @@ const login: RequestHandler = async (request, response, next) => {
       ? await verifyPassword(user.password_hash, input.data.password)
       : false;
 
-    if (!user || user.status !== 'active' || !passwordMatches) {
+    if (!user || user.status !== 'active' || (user.role !== 'peserta' && user.role !== 'staff_presensi') || !passwordMatches) {
       response.status(401).json({ code: 'INVALID_CREDENTIALS', message: 'Username/email atau password salah' });
       return;
     }
@@ -43,7 +44,19 @@ const login: RequestHandler = async (request, response, next) => {
       if (error) { next(error); return; }
       request.session.userId = user.id;
       request.session.role = user.role;
-      response.json({ user: { id: user.id, name: user.user_name, user_name: user.user_name, email: user.email, role: user.role } });
+      const passwordChanged = user.role === 'peserta'
+        ? input.data.password !== DEFAULT_ACCOUNT_PASSWORD
+        : true;
+      response.json({
+        user: {
+          id: user.id,
+          name: user.user_name,
+          user_name: user.user_name,
+          email: user.email,
+          role: user.role,
+          password_changed: passwordChanged,
+        },
+      });
     });
   } catch (error) { next(error); }
 };

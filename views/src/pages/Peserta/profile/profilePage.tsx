@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import UsersPageShell from '../../Admin/users/usersPageShell';
+import UsersPageShell from '../../../components/usersPageShell';
+import { cacheUser, clearPasswordReminderDismissed, getCachedUser } from '../../../api/authSession';
 import styles from '../../../styles/ProfilePage.module.css';
 
 type ProfilePayload = {
@@ -91,6 +92,14 @@ export default function PesertaProfilePage() {
     void loadProfile();
   }, [loadProfile]);
 
+  useEffect(() => {
+    if (window.location.hash !== '#ganti-password') return;
+    const section = document.getElementById('ganti-password');
+    if (section) {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [loading]);
+
   async function savePhone(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError('');
@@ -146,6 +155,13 @@ export default function PesertaProfilePage() {
       setNewPassword('');
       setConfirmPassword('');
       setFeedback('Password akun Anda berhasil diperbarui.');
+      const cached = getCachedUser();
+      if (cached) {
+        cacheUser({ ...cached, password_changed: true });
+      }
+      clearPasswordReminderDismissed();
+      window.dispatchEvent(new CustomEvent('sigma:participant-password-changed'));
+      window.dispatchEvent(new CustomEvent('sigma:notifications-refresh'));
     } catch (reasonErr) {
       setError(reasonErr instanceof Error ? reasonErr.message : 'Password gagal diperbarui.');
     } finally {
@@ -238,7 +254,7 @@ export default function PesertaProfilePage() {
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
         <section className={styles.contentGrid}>
-          <article className={styles.card}>
+          <article id="ganti-password" className={styles.card}>
             <div className={styles.cardHeading}>
               <span className={styles.cardBadgeIcon} aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
@@ -343,7 +359,7 @@ export default function PesertaProfilePage() {
             )}
           </article>
 
-          <article className={styles.card}>
+          <article id="ganti-password" className={styles.card}>
             <div className={styles.cardHeading}>
               <span className={styles.cardBadgeIcon} aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">

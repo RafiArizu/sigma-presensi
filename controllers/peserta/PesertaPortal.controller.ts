@@ -11,6 +11,7 @@ import {
   updateParticipantLeaveRequest,
   updateParticipantPhone,
 } from '../../services/PesertaLeave.service.js';
+import { listParticipantNotifications } from '../../services/Notifications.service.js';
 
 const createLeaveSchema = z.object({
   type: z.enum(['Izin', 'Sakit'], { message: 'Jenis pengajuan harus Izin atau Sakit.' }),
@@ -317,5 +318,14 @@ export const pesertaPasswordChangeController: RequestHandler = async (request, r
     response.json(result);
   } catch (error) {
     handleDomainError(error, response, next);
+  }
+};
+
+export const pesertaNotificationsController: RequestHandler = async (request, response, next) => {
+  try {
+    const payload = await listParticipantNotifications(Number(request.session.userId));
+    response.json(payload);
+  } catch (error) {
+    next(error);
   }
 };

@@ -16,6 +16,7 @@ import {
 import { isShiftOperatingOnDate, normalizeShiftDays, type ActiveShiftInfo } from '../models/StaffScheduleModel.js';
 import { jakartaToday } from './accountCredentials.js';
 import { buildShiftPolicySnapshot } from './AttendancePolicy.service.js';
+import { cleanupExpiredAttendancePhotos } from './PhotoRetention.service.js';
 
 const MISSED_OPERATING_LOOKBACK_DAYS = 14;
 
@@ -700,6 +701,9 @@ export function startDailyWorkSessionScheduler(intervalMs = 15 * 60 * 1000): () 
   const executeCycle = () => {
     void runDailyAttendanceCycle().catch((error) => {
       console.error('[daily-work-session] Failed running daily attendance cycle:', error);
+    });
+    void cleanupExpiredAttendancePhotos().catch((error) => {
+      console.error('[photo-retention] Failed cleaning up expired attendance photos:', error);
     });
   };
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ClipboardEvent, type FormEvent } from 'react';
-import UsersPageShell from '../../Admin/users/usersPageShell';
+import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import '../../../styles/AdminDashboard.css';
 import locationStyles from '../../../styles/lokasiPage.module.css';

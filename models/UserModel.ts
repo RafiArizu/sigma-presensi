@@ -14,7 +14,7 @@ import {
 import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday } from '../services/accountCredentials.js';
 import { hashPassword } from '../services/password.js';
 
-export type UserRole = 'peserta' | 'staff_presensi' | 'super_admin';
+export type UserRole = 'peserta' | 'staff_presensi';
 export type UserStatus = 'active' | 'inactive' | 'invited';
 
 export interface UserRow {
@@ -80,8 +80,8 @@ const toUserRow = (user: UserQueryRow): UserRow => ({
 });
 
 const activeUserWhere = (condition?: ReturnType<typeof eq>) => condition
-  ? and(condition, isNull(users.deletedAt))
-  : isNull(users.deletedAt);
+  ? and(condition, ne(users.role, 'super_admin'), isNull(users.deletedAt))
+  : and(ne(users.role, 'super_admin'), isNull(users.deletedAt));
 
 export const UserModel = {
   async findByEmail(email: string): Promise<UserRow | null> {

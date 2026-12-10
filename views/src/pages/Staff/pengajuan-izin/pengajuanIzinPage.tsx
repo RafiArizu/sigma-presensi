@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import UsersPageShell from '../../Admin/users/usersPageShell';
+import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import '../../../styles/AdminDashboard.css';
