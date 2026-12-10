@@ -475,7 +475,13 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
                       </time>
                     </div>
 
-                    <h2 className={styles.itemTitle}>{item.title}</h2>
+                    <h2
+                      className={`${styles.itemTitle} ${
+                        item.id === 'peserta:default-password-reminder' ? styles.itemTitleDanger : ''
+                      }`}
+                    >
+                      {item.title}
+                    </h2>
                     <p className={styles.itemMessage}>{item.message}</p>
                   </div>
 

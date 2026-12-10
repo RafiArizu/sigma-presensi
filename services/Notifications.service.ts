@@ -302,8 +302,8 @@ export async function listParticipantNotifications(participantUserId: number): P
     items.push({
       id: 'peserta:default-password-reminder',
       category: 'akun',
-      severity: 'warning',
-      title: 'Segera ganti password akun',
+      severity: 'danger',
+      title: 'Segera ganti password akun!',
       message: 'Anda belum mengganti password! silahkan ganti password untuk keamanan akun anda.',
       occurred_at: nowIso,
       action_label: 'Ganti password',

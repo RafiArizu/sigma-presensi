@@ -279,8 +279,8 @@
   flex-shrink: 0;
   padding: 0 18px;
   border: 0;
-  border-right: 1px solid #c3d4ee;
-  background: #ffffff;
+  border-right: 1px solid var(--sigma-border-sub);
+  background: var(--sigma-background);
   color: var(--sigma-navy);
   font-size: 0.78rem;
   font-weight: 700;
@@ -290,7 +290,7 @@
 }
 
 .uploadTrigger:hover {
-  background: #f4f7fc;
+  background: rgba(36, 78, 150, 0.1);
 }
 
 .uploadNameButton {
@@ -385,9 +385,9 @@
   justify-content: center;
   min-height: 48px;
   padding: 0;
-  border: 1px solid #b8c9e4;
+  border: 1px solid var(--sigma-border-sub);
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--sigma-background);
   color: var(--sigma-navy);
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
@@ -400,7 +400,7 @@
 
 .resetButton:hover:not(:disabled) {
   border-color: var(--sigma-navy);
-  background: #f4f7fc;
+  background: rgba(36, 78, 150, 0.1);
 }
 
 .primaryButton:disabled,

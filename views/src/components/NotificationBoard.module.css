@@ -360,9 +360,17 @@
   line-height: 1.4;
 }
 
+.itemTitleDanger {
+  color: #b44747;
+}
+
 .itemCardRead .itemTitle {
   font-weight: 500;
   color: #3a527c;
+}
+
+.itemCardRead .itemTitleDanger {
+  color: #8c3438;
 }
 
 .itemCardRead .itemMessage {
