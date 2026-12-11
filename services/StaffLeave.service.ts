@@ -4,6 +4,7 @@ import { db } from '../db/client.js';
 import {
   absenseDecisionsInSigmaPresensi as absenceDecisions,
   absenseRequestInSigmaPresensi as absenceRequests,
+  attendanceDocumentInSigmaPresensi as attendanceDocuments,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
   auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
@@ -214,6 +215,12 @@ export async function updateStaffLeaveRequest(input: {
       },
     });
 
+    const docRows = await tx
+      .select({ mimeType: attendanceDocuments.mimeType })
+      .from(attendanceDocuments)
+      .where(eq(attendanceDocuments.absenseRequestId, existing.id))
+      .limit(1);
+
     return toStaffLeaveRequestItem({
       id: existing.id,
       participantUserId: existing.participantUserId,
@@ -226,6 +233,8 @@ export async function updateStaffLeaveRequest(input: {
       reason: existing.reason,
       decisionReason,
       status: updated.status,
+      hasDocument: Boolean(docRows[0]),
+      documentMimeType: docRows[0]?.mimeType ?? null,
     });
   });
 

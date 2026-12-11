@@ -1,6 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
-import { ShiftDaysField, DEFAULT_SHIFT_DAYS, validateShiftScheduleInput, type ShiftDay } from './jadwalLokasiCreatePage';
+import scheduleStyles from '../../../styles/ShiftScheduleExtension.module.css';
+import {
+  DEFAULT_SHIFT_DAYS,
+  LateToleranceDurationField,
+  ShiftDaysField,
+  validateShiftScheduleInput,
+  type ShiftDay,
+} from './jadwalLokasiCreatePage';
 import '../../../styles/AdminDashboard.css';
 
 type Shift = {
@@ -10,6 +17,8 @@ type Shift = {
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
+  late_tolerance_hours?: number;
+  late_tolerance_minute?: number;
   late_tolerance_minutes?: number;
   allow_checkout_outside_radius?: boolean;
   alamat: string;
@@ -24,7 +33,8 @@ type FormState = {
   checkInOpenTime: string;
   startTime: string;
   endTime: string;
-  lateToleranceMinutes: number;
+  lateToleranceHours: number;
+  lateToleranceMinute: number;
   allowCheckoutOutsideRadius: boolean;
   locationId: string;
   status: 'Aktif' | 'Non Aktif';
@@ -39,13 +49,17 @@ async function readResponse(response: Response) {
 }
 
 export default function StaffScheduleLocationEditPage({ shift, locations, onClose, onSaved }: EditProps) {
+  const initialTotalMinutes = shift.late_tolerance_hours !== undefined || shift.late_tolerance_minute !== undefined
+    ? (shift.late_tolerance_hours ?? 0) * 60 + (shift.late_tolerance_minute ?? 0)
+    : (shift.late_tolerance_minutes ?? 5);
   const [form, setForm] = useState<FormState>({
     name: shift.nama_shift,
     days: shift.hari?.length ? [...shift.hari] : [...DEFAULT_SHIFT_DAYS],
     checkInOpenTime: shift.check_in_open_time ? timeValue(shift.check_in_open_time) : timeValue(shift.start_shift),
     startTime: timeValue(shift.start_shift),
     endTime: timeValue(shift.end_shift),
-    lateToleranceMinutes: shift.late_tolerance_minutes ?? 5,
+    lateToleranceHours: Math.floor(initialTotalMinutes / 60),
+    lateToleranceMinute: initialTotalMinutes % 60,
     allowCheckoutOutsideRadius: shift.allow_checkout_outside_radius ?? true,
     locationId: shift.location_id,
     status: shift.shift_status,
@@ -60,11 +74,13 @@ export default function StaffScheduleLocationEditPage({ shift, locations, onClos
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    const totalToleranceMinutes = form.lateToleranceHours * 60 + form.lateToleranceMinute;
     const validationError = validateShiftScheduleInput({
       days: form.days,
       checkInOpenTime: form.checkInOpenTime,
       startTime: form.startTime,
       endTime: form.endTime,
+      lateToleranceMinutes: totalToleranceMinutes,
     });
     if (validationError) {
       setError(validationError);
@@ -78,7 +94,10 @@ export default function StaffScheduleLocationEditPage({ shift, locations, onClos
         method: 'PUT',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form),
+        body: JSON.stringify({
+          ...form,
+          lateToleranceMinutes: totalToleranceMinutes,
+        }),
       }));
       await onSaved();
     } catch (reason) {
@@ -107,12 +126,36 @@ export default function StaffScheduleLocationEditPage({ shift, locations, onClos
                 <p>Jadwal berlaku hari Senin–Sabtu. Mengaktifkan shift ini akan menonaktifkan shift aktif lainnya.</p>
               </aside>
 
-              <label>
-                <span className="staff-form-label-row">Nama shift<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                <input required maxLength={250} value={form.name} onChange={(event) => update('name', event.target.value)} placeholder="Contoh: Shift Pagi" />
-              </label>
+              <div className={scheduleStyles.identityRow}>
+                <label>
+                  <span className="staff-form-label-row">Nama shift<span className="staff-required-mark" aria-hidden="true">*</span></span>
+                  <input required maxLength={250} value={form.name} onChange={(event) => update('name', event.target.value)} placeholder="Contoh: Shift Pagi" />
+                </label>
+                <label>
+                  <span className="staff-form-label-row">Status<span className="staff-required-mark" aria-hidden="true">*</span></span>
+                  <select required value={form.status} onChange={(event) => update('status', event.target.value as FormState['status'])}>
+                    <option value="Aktif">Aktif</option>
+                    <option value="Non Aktif">Non Aktif</option>
+                  </select>
+                </label>
+              </div>
 
               <ShiftDaysField value={form.days} onChange={(days) => update('days', days)} />
+
+              <div className={scheduleStyles.timeRow}>
+                <label>
+                  <span className="staff-form-label-row">Jam presensi dibuka<span className="staff-required-mark" aria-hidden="true">*</span></span>
+                  <input required type="time" value={form.checkInOpenTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('checkInOpenTime', event.target.value)} />
+                </label>
+                <label>
+                  <span className="staff-form-label-row">Jam masuk<span className="staff-required-mark" aria-hidden="true">*</span></span>
+                  <input required type="time" value={form.startTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('startTime', event.target.value)} />
+                </label>
+                <label>
+                  <span className="staff-form-label-row">Jam pulang<span className="staff-required-mark" aria-hidden="true">*</span></span>
+                  <input required type="time" value={form.endTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('endTime', event.target.value)} />
+                </label>
+              </div>
 
               <label>
                 <span className="staff-form-label-row">Lokasi presensi<span className="staff-required-mark" aria-hidden="true">*</span></span>
@@ -127,53 +170,26 @@ export default function StaffScheduleLocationEditPage({ shift, locations, onClos
               </label>
 
               <div className="staff-shift-form-row">
-                <label>
-                  <span className="staff-form-label-row">Status<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <select required value={form.status} onChange={(event) => update('status', event.target.value as FormState['status'])}>
-                    <option value="Aktif">Aktif</option>
-                    <option value="Non Aktif">Non Aktif</option>
-                  </select>
-                </label>
-                <label>
-                  <span className="staff-form-label-row">Jam presensi dibuka<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.checkInOpenTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('checkInOpenTime', event.target.value)} />
-                </label>
-              </div>
-
-              <div className="staff-shift-form-row">
-                <label>
-                  <span className="staff-form-label-row">Jam masuk<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.startTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('startTime', event.target.value)} />
-                </label>
-                <label>
-                  <span className="staff-form-label-row">Jam pulang<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.endTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('endTime', event.target.value)} />
-                </label>
-              </div>
-
-              <div className="staff-shift-form-row">
+                <LateToleranceDurationField
+                  value={form.lateToleranceHours * 60 + form.lateToleranceMinute}
+                  onChange={(minutes) => {
+                    setForm((current) => ({
+                      ...current,
+                      lateToleranceHours: Math.floor(minutes / 60),
+                      lateToleranceMinute: minutes % 60,
+                    }));
+                    setError('');
+                  }}
+                />
                 <label>
                   <span className="staff-form-label-row">
-                    Toleransi telat (menit)<span className="staff-required-mark" aria-hidden="true">*</span>
-                  </span>
-                  <input
-                    required
-                    type="number"
-                    min={0}
-                    max={180}
-                    value={form.lateToleranceMinutes}
-                    onChange={(event) => update('lateToleranceMinutes', Math.max(0, Math.min(180, Number(event.target.value) || 0)))}
-                  />
-                </label>
-                <label>
-                  <span className="staff-form-label-row">
-                    Presensi pulang di luar kantor<span className="staff-required-mark" aria-hidden="true">*</span>
+                    Presensi pulang luar kantor<span className="staff-required-mark" aria-hidden="true">*</span>
                   </span>
                   <select
                     value={form.allowCheckoutOutsideRadius ? 'true' : 'false'}
                     onChange={(event) => update('allowCheckoutOutsideRadius', event.target.value === 'true')}
                   >
-                    <option value="true">Di izinkan</option>
+                    <option value="true">Diizinkan</option>
                     <option value="false">Wajib di area kantor</option>
                   </select>
                 </label>

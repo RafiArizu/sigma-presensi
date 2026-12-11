@@ -1,9 +1,12 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
+import { readPrivatePhoto } from '../../adapters/privatePhotoStorage.js';
 import { StaffDashboardModel } from '../../models/StaffDashboardModel.js';
 import { updateParticipantTodayAttendance } from '../../services/StaffTodayAttendance.service.js';
 
 const participantIdSchema = z.string().regex(/^\d+$/, 'ID peserta tidak valid');
+const photoIdSchema = z.string().regex(/^\d+$/, 'ID foto tidak valid');
+const isoDateQuerySchema = z.string().date('Format tanggal harus YYYY-MM-DD.');
 
 const updateTodayAttendanceSchema = z.object({
   attendanceMode: z.enum(['check_in', 'check_out']).default('check_in'),
@@ -11,7 +14,7 @@ const updateTodayAttendanceSchema = z.object({
   status: z.enum(['hadir', 'hadir_telat', 'izin', 'tidak_hadir']).optional(),
   lateMinutes: z.coerce.number().int('Menit telat harus bilangan bulat').min(1).max(720).optional(),
   reason: z.string().trim().max(300, 'Keterangan maksimal 300 karakter').optional(),
-  leaveType: z.enum(['Izin', 'Sakit', 'Cuti']).optional(),
+  leaveType: z.enum(['Izin', 'Sakit']).optional(),
   checkoutLocation: z.enum(['in_office', 'outside_office']).optional(),
 }).superRefine((value, context) => {
   if (value.attendanceMode === 'check_in') {
@@ -41,8 +44,49 @@ function firstValidationError(error: z.ZodError): string {
 }
 
 export const staffDashboardStatsController: RequestHandler = async (request, response, next) => {
+  const rawDate = typeof request.query.date === 'string' ? request.query.date.trim() : '';
+  let targetDate: string | undefined;
+
+  if (rawDate.length > 0) {
+    const parsedDate = isoDateQuerySchema.safeParse(rawDate);
+    if (!parsedDate.success) {
+      response.status(400).json({ code: 'INVALID_DATE_QUERY', message: 'Format tanggal rekap harus YYYY-MM-DD.' });
+      return;
+    }
+    targetDate = parsedDate.data;
+  }
+
   try {
-    response.json(await StaffDashboardModel.getStats(String(request.session.userId)));
+    response.json(await StaffDashboardModel.getStats(String(request.session.userId), targetDate));
+  } catch (error) {
+    next(error);
+  }
+};
+
+export const staffAttendancePhotoController: RequestHandler = async (request, response, next) => {
+  const idParsed = photoIdSchema.safeParse(request.params.photoId);
+  if (!idParsed.success) {
+    response.status(400).json({ code: 'INVALID_PHOTO_ID', message: 'ID foto tidak valid.' });
+    return;
+  }
+
+  try {
+    const photo = await StaffDashboardModel.findManagedAttendancePhoto(Number(idParsed.data));
+    if (!photo) {
+      response.status(404).json({ code: 'PHOTO_NOT_FOUND', message: 'Bukti foto presensi tidak ditemukan.' });
+      return;
+    }
+
+    const buffer = await readPrivatePhoto(photo.private_storage_key);
+    if (!buffer) {
+      response.status(404).json({ code: 'PHOTO_FILE_MISSING', message: 'Berkas foto presensi tidak tersedia.' });
+      return;
+    }
+
+    response.setHeader('Content-Type', photo.mime_type);
+    response.setHeader('Cache-Control', 'private, no-store');
+    response.setHeader('X-Content-Type-Options', 'nosniff');
+    response.send(buffer);
   } catch (error) {
     next(error);
   }
@@ -100,8 +144,12 @@ export const staffTodayAttendanceUpdateController: RequestHandler = async (reque
       response.status(400).json({ code, message: 'Lokasi absen pulang wajib dipilih (Di Kantor atau Di Luar Kantor).' });
       return;
     }
+    if (code === 'FUTURE_DATE_NOT_ALLOWED') {
+      response.status(400).json({ code, message: 'Tidak dapat mengelola presensi untuk tanggal yang akan datang.' });
+      return;
+    }
     if (code === 'INVALID_ATTENDANCE_UPDATE') {
-      response.status(400).json({ code, message: 'Pembaruan tanggal sebelumnya hanya diizinkan untuk presensi pulang susulan H+1.' });
+      response.status(400).json({ code, message: 'Data pembaruan presensi tidak valid.' });
       return;
     }
     if (code === 'CHECKIN_REQUIRED' || code === 'ALREADY_CHECKED_OUT' || code === 'H_PLUS_1_WINDOW_EXPIRED' || code === 'NOT_H_PLUS_1' || code === 'H_PLUS_1_LEAVE_CONFLICT') {

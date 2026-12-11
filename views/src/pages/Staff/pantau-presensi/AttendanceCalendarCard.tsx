@@ -7,6 +7,7 @@ import AttendanceCalendarBoard, {
   type SharedCalendarDayRecord,
   type SharedCalendarSummary,
 } from '../../../components/AttendanceCalendarBoard';
+import EvidencePreviewModal, { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
 import type { PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import styles from '../../../styles/AttendanceCalendarCard.module.css';
 
@@ -259,6 +260,7 @@ export default function AttendanceCalendarCard({
   const [lateCheckoutLocation, setLateCheckoutLocation] = useState<'in_office' | 'outside_office'>('in_office');
   const [lateCheckoutSaving, setLateCheckoutSaving] = useState<boolean>(false);
   const [lateCheckoutError, setLateCheckoutError] = useState<string>('');
+  const [previewEvidence, setPreviewEvidence] = useState<EvidencePreviewTarget | null>(null);
 
   useEffect(() => {
     if (focusParticipant?.participantId) {
@@ -418,66 +420,88 @@ export default function AttendanceCalendarCard({
               </p>
             </aside>
           ) : undefined}
-          renderExtraDetailItems={(activeDay) => activeDay.can_late_checkout ? (
-            <div className={styles.detailItem}>
-              <span>Pulang Susulan H+1</span>
-              <div className={styles.lateCheckoutRow}>
-                <select
-                  aria-label="Lokasi absen pulang susulan H+1"
-                  value={lateCheckoutLocation}
-                  disabled={lateCheckoutSaving}
-                  onChange={(event) => {
-                    setLateCheckoutError('');
-                    setLateCheckoutLocation(event.target.value as 'in_office' | 'outside_office');
-                  }}
-                >
-                  <option value="in_office">Di Kantor</option>
-                  <option value="outside_office">Di Luar Kantor</option>
-                </select>
-                <button
-                  type="button"
-                  className={styles.lateCheckoutButton}
-                  disabled={lateCheckoutSaving}
-                  onClick={async () => {
-                    setLateCheckoutSaving(true);
-                    setLateCheckoutError('');
-                    try {
-                      const response = await fetch(`/api/staff/attendance-today/${selectedParticipant.participant_user_id}`, {
-                        method: 'PUT',
-                        credentials: 'include',
-                        headers: { 'Content-Type': 'application/json' },
-                        body: JSON.stringify({
-                          attendanceMode: 'check_out',
-                          workDate: activeDay.date,
-                          checkoutLocation: lateCheckoutLocation,
-                        }),
-                      });
-                      const body = await response.json().catch(() => ({})) as { message?: string };
-                      if (!response.ok) {
-                        throw new Error(typeof body.message === 'string' ? body.message : 'Gagal menyimpan presensi pulang H+1');
-                      }
-                      setReloadTick((tick) => tick + 1);
-                      onAttendanceUpdated?.({
-                        title: 'Presensi Berhasil',
-                        kicker: 'PULANG SUSULAN H+1',
-                        message: `Presensi pulang H+1 untuk ${selectedParticipant.name} (${formatCalendarFullDate(activeDay.date)}) telah dicatat.`,
-                        detail: lateCheckoutLocation === 'outside_office' ? 'Di Luar Kantor' : 'Di Kantor',
-                      });
-                    } catch (reason) {
-                      setLateCheckoutError(reason instanceof Error ? reason.message : 'Gagal menyimpan presensi pulang H+1');
-                    } finally {
-                      setLateCheckoutSaving(false);
-                    }
-                  }}
-                >
-                  {lateCheckoutSaving ? 'Menyimpan...' : 'Catat Pulang H+1'}
-                </button>
-              </div>
-              {lateCheckoutError && <small className={styles.lateCheckoutError}>{lateCheckoutError}</small>}
-            </div>
-          ) : null}
+          renderExtraDetailItems={(activeDay) => (
+            <>
+              {(activeDay.check_in_at || activeDay.check_out_at || activeDay.check_in_photo_id || activeDay.check_out_photo_id) && (
+                <div className={styles.detailItem}>
+                  <span>Bukti Foto Presensi</span>
+                  <AttendanceEvidenceCards
+                    checkInPhotoId={activeDay.check_in_photo_id}
+                    checkOutPhotoId={activeDay.check_out_photo_id}
+                    checkInAt={activeDay.check_in_at}
+                    checkOutAt={activeDay.check_out_at}
+                    checkInByStaff={activeDay.check_in_by_staff}
+                    checkOutByStaff={activeDay.check_out_by_staff}
+                    participantName={selectedParticipant.name}
+                    dateLabel={formatCalendarFullDate(activeDay.date)}
+                    compact
+                    onSelect={setPreviewEvidence}
+                  />
+                </div>
+              )}
+              {activeDay.can_late_checkout && (
+                <div className={styles.detailItem}>
+                  <span>Pulang Susulan H+1</span>
+                  <div className={styles.lateCheckoutRow}>
+                    <select
+                      aria-label="Lokasi absen pulang susulan H+1"
+                      value={lateCheckoutLocation}
+                      disabled={lateCheckoutSaving}
+                      onChange={(event) => {
+                        setLateCheckoutError('');
+                        setLateCheckoutLocation(event.target.value as 'in_office' | 'outside_office');
+                      }}
+                    >
+                      <option value="in_office">Di Kantor</option>
+                      <option value="outside_office">Di Luar Kantor</option>
+                    </select>
+                    <button
+                      type="button"
+                      className={styles.lateCheckoutButton}
+                      disabled={lateCheckoutSaving}
+                      onClick={async () => {
+                        setLateCheckoutSaving(true);
+                        setLateCheckoutError('');
+                        try {
+                          const response = await fetch(`/api/staff/attendance-today/${selectedParticipant.participant_user_id}`, {
+                            method: 'PUT',
+                            credentials: 'include',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({
+                              attendanceMode: 'check_out',
+                              workDate: activeDay.date,
+                              checkoutLocation: lateCheckoutLocation,
+                            }),
+                          });
+                          const body = await response.json().catch(() => ({})) as { message?: string };
+                          if (!response.ok) {
+                            throw new Error(typeof body.message === 'string' ? body.message : 'Gagal menyimpan presensi pulang H+1');
+                          }
+                          setReloadTick((tick) => tick + 1);
+                          onAttendanceUpdated?.({
+                            title: 'Presensi Berhasil',
+                            kicker: 'PULANG SUSULAN H+1',
+                            message: `Presensi pulang H+1 untuk ${selectedParticipant.name} (${formatCalendarFullDate(activeDay.date)}) telah dicatat.`,
+                            detail: lateCheckoutLocation === 'outside_office' ? 'Di Luar Kantor' : 'Di Kantor',
+                          });
+                        } catch (reason) {
+                          setLateCheckoutError(reason instanceof Error ? reason.message : 'Gagal menyimpan presensi pulang H+1');
+                        } finally {
+                          setLateCheckoutSaving(false);
+                        }
+                      }}
+                    >
+                      {lateCheckoutSaving ? 'Menyimpan...' : 'Catat Pulang H+1'}
+                    </button>
+                  </div>
+                  {lateCheckoutError && <small className={styles.lateCheckoutError}>{lateCheckoutError}</small>}
+                </div>
+              )}
+            </>
+          )}
         />
       )}
+      <EvidencePreviewModal target={previewEvidence} onClose={() => setPreviewEvidence(null)} />
     </section>
   );
 }

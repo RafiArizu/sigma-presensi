@@ -62,6 +62,15 @@ function currentJakartaMonth(): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()).slice(0, 7);
 }
 
+function formatToleranceDuration(totalMinutes: number, compact = false): string {
+  const safeMinutes = Math.max(0, Math.floor(totalMinutes));
+  const hours = Math.floor(safeMinutes / 60);
+  const minutes = safeMinutes % 60;
+  if (hours === 0) return `${minutes} ${compact ? 'mnt' : 'menit'}`;
+  if (minutes === 0) return `${hours} jam`;
+  return `${hours} jam ${minutes} ${compact ? 'mnt' : 'menit'}`;
+}
+
 function CalendarIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -185,7 +194,7 @@ export default function PesertaJadwalPage() {
             <div className={styles.metricBody}>
               <span className={styles.metricLabel}>Toleransi &amp; Radius</span>
               <strong className={styles.metricValue}>
-                {activeShift ? `${activeShift.late_tolerance_minutes} mnt · ${activeShift.radius_meters} m` : '-'}
+                {activeShift ? `${formatToleranceDuration(activeShift.late_tolerance_minutes, true)} · ${activeShift.radius_meters} m` : '-'}
               </strong>
             </div>
           </article>
@@ -255,7 +264,7 @@ export default function PesertaJadwalPage() {
                   </div>
                   <div className={styles.specItem}>
                     <dt>Toleransi Telat</dt>
-                    <dd>{activeShift.late_tolerance_minutes} menit</dd>
+                    <dd>{formatToleranceDuration(activeShift.late_tolerance_minutes)}</dd>
                   </div>
                   <div className={styles.specItem}>
                     <dt>Aturan Pulang</dt>
@@ -318,7 +327,7 @@ export default function PesertaJadwalPage() {
                           <td>
                             <strong>{shift.nama_shift}</strong>
                             <small>
-                              Toleransi {shift.late_tolerance_minutes} mnt · {shift.allow_checkout_outside_radius ? 'Pulang bebas' : 'Wajib di kantor'}
+                              Toleransi {formatToleranceDuration(shift.late_tolerance_minutes, true)} · {shift.allow_checkout_outside_radius ? 'Pulang bebas' : 'Wajib di kantor'}
                             </small>
                           </td>
                           <td>

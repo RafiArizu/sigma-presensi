@@ -5,7 +5,12 @@ import '../../../styles/AdminDashboard.css';
 import LocationFeedback from '../../../components/LocationFeedback';
 import StaffScheduleLocationDetailPage from './jadwalLokasiDetailPage';
 import StaffScheduleLocationEditPage from './jadwalLokasiEditPage';
-import StaffScheduleLocationCreatePage, { DEFAULT_SHIFT_DAYS, formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
+import StaffScheduleLocationCreatePage, {
+  DEFAULT_SHIFT_DAYS,
+  formatLateToleranceLabel,
+  formatShiftDaysSummary,
+  type ShiftDay,
+} from './jadwalLokasiCreatePage';
 import LokasiPresensiSection from './LokasiPresensiSection';
 import styles from '../../../styles/lokasiPage.module.css';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
@@ -20,6 +25,8 @@ type Shift = {
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
+  late_tolerance_hours?: number;
+  late_tolerance_minute?: number;
   late_tolerance_minutes?: number;
   allow_checkout_outside_radius?: boolean;
   alamat: string;
@@ -187,6 +194,8 @@ export default function StaffScheduleLocationPage() {
           ...(shift.check_in_open_time ? { checkInOpenTime: timeValue(shift.check_in_open_time) } : {}),
           startTime: timeValue(shift.start_shift),
           endTime: timeValue(shift.end_shift),
+          lateToleranceHours: shift.late_tolerance_hours ?? Math.floor((shift.late_tolerance_minutes ?? 5) / 60),
+          lateToleranceMinute: shift.late_tolerance_minute ?? ((shift.late_tolerance_minutes ?? 5) % 60),
           lateToleranceMinutes: shift.late_tolerance_minutes ?? 5,
           allowCheckoutOutsideRadius: shift.allow_checkout_outside_radius ?? true,
           locationId: Number(shift.location_id),
@@ -374,7 +383,7 @@ export default function StaffScheduleLocationPage() {
 
           {!loading && (() => {
             const rawBannerDescription = activeShift
-              ? `${formatShiftDaysSummary(activeShift.hari)} · Dibuka ${timeValue(activeShift.check_in_open_time ?? activeShift.start_shift)} WIB · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${activeShift.late_tolerance_minutes ?? 5} mnt · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
+              ? `${formatShiftDaysSummary(activeShift.hari)} · Dibuka ${timeValue(activeShift.check_in_open_time ?? activeShift.start_shift)} WIB · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${formatLateToleranceLabel(activeShift.late_tolerance_minutes ?? 5, true)} · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
               : 'Aktifkan 1 shift pada daftar di bawah untuk mengaktifkan jadwal & lokasi presensi peserta.';
             const bannerDescription = truncateMaxWords(rawBannerDescription, 90);
 
@@ -476,7 +485,7 @@ export default function StaffScheduleLocationPage() {
                       <td>
                         <strong>{shift.nama_shift}</strong>
                         <small>
-                          Toleransi {shift.late_tolerance_minutes ?? 5} mnt · {shift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'}
+                          Toleransi {formatLateToleranceLabel(shift.late_tolerance_minutes ?? 5, true)} · {shift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'}
                         </small>
                       </td>
                       <td>

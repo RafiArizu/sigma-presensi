@@ -201,6 +201,39 @@
   cursor: not-allowed;
 }
 
+.attachmentRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.attachmentButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: #f4f7fc;
+  color: var(--sigma-navy);
+  font-family: inherit;
+  font-size: 0.76rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.attachmentButton:hover {
+  background: #e8f0fc;
+  border-color: var(--sigma-navy);
+}
+
+.attachmentEmpty {
+  margin: 0;
+  color: #6b7b94;
+  font-size: 0.76rem;
+}
+
 @media (max-width: 700px) {
   .metaGrid {
     grid-template-columns: 1fr;

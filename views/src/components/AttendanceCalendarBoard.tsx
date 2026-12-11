@@ -16,6 +16,10 @@ export type SharedCalendarDayRecord = {
   status: SharedCalendarDayStatus;
   check_in_at: string | null;
   check_out_at: string | null;
+  check_in_photo_id?: string | null;
+  check_out_photo_id?: string | null;
+  check_in_by_staff?: boolean;
+  check_out_by_staff?: boolean;
   is_late?: boolean;
   late_minutes?: number;
   late_duration_compact_label?: string;
@@ -148,6 +152,16 @@ export function MonthNavigatorField({
   );
 }
 
+function resolveCalendarDisplayStatus(
+  record: Pick<SharedCalendarDayRecord, 'status' | 'leave_type'>,
+  fallbackLabel: string,
+): string {
+  if (record.status === 'Izin' && record.leave_type) {
+    return record.leave_type;
+  }
+  return fallbackLabel;
+}
+
 export default function AttendanceCalendarBoard({
   month,
   today,
@@ -229,6 +243,7 @@ export default function AttendanceCalendarBoard({
                   return <div key={`empty-${index}`} className={styles.emptySlot} aria-hidden="true" />;
                 }
                 const meta = CALENDAR_STATUS_STYLE_MAP[slot.status] ?? CALENDAR_STATUS_STYLE_MAP['Tidak Ada Jadwal'];
+                const statusLabel = resolveCalendarDisplayStatus(slot, meta.label);
                 const isToday = slot.date === today;
                 const isSelected = activeDay?.date === slot.date;
                 return (
@@ -237,7 +252,7 @@ export default function AttendanceCalendarBoard({
                     type="button"
                     className={`${styles.dayCell} ${meta.cellClass} ${isSelected ? styles.dayCellSelected : ''}`}
                     aria-pressed={isSelected}
-                    aria-label={`${formatCalendarFullDate(slot.date)}, status ${slot.status}`}
+                    aria-label={`${formatCalendarFullDate(slot.date)}, status ${statusLabel || slot.status}`}
                     onClick={() => onSelectDate(slot.date)}
                   >
                     <div className={styles.dayTop}>
@@ -247,8 +262,8 @@ export default function AttendanceCalendarBoard({
                       {isToday && <span className={styles.todayDot}>Hari ini</span>}
                     </div>
                     <div className={styles.dayBody}>
-                      {meta.label ? (
-                        <span className={`${styles.statusPill} ${meta.badgeClass}`}>{meta.label}</span>
+                      {statusLabel ? (
+                        <span className={`${styles.statusPill} ${meta.badgeClass}`}>{statusLabel}</span>
                       ) : (
                         <span className={styles.dayRestMark} aria-hidden="true">·</span>
                       )}
@@ -277,7 +292,7 @@ export default function AttendanceCalendarBoard({
             <div className={styles.detailItem}>
               <span>Status</span>
               <span className={`${styles.statusPill} ${(CALENDAR_STATUS_STYLE_MAP[activeDay.status]?.badgeClass) || styles.badgeEmpty}`}>
-                {activeDay.status}
+                {resolveCalendarDisplayStatus(activeDay, activeDay.status)}
               </span>
             </div>
             <div className={styles.detailItem}>

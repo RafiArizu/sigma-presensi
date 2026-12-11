@@ -669,7 +669,11 @@ export default function PesertaPresensiPage() {
                       </td>
                       <td>
                         <span className={`${styles.statusText} ${statusTextClass(item.status)}`}>
-                          {item.status === 'Belum Presensi Pulang' ? 'Belum Presensi Pulang !' : item.status}
+                          {item.status === 'Belum Presensi Pulang'
+                            ? 'Belum Presensi Pulang !'
+                            : item.status === 'Izin' && item.leave_type
+                              ? item.leave_type
+                              : item.status}
                         </span>
                         {item.late_reason && <small>{item.late_reason}</small>}
                         {item.leave_reason && <small>{item.leave_type}: {item.leave_reason}</small>}

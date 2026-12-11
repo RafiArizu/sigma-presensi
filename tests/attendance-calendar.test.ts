@@ -33,7 +33,8 @@ describe('Staff attendance monthly calendar model & controller', () => {
   it('resolves calendar day statuses strictly from completed check-in+check-out and preserves pending checkout vs absent', () => {
     expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: true, hasApprovedLeave: false, hasSession: true, recordStatus: 'completed' })).toBe('Hadir');
     expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'in_progress', isToday: true })).toBe('Belum Presensi Pulang');
-    expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'in_progress', isToday: false })).toBe('Tidak Hadir');
+    expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'in_progress', isToday: false })).toBe('Belum Presensi Pulang');
+    expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'absent', isToday: false })).toBe('Tidak Hadir');
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasCheckOut: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'completed' })).toBe('Hadir');
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: true, hasSession: false, recordStatus: null })).toBe('Izin');
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'absent' })).toBe('Tidak Hadir');

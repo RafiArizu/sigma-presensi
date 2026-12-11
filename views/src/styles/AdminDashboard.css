@@ -7444,13 +7444,18 @@ body::-webkit-scrollbar {
   font-size: .72rem;
 }
 
-.staff-monitor-toolbar input {
+.staff-monitor-toolbar input[type="search"] {
   flex: 1 1 180px;
   min-width: 0;
 }
 
 .staff-monitor-toolbar select {
   flex: 0 0 155px;
+}
+
+.staff-monitor-toolbar input[type="date"] {
+  flex: 0 0 152px;
+  cursor: pointer;
 }
 
 .staff-monitor-toolbar input:focus,
@@ -7578,7 +7583,8 @@ body::-webkit-scrollbar {
 }
 
 @media (max-width: 700px) {
-  .staff-monitor-toolbar select {
+  .staff-monitor-toolbar select,
+  .staff-monitor-toolbar input[type="date"] {
     flex: 1 1 100%;
   }
 

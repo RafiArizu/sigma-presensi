@@ -13,7 +13,12 @@ import {
   verificationInSigmaPresensi as verification,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
-import { isShiftOperatingOnDate, normalizeShiftDays, type ActiveShiftInfo } from '../models/StaffScheduleModel.js';
+import {
+  isShiftOperatingOnDate,
+  normalizeShiftDays,
+  resolveLateToleranceParts,
+  type ActiveShiftInfo,
+} from '../models/StaffScheduleModel.js';
 import { jakartaToday } from './accountCredentials.js';
 import { buildShiftPolicySnapshot } from './AttendancePolicy.service.js';
 import { cleanupExpiredAttendancePhotos } from './PhotoRetention.service.js';
@@ -93,6 +98,10 @@ async function loadActiveShiftForDate(tx: ActiveShiftQueryTx, targetDate: string
   const activeRow = activeShiftRows[0];
   if (!activeRow) return null;
 
+  const tolerance = resolveLateToleranceParts({
+    lateToleranceMinutes: Number(activeRow.late_tolerance_minutes ?? 5),
+  });
+
   return {
     shift_id: String(activeRow.shift_id),
     nama_shift: activeRow.nama_shift,
@@ -100,7 +109,9 @@ async function loadActiveShiftForDate(tx: ActiveShiftQueryTx, targetDate: string
     start_shift: activeRow.start_shift,
     end_shift: activeRow.end_shift,
     hari: normalizeShiftDays(activeRow.hari),
-    late_tolerance_minutes: Number(activeRow.late_tolerance_minutes ?? 5),
+    late_tolerance_hours: tolerance.lateToleranceHours,
+    late_tolerance_minute: tolerance.lateToleranceMinute,
+    late_tolerance_minutes: tolerance.lateToleranceMinutes,
     allow_checkout_outside_radius: Boolean(activeRow.allow_checkout_outside_radius ?? true),
     shift_status: 'Aktif',
     location_id: String(activeRow.location_id),

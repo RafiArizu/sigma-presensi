@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import EvidencePreviewModal, { type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
 import '../../../styles/AdminDashboard.css';
 import styles from './PengajuanIzinEdit.module.css';
 
@@ -13,6 +14,8 @@ export type LeaveRequest = {
   reason: string;
   decision_reason?: string | null;
   status: RequestStatus;
+  has_document?: boolean;
+  document_mime_type?: string | null;
 };
 
 type Props = {
@@ -46,6 +49,7 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
   );
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [previewDoc, setPreviewDoc] = useState<EvidencePreviewTarget | null>(null);
   const rejectionInputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -56,11 +60,11 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !saving) onClose();
+      if (event.key === 'Escape' && !saving && !previewDoc) onClose();
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [onClose, saving]);
+  }, [onClose, previewDoc, saving]);
 
   function handleStatusChange(nextStatus: RequestStatus) {
     setStatus(nextStatus);
@@ -167,6 +171,31 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
               </div>
             </div>
 
+            <div className={styles.field}>
+              <span className={styles.labelRow}>Bukti lampiran</span>
+              {request.has_document ? (
+                <div className={styles.attachmentRow}>
+                  <button
+                    type="button"
+                    className={styles.attachmentButton}
+                    onClick={() =>
+                      setPreviewDoc({
+                        kicker: 'BUKTI LAMPIRAN IZIN',
+                        title: `${request.participant_name} · ${request.leave_type}`,
+                        subtitle: request.request_date,
+                        url: `/api/staff/leave-requests/${request.id}/document`,
+                        mimeType: request.document_mime_type ?? null,
+                      })
+                    }
+                  >
+                    Lihat Lampiran ({request.document_mime_type === 'application/pdf' ? 'PDF' : 'Gambar'})
+                  </button>
+                </div>
+              ) : (
+                <p className={styles.attachmentEmpty}>Peserta tidak melampirkan berkas bukti.</p>
+              )}
+            </div>
+
             <label className={styles.field}>
               <span className={styles.labelRow}>
                 Status pengajuan
@@ -233,6 +262,7 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
           </form>
         </section>
       </BlueScrollArea>
+      <EvidencePreviewModal target={previewDoc} onClose={() => setPreviewDoc(null)} />
     </div>
   );
 }

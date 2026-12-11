@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
-import { formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
+import { formatLateToleranceLabel, formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
 import '../../../styles/AdminDashboard.css';
 
 export type ManagedShiftDetail = {
@@ -10,6 +10,8 @@ export type ManagedShiftDetail = {
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
+  late_tolerance_hours?: number;
+  late_tolerance_minute?: number;
   late_tolerance_minutes?: number;
   allow_checkout_outside_radius?: boolean;
   alamat: string;
@@ -114,17 +116,20 @@ export default function StaffScheduleLocationDetailPage({ shift, onClose }: Deta
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const toleranceMinutes = shift.late_tolerance_minutes ?? 5;
+  const toleranceMinutes =
+    shift.late_tolerance_hours !== undefined || shift.late_tolerance_minute !== undefined
+      ? (shift.late_tolerance_hours ?? 0) * 60 + (shift.late_tolerance_minute ?? 0)
+      : (shift.late_tolerance_minutes ?? 5);
   const allowOutsideCheckout = shift.allow_checkout_outside_radius !== false;
   const daysSummary = `${formatShiftDaysSummary(shift.hari ?? [])} (${(shift.hari ?? []).length} hari)`;
 
   const detailItems: Array<{ label: string; value: string; icon: DetailIconType }> = [
     { label: 'Status shift', value: shift.shift_status, icon: 'status' },
     { label: 'Hari berlaku', value: daysSummary, icon: 'calendar' },
-    { label: 'Toleransi telat', value: `${toleranceMinutes} menit`, icon: 'clock' },
+    { label: 'Toleransi telat', value: formatLateToleranceLabel(toleranceMinutes), icon: 'clock' },
     {
       label: 'Pulang luar kantor',
-      value: allowOutsideCheckout ? 'Di izinkan' : 'Wajib di area kantor',
+      value: allowOutsideCheckout ? 'Diizinkan' : 'Wajib di area kantor',
       icon: 'checkout',
     },
     { label: 'Lokasi presensi', value: shift.alamat, icon: 'location' },
