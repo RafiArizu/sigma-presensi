@@ -557,7 +557,6 @@
 }
 
 .dayCell:hover {
-  border-color: var(--sigma-navy);
   transform: translateY(-1px);
   box-shadow: 0 4px 10px rgba(36, 78, 150, .08);
 }
@@ -642,6 +641,12 @@
   background: #f1fbf6;
 }
 
+.cellPresent:hover {
+  border-color: #39b98c;
+  border-left-color: #39b98c;
+  box-shadow: 0 4px 10px rgba(57, 185, 140, .14);
+}
+
 .cellPresent .dayNumber {
   background: #d8f3e6;
   color: #166847;
@@ -656,6 +661,12 @@
   border-color: #ecd08b;
   border-left: 3px solid #d7a156;
   background: #fffbee;
+}
+
+.cellLeave:hover {
+  border-color: #d7a156;
+  border-left-color: #d7a156;
+  box-shadow: 0 4px 10px rgba(215, 161, 86, .16);
 }
 
 .cellLeave .dayNumber {
@@ -674,6 +685,12 @@
   background: #fff5f6;
 }
 
+.cellAbsent:hover {
+  border-color: #d9535f;
+  border-left-color: #d9535f;
+  box-shadow: 0 4px 10px rgba(217, 83, 95, .14);
+}
+
 .cellAbsent .dayNumber {
   background: #fce0e3;
   color: #9e2431;
@@ -688,6 +705,12 @@
   border-color: #b2c7ea;
   border-left: 3px solid var(--sigma-navy);
   background: #f3f7fe;
+}
+
+.cellPending:hover {
+  border-color: var(--sigma-navy);
+  border-left-color: var(--sigma-navy);
+  box-shadow: 0 4px 10px rgba(36, 78, 150, .12);
 }
 
 .cellPending .dayNumber {
@@ -706,6 +729,12 @@
   background: #f0f9ff;
 }
 
+.cellPendingCheckout:hover {
+  border-color: #0284c7;
+  border-left-color: #0284c7;
+  box-shadow: 0 4px 10px rgba(2, 132, 199, .14);
+}
+
 .cellPendingCheckout .dayNumber {
   background: #e0f2fe;
   color: #0369a1;
@@ -719,6 +748,10 @@
 .cellEmpty {
   border-color: rgba(188, 207, 239, .6);
   background: #fff;
+}
+
+.cellEmpty:hover {
+  border-color: var(--sigma-navy);
 }
 
 .cellEmpty .dayNumberToday {
@@ -736,6 +769,12 @@
   border-color: #d6dfec;
   border-left: 3px solid #9aa8be;
   background: #f4f7fb;
+}
+
+.cellInactive:hover {
+  border-color: #9aa8be;
+  border-left-color: #9aa8be;
+  box-shadow: 0 4px 10px rgba(100, 116, 139, .12);
 }
 
 .cellInactive .dayNumber {

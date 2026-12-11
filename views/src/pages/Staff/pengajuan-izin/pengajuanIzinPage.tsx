@@ -2,11 +2,27 @@ import { useEffect, useMemo, useState } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
+import SearchInput from '../../../components/SearchInput';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
 import '../../../styles/AdminDashboard.css';
 import PengajuanIzinEdit, { type LeaveRequest } from './pengajuanIzinEdit';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 
 type Filter = 'Semua' | LeaveRequest['status'];
+type LeaveTypeFilter = 'Semua' | 'Izin' | 'Sakit';
+
+const LEAVE_TYPE_FILTER_OPTIONS: readonly SelectDropdownOption<LeaveTypeFilter>[] = [
+  { value: 'Semua', label: 'Semua jenis' },
+  { value: 'Izin', label: 'Izin' },
+  { value: 'Sakit', label: 'Sakit' },
+];
+
+const LEAVE_STATUS_FILTER_OPTIONS: readonly SelectDropdownOption<Filter>[] = [
+  { value: 'Semua', label: 'Semua status' },
+  { value: 'Menunggu', label: 'Menunggu' },
+  { value: 'Disetujui', label: 'Disetujui' },
+  { value: 'Ditolak', label: 'Ditolak' },
+];
 
 type LeaveFeedbackState = {
   message: string;
@@ -50,6 +66,7 @@ function buildFeedbackForLeave(request: LeaveRequest): LeaveFeedbackState {
 export default function PengajuanIzinPage() {
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [filter, setFilter] = useState<Filter>('Semua');
+  const [leaveTypeFilter, setLeaveTypeFilter] = useState<LeaveTypeFilter>('Semua');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<LeaveRequest | null>(null);
   const [loading, setLoading] = useState(true);
@@ -74,9 +91,10 @@ export default function PengajuanIzinPage() {
       requests.filter(
         (request) =>
           (filter === 'Semua' || request.status === filter) &&
+          (leaveTypeFilter === 'Semua' || request.leave_type.toLowerCase() === leaveTypeFilter.toLowerCase()) &&
           `${request.participant_name} ${request.leave_type} ${request.reason}`.toLowerCase().includes(query.toLowerCase()),
       ),
-    [filter, query, requests],
+    [filter, leaveTypeFilter, query, requests],
   );
 
   function saveRequest(request: LeaveRequest) {
@@ -107,35 +125,35 @@ export default function PengajuanIzinPage() {
 
         {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
+        <section className="staff-recap-filters staff-participant-filters staff-institution-filters" aria-label="Filter pengajuan izin">
+          <SearchInput
+            label="Cari Pengajuan"
+            value={query}
+            onChange={setQuery}
+            placeholder="Cari peserta atau alasan"
+            size="md"
+          />
+          <SelectDropdown
+            label="Jenis Izin"
+            value={leaveTypeFilter}
+            options={LEAVE_TYPE_FILTER_OPTIONS}
+            onChange={setLeaveTypeFilter}
+            size="md"
+          />
+          <SelectDropdown
+            label="Status Pengajuan"
+            value={filter}
+            options={LEAVE_STATUS_FILTER_OPTIONS}
+            onChange={setFilter}
+            size="md"
+          />
+        </section>
+
         <section className="staff-leave-card">
           <div className="staff-leave-toolbar">
             <div>
               <span className="admin-kicker">DAFTAR PENGAJUAN</span>
               <h2>Pengajuan izin peserta</h2>
-            </div>
-            <div className="staff-leave-filters">
-              <label>
-                <span>Cari pengajuan</span>
-                <input
-                  aria-label="Cari pengajuan"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="Cari peserta atau alasan"
-                />
-              </label>
-              <label>
-                <span>Filter status</span>
-                <select
-                  aria-label="Filter status"
-                  value={filter}
-                  onChange={(event) => setFilter(event.target.value as Filter)}
-                >
-                  <option>Semua</option>
-                  <option>Menunggu</option>
-                  <option>Disetujui</option>
-                  <option>Ditolak</option>
-                </select>
-              </label>
             </div>
           </div>
 
