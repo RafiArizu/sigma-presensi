@@ -7,7 +7,7 @@ import AttendanceCalendarBoard, {
   type SharedCalendarSummary,
 } from '../../../components/AttendanceCalendarBoard';
 import UsersPageShell from '../../../components/usersPageShell';
-import calendarStyles from '../../../styles/AttendanceCalendarCard.module.css';
+import calendarStyles from '../../../styles/components-styles/AttendanceCalendarCard.module.css';
 import styles from '../../../styles/HomePage.module.css';
 
 type LeaveItem = {

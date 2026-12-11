@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import TimePickerDropdown, { padTwoDigits } from '../../../components/TimePickerDropdown';
 import scheduleStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import '../../../styles/AdminDashboard.css';
 
@@ -90,58 +91,25 @@ export function LateToleranceDurationField({ value, onChange }: LateToleranceDur
   const safeTotal = Math.max(0, Math.min(180, Math.floor(Number.isFinite(value) ? value : 0)));
   const hours = Math.floor(safeTotal / 60);
   const minutes = safeTotal % 60;
-  const maxMinuteForHour = hours >= 3 ? 0 : 59;
-
-  function handleHoursChange(raw: string) {
-    const parsed = raw === '' ? 0 : Math.trunc(Number(raw));
-    if (!Number.isFinite(parsed)) return;
-    const clampedHours = Math.max(0, Math.min(3, parsed));
-    const nextMinutes = clampedHours >= 3 ? 0 : minutes;
-    onChange(clampedHours * 60 + nextMinutes);
-  }
-
-  function handleMinutesChange(raw: string) {
-    const parsed = raw === '' ? 0 : Math.trunc(Number(raw));
-    if (!Number.isFinite(parsed)) return;
-    const clampedMinutes = Math.max(0, Math.min(maxMinuteForHour, parsed));
-    onChange(hours * 60 + clampedMinutes);
-  }
 
   return (
-    <div className={scheduleStyles.toleranceField} role="group" aria-labelledby="late-tolerance-label">
-      <span id="late-tolerance-label" className={`staff-form-label-row ${scheduleStyles.toleranceLabel}`}>
-        Toleransi telat (Jam &amp; Menit)<span className="staff-required-mark" aria-hidden="true">*</span>
-        <small className="staff-field-helper">(maks. 3 jam)</small>
-      </span>
-      <div className={scheduleStyles.toleranceInputsRow}>
-        <div className={scheduleStyles.toleranceInputBox}>
-          <input
-            aria-label="Toleransi telat jam"
-            type="number"
-            min={0}
-            max={3}
-            value={hours}
-            onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => handleHoursChange(event.target.value)}
-          />
-          <span className={scheduleStyles.toleranceUnit} aria-hidden="true">jam</span>
-        </div>
-        <span className={scheduleStyles.toleranceColon} aria-hidden="true">:</span>
-        <div className={scheduleStyles.toleranceInputBox}>
-          <input
-            aria-label="Toleransi telat menit"
-            type="number"
-            min={0}
-            max={maxMinuteForHour}
-            disabled={hours >= 3}
-            value={minutes}
-            onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => handleMinutesChange(event.target.value)}
-          />
-          <span className={scheduleStyles.toleranceUnit} aria-hidden="true">mnt</span>
-        </div>
-      </div>
-    </div>
+    <TimePickerDropdown
+      label="Toleransi telat (Jam & Menit)"
+      required
+      helperText="(maks. 3 jam)"
+      value={`${padTwoDigits(hours)}:${padTwoDigits(minutes)}`}
+      valueHint={`(${formatLateToleranceLabel(safeTotal, true)})`}
+      minHour={0}
+      maxHour={3}
+      maxTotalMinutes={180}
+      placement="up"
+      ariaLabel={`Toleransi telat ${formatLateToleranceLabel(safeTotal)}`}
+      onChange={(nextValue) => {
+        const [rawHours = '0', rawMinutes = '0'] = nextValue.split(':');
+        const total = Math.max(0, Math.min(180, Number(rawHours) * 60 + Number(rawMinutes)));
+        onChange(total);
+      }}
+    />
   );
 }
 
@@ -305,18 +273,24 @@ export default function StaffScheduleLocationCreatePage({ locations, onClose, on
               <ShiftDaysField value={form.days} onChange={(days) => update('days', days)} />
 
               <div className={scheduleStyles.timeRow}>
-                <label>
-                  <span className="staff-form-label-row">Jam presensi dibuka<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.checkInOpenTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('checkInOpenTime', event.target.value)} />
-                </label>
-                <label>
-                  <span className="staff-form-label-row">Jam masuk<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.startTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('startTime', event.target.value)} />
-                </label>
-                <label>
-                  <span className="staff-form-label-row">Jam pulang<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.endTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('endTime', event.target.value)} />
-                </label>
+                <TimePickerDropdown
+                  label="Jam presensi dibuka"
+                  required
+                  value={form.checkInOpenTime}
+                  onChange={(value) => update('checkInOpenTime', value)}
+                />
+                <TimePickerDropdown
+                  label="Jam masuk"
+                  required
+                  value={form.startTime}
+                  onChange={(value) => update('startTime', value)}
+                />
+                <TimePickerDropdown
+                  label="Jam pulang"
+                  required
+                  value={form.endTime}
+                  onChange={(value) => update('endTime', value)}
+                />
               </div>
 
               <label>

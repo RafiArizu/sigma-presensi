@@ -1,5 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
-import styles from '../styles/AttendanceCalendarCard.module.css';
+import styles from '../styles/components-styles/AttendanceCalendarCard.module.css';
 
 export type SharedCalendarDayStatus =
   | 'Hadir'

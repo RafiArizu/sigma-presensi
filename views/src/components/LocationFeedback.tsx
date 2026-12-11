@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import styles from '../styles/LocationFeedback.module.css';
+import styles from '../styles/components-styles/LocationFeedback.module.css';
 
 type LocationFeedbackResource =
   | 'location'

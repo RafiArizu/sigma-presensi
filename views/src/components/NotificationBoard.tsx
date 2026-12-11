@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import styles from './NotificationBoard.module.css';
+import styles from '../styles/components-styles/NotificationBoard.module.css';
 
 export type NotificationRole = 'peserta' | 'staff_presensi';
 export type NotificationCategory = 'presensi' | 'izin' | 'jadwal' | 'peserta' | 'akun';

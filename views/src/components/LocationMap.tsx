@@ -4,7 +4,7 @@ import 'leaflet/dist/leaflet.css';
 import markerIcon from 'leaflet/dist/images/marker-icon.png';
 import markerIcon2x from 'leaflet/dist/images/marker-icon-2x.png';
 import markerShadow from 'leaflet/dist/images/marker-shadow.png';
-import styles from '../styles/LocationMap.module.css';
+import styles from '../styles/components-styles/LocationMap.module.css';
 
 export type LocationMapValue = { latitude: number; longitude: number; radiusMeters: number };
 type LocationMapProps = { latitude: number; longitude: number; radiusMeters: number; onChange: (value: LocationMapValue) => void; className?: string; zoom?: number; interactive?: boolean };

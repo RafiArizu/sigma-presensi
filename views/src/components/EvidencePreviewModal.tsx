@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import styles from '../styles/EvidencePreview.module.css';
+import styles from '../styles/components-styles/EvidencePreview.module.css';
 
 export type EvidencePreviewTarget = {
   kicker: string;

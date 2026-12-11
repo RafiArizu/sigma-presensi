@@ -13,7 +13,7 @@ import institutPendidikanIcon from '../assets/icons/institut-pendidikan-sidebar.
 import pesertaJadwalIcon from '../assets/icons/PESERTA-Jadwal.png';
 import pesertaPresensiIcon from '../assets/icons/PESERTA-presensi.svg';
 
-import styles from '../styles/Sidebar.module.css';
+import styles from '../styles/components-styles/Sidebar.module.css';
 
 export type UserRole = 'peserta' | 'staff_presensi';
 

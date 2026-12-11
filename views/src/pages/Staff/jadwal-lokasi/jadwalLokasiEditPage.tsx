@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import TimePickerDropdown from '../../../components/TimePickerDropdown';
 import scheduleStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import {
   DEFAULT_SHIFT_DAYS,
@@ -143,18 +144,24 @@ export default function StaffScheduleLocationEditPage({ shift, locations, onClos
               <ShiftDaysField value={form.days} onChange={(days) => update('days', days)} />
 
               <div className={scheduleStyles.timeRow}>
-                <label>
-                  <span className="staff-form-label-row">Jam presensi dibuka<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.checkInOpenTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('checkInOpenTime', event.target.value)} />
-                </label>
-                <label>
-                  <span className="staff-form-label-row">Jam masuk<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.startTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('startTime', event.target.value)} />
-                </label>
-                <label>
-                  <span className="staff-form-label-row">Jam pulang<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <input required type="time" value={form.endTime} onClick={(event) => event.currentTarget.showPicker?.()} onChange={(event) => update('endTime', event.target.value)} />
-                </label>
+                <TimePickerDropdown
+                  label="Jam presensi dibuka"
+                  required
+                  value={form.checkInOpenTime}
+                  onChange={(value) => update('checkInOpenTime', value)}
+                />
+                <TimePickerDropdown
+                  label="Jam masuk"
+                  required
+                  value={form.startTime}
+                  onChange={(value) => update('startTime', value)}
+                />
+                <TimePickerDropdown
+                  label="Jam pulang"
+                  required
+                  value={form.endTime}
+                  onChange={(value) => update('endTime', value)}
+                />
               </div>
 
               <label>
