@@ -1,0 +1,165 @@
+.field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--sigma-navy);
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.fieldLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: auto;
+  margin-bottom: 0 !important;
+  text-transform: uppercase;
+}
+
+.shell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--sigma-border-sub);
+  background: var(--sigma-background);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sizeLg {
+  min-height: 46px;
+  padding: 0 13px;
+  border-radius: 7px;
+}
+
+.sizeMd {
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+.sizeSm {
+  min-height: 36px;
+  padding: 0 10px;
+  border-radius: 7px;
+}
+
+.shellWithPrefix {
+  padding-left: 0;
+  gap: 0;
+}
+
+.shell:focus-within {
+  border-color: var(--sigma-navy);
+  background: #ffffff;
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.shellError {
+  border-color: #b91c1c;
+}
+
+.shellError:focus-within {
+  border-color: #b91c1c;
+  outline-color: #b91c1c;
+}
+
+.shellDisabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.prefix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  flex-shrink: 0;
+  min-width: 52px;
+  padding: 0 12px;
+  border-right: 1px solid var(--sigma-border-sub);
+  background: rgba(36, 78, 150, .07);
+  color: var(--sigma-navy);
+  font-size: .82rem;
+  font-weight: 700;
+  letter-spacing: .02em;
+  user-select: none;
+  transition: border-color 140ms ease;
+}
+
+.shell:focus-within .prefix {
+  border-right-color: rgba(36, 78, 150, .26);
+}
+
+.leadingIcon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--sigma-navy);
+  opacity: .75;
+}
+
+.sizeSm .leadingIcon {
+  width: 15px;
+  height: 15px;
+  flex-basis: 15px;
+}
+
+.field .shell .input,
+.field .shell .input:focus,
+.field .shell .input:focus-visible {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--sigma-text-card) !important;
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+
+.field .shellWithPrefix .input,
+.field .shellWithPrefix .input:focus,
+.field .shellWithPrefix .input:focus-visible {
+  padding: 0 13px !important;
+}
+
+.field .sizeLg .input {
+  font-size: .82rem !important;
+}
+
+.field .sizeMd .input {
+  font-size: .76rem !important;
+}
+
+.field .sizeSm .input {
+  font-size: .72rem !important;
+}
+
+.field .shell .input::placeholder {
+  color: #6b7b95;
+  opacity: 1;
+}
+
+.field .shell .input:disabled {
+  cursor: not-allowed;
+}
+
+.errorText {
+  display: block;
+  color: #b91c1c;
+  font-size: .68rem;
+  font-weight: 600;
+  line-height: 1.45;
+  letter-spacing: .01em;
+}

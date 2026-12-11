@@ -9,7 +9,8 @@ type LocationFeedbackResource =
   | 'institution'
   | 'governance'
   | 'leave'
-  | 'password';
+  | 'password'
+  | 'evaluation';
 
 type LocationFeedbackProps = {
   message: string;
@@ -27,6 +28,7 @@ function getResourceLabel(resource: LocationFeedbackResource): string {
   if (resource === 'governance') return 'DATA';
   if (resource === 'leave') return 'PENGAJUAN IZIN';
   if (resource === 'password') return 'PASSWORD';
+  if (resource === 'evaluation') return 'PENILAIAN';
   return 'LOKASI';
 }
 
@@ -38,6 +40,7 @@ function getDefaultSubtitle(resource: LocationFeedbackResource, label: string, v
   if (resource === 'user') return 'Data akun pengguna sudah tersimpan pada sistem SIGMA.';
   if (resource === 'leave') return 'Pembaruan keputusan pengajuan izin sudah tersimpan pada sistem SIGMA.';
   if (resource === 'password') return 'Password baru akun Anda sudah disimpan pada sistem SIGMA.';
+  if (resource === 'evaluation') return 'Data penilaian peserta telah tersimpan pada sistem SIGMA.';
   return `Perubahan ${label.toLowerCase()} sudah tersimpan pada sistem SIGMA.`;
 }
 

@@ -65,12 +65,13 @@ describe('Attendance late check-in & check-out outside radius policy', () => {
     expect(validateLateCheckInReason(false, '')).toEqual({ valid: true, normalizedReason: null });
   });
 
-  it('blocks check_in before checkInOpenTime and allows from exact checkInOpenTime WIB onward', () => {
+  it('blocks check_in before checkInOpenTime, allows until exact endShift WIB, and closes after endShift', () => {
     expect(evaluateCheckInWindow({
       checkInAt: '2026-12-07T06:59:59+07:00',
       workDate: '2026-12-07',
       checkInOpenTime: '07:00:00',
       startShift: '08:00:00',
+      endShift: '17:00:00',
     })).toMatchObject({ allowed: false, code: 'CHECKIN_WINDOW_NOT_OPEN', openTimeLabel: '07:00' });
 
     expect(evaluateCheckInWindow({
@@ -78,14 +79,32 @@ describe('Attendance late check-in & check-out outside radius policy', () => {
       workDate: '2026-12-07',
       checkInOpenTime: '07:00:00',
       startShift: '08:00:00',
-    })).toEqual({ allowed: true, openTimeLabel: '07:00' });
+      endShift: '17:00:00',
+    })).toEqual({ allowed: true, openTimeLabel: '07:00', closeTimeLabel: '17:00' });
 
     expect(evaluateCheckInWindow({
-      checkInAt: '2026-12-07T07:30:00+07:00',
+      checkInAt: '2026-12-07T13:30:00+07:00',
       workDate: '2026-12-07',
       checkInOpenTime: '07:00:00',
       startShift: '08:00:00',
-    })).toEqual({ allowed: true, openTimeLabel: '07:00' });
+      endShift: '17:00:00',
+    })).toEqual({ allowed: true, openTimeLabel: '07:00', closeTimeLabel: '17:00' });
+
+    expect(evaluateCheckInWindow({
+      checkInAt: '2026-12-07T17:00:00+07:00',
+      workDate: '2026-12-07',
+      checkInOpenTime: '07:00:00',
+      startShift: '08:00:00',
+      endShift: '17:00:00',
+    })).toEqual({ allowed: true, openTimeLabel: '07:00', closeTimeLabel: '17:00' });
+
+    expect(evaluateCheckInWindow({
+      checkInAt: '2026-12-07T17:00:01+07:00',
+      workDate: '2026-12-07',
+      checkInOpenTime: '07:00:00',
+      startShift: '08:00:00',
+      endShift: '17:00:00',
+    })).toMatchObject({ allowed: false, code: 'CHECKIN_WINDOW_CLOSED', closeTimeLabel: '17:00' });
 
     expect(evaluateCheckInWindow({
       checkInAt: '2026-12-07T07:59:59+07:00',

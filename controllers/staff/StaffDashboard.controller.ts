@@ -12,7 +12,7 @@ const updateTodayAttendanceSchema = z.object({
   attendanceMode: z.enum(['check_in', 'check_out']).default('check_in'),
   workDate: z.string().date().optional(),
   status: z.enum(['hadir', 'hadir_telat', 'izin', 'tidak_hadir']).optional(),
-  lateMinutes: z.coerce.number().int('Menit telat harus bilangan bulat').min(1).max(720).optional(),
+  lateMinutes: z.coerce.number().int('Menit telat harus bilangan bulat').min(1).max(720, 'Durasi telat maksimal 12 jam (720 menit).').optional(),
   reason: z.string().trim().max(300, 'Keterangan maksimal 300 karakter').optional(),
   leaveType: z.enum(['Izin', 'Sakit']).optional(),
   checkoutLocation: z.enum(['in_office', 'outside_office']).optional(),
@@ -129,7 +129,7 @@ export const staffTodayAttendanceUpdateController: RequestHandler = async (reque
       return;
     }
     if (code === 'INVALID_LATE_MINUTES') {
-      response.status(400).json({ code, message: 'Menit keterlambatan harus antara 1 sampai 720 menit.' });
+      response.status(400).json({ code, message: 'Menit keterlambatan harus antara 1 sampai 720 menit (maksimal 12 jam).' });
       return;
     }
     if (code === 'ACTIVE_SHIFT_REQUIRED') {

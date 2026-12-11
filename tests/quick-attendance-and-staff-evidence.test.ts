@@ -94,6 +94,7 @@ describe('Quick Attendance (FR-009) & Staff Evidence Access (FR-005/FR-012)', ()
       workDate: today,
       checkInOpenTime: activeShift.check_in_open_time,
       startShift: activeShift.start_shift,
+      endShift: activeShift.end_shift,
     });
     if (!checkInWindow.allowed) {
       return;

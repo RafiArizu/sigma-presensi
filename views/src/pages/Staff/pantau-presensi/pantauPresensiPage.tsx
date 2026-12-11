@@ -3,7 +3,11 @@ import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import PresensiFeedback, { type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import EvidencePreviewModal, { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
+import SearchInput from '../../../components/SearchInput';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
+import TimePickerDropdown, { padTwoDigits } from '../../../components/TimePickerDropdown';
 import AttendanceCalendarCard from './AttendanceCalendarCard';
+import PengajuanIzinSection, { type LeaveRequestMetrics } from '../pengajuan-izin/PengajuanIzinSection';
 import { formatShiftDaysSummary, type ShiftDay } from '../jadwal-lokasi/jadwalLokasiCreatePage';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
 import '../../../styles/AdminDashboard.css';
@@ -15,6 +19,16 @@ type AttendanceModeValue = 'check_in' | 'check_out';
 type UpdateStatusValue = 'hadir' | 'hadir_telat' | 'izin' | 'tidak_hadir';
 type LeaveTypeOption = 'Izin' | 'Sakit';
 type CheckoutLocationOption = 'in_office' | 'outside_office';
+
+const STATUS_FILTER_OPTIONS: readonly SelectDropdownOption<'all' | TodayParticipantStatus>[] = [
+  { value: 'all', label: 'Semua status' },
+  { value: 'Hadir', label: 'Hadir' },
+  { value: 'Hadir (Telat)', label: 'Hadir (Telat)' },
+  { value: 'Izin', label: 'Izin' },
+  { value: 'Belum Presensi', label: 'Belum Presensi' },
+  { value: 'Belum Presensi Pulang', label: 'Belum Presensi Pulang' },
+  { value: 'Tidak Hadir', label: 'Tidak Hadir' },
+];
 
 type TodayParticipant = {
   participant_user_id: string;
@@ -100,6 +114,17 @@ function MonitorIcon({ type }: { type: 'users' | 'check' | 'clock' }) {
   return <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[type]} /></svg>;
 }
 
+const MAX_LATE_DURATION_MINUTES = 720;
+
+function formatLateDurationLabel(totalMinutes: number): string {
+  const safeMinutes = Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, Math.floor(Number.isFinite(totalMinutes) ? totalMinutes : 1)));
+  const hours = Math.floor(safeMinutes / 60);
+  const minutes = safeMinutes % 60;
+  if (hours === 0) return `${minutes} mnt`;
+  if (minutes === 0) return `${hours} jam`;
+  return `${hours} jam ${minutes} mnt`;
+}
+
 function formatClock(value: string | null): string {
   if (!value) return '-';
   const parsed = new Date(value);
@@ -136,7 +161,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     return {
       attendanceMode: 'check_out',
       status: participant.is_late ? 'hadir_telat' : 'hadir',
-      lateMinutes: Math.max(1, participant.late_minutes || defaultTolerance || 5),
+      lateMinutes: Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, participant.late_minutes || defaultTolerance || 5)),
       reason: participant.late_reason ?? '',
       leaveType: 'Izin',
       checkoutLocation,
@@ -146,7 +171,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     return {
       attendanceMode: 'check_in',
       status: 'hadir_telat',
-      lateMinutes: Math.max(1, participant.late_minutes || defaultTolerance || 5),
+      lateMinutes: Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, participant.late_minutes || defaultTolerance || 5)),
       reason: participant.late_reason ?? '',
       leaveType: 'Izin',
       checkoutLocation,
@@ -157,7 +182,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     return {
       attendanceMode: 'check_in',
       status: 'izin',
-      lateMinutes: Math.max(1, defaultTolerance || 5),
+      lateMinutes: Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, defaultTolerance || 5)),
       reason: participant.leave_reason ?? '',
       leaveType,
       checkoutLocation,
@@ -167,7 +192,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     return {
       attendanceMode: 'check_in',
       status: 'tidak_hadir',
-      lateMinutes: Math.max(1, defaultTolerance || 5),
+      lateMinutes: Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, defaultTolerance || 5)),
       reason: '',
       leaveType: 'Izin',
       checkoutLocation,
@@ -183,7 +208,20 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
   };
 }
 
-export default function StaffAttendanceMonitorPage() {
+export type MonitorTab = 'presensi' | 'izin';
+
+export default function StaffAttendanceMonitorPage({
+  initialTab = 'presensi',
+}: {
+  initialTab?: MonitorTab;
+}) {
+  const [activeTab, setActiveTab] = useState<MonitorTab>(initialTab);
+  const [leaveMetrics, setLeaveMetrics] = useState<LeaveRequestMetrics>({
+    total: 0,
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+  });
   const [stats, setStats] = useState<StaffStats | null>(null);
   const [error, setError] = useState('');
   const [selectedDate, setSelectedDate] = useState<string>(currentJakartaDate);
@@ -205,6 +243,7 @@ export default function StaffAttendanceMonitorPage() {
   const [feedback, setFeedback] = useState<PresensiFeedbackNotice | null>(null);
   const [calendarRefreshTrigger, setCalendarRefreshTrigger] = useState(0);
   const [calendarFocus, setCalendarFocus] = useState<{ participantId: string; seq: number } | null>(null);
+  const [selectedCalendarParticipantId, setSelectedCalendarParticipantId] = useState('');
 
   const loadStats = useCallback(async (targetDate: string = selectedDate) => {
     try {
@@ -241,7 +280,38 @@ export default function StaffAttendanceMonitorPage() {
   }, [selectedDate]);
 
   useEffect(() => {
+    setActiveTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
     void loadStats(selectedDate);
+  }, [loadStats, selectedDate]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/staff/leave-requests', { credentials: 'include', cache: 'no-store' })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const data = (await response.json().catch(() => ({}))) as { requests?: Array<{ status?: string }> };
+        if (!active || !Array.isArray(data.requests)) return;
+        setLeaveMetrics({
+          total: data.requests.length,
+          pending: data.requests.filter((item) => item.status === 'Menunggu').length,
+          approved: data.requests.filter((item) => item.status === 'Disetujui').length,
+          rejected: data.requests.filter((item) => item.status === 'Ditolak').length,
+        });
+      })
+      .catch(() => { /* fallback when section loads */ });
+    return () => { active = false; };
+  }, []);
+
+  const handleLeaveMetricsChange = useCallback((metrics: LeaveRequestMetrics) => {
+    setLeaveMetrics(metrics);
+  }, []);
+
+  const handleLeaveDecided = useCallback(async () => {
+    await loadStats(selectedDate);
+    setCalendarRefreshTrigger((count) => count + 1);
   }, [loadStats, selectedDate]);
 
   useEffect(() => {
@@ -261,10 +331,19 @@ export default function StaffAttendanceMonitorPage() {
   const selectedDateLabel = formatDisplayDate(selectedDate);
 
   function focusCalendarOnParticipant(participantUserId: string) {
+    setSelectedCalendarParticipantId(participantUserId);
     setCalendarFocus((current) => ({
       participantId: participantUserId,
       seq: (current?.seq ?? 0) + 1,
     }));
+  }
+
+  function toggleCalendarParticipantRow(participantUserId: string) {
+    if (selectedCalendarParticipantId === participantUserId) {
+      setSelectedCalendarParticipantId('');
+      return;
+    }
+    focusCalendarOnParticipant(participantUserId);
   }
 
   function openDetailModal(participant: TodayParticipant) {
@@ -284,8 +363,8 @@ export default function StaffAttendanceMonitorPage() {
     event.preventDefault();
     if (!editParticipant) return;
     if (form.attendanceMode === 'check_in' && form.status === 'hadir_telat') {
-      if (!form.lateMinutes || form.lateMinutes < 1) {
-        setSaveError('Menit keterlambatan wajib diisi (minimal 1 menit).');
+      if (!form.lateMinutes || form.lateMinutes < 1 || form.lateMinutes > MAX_LATE_DURATION_MINUTES) {
+        setSaveError('Durasi keterlambatan harus antara 1 menit sampai 12 jam (720 menit).');
         return;
       }
       if (!form.reason.trim()) {
@@ -370,13 +449,21 @@ export default function StaffAttendanceMonitorPage() {
   const checkedIn = stats?.checkedIn ?? 0;
   const participants = stats?.participants ?? 0;
   const progress = participants ? Math.min(100, Math.round((checkedIn / participants) * 100)) : 0;
+  const isPresensiTab = activeTab === 'presensi';
 
   return (
-    <UsersPageShell role="staff_presensi" eyebrow="STAFF PRESENSI / PANTAU PRESENSI" title="Pantau Presensi" description="Pantau status kehadiran peserta pada hari berjalan.">
+    <UsersPageShell
+      role="staff_presensi"
+      eyebrow={isPresensiTab ? 'STAFF PRESENSI / PANTAU PRESENSI' : 'STAFF PRESENSI / PENGAJUAN IZIN'}
+      title={isPresensiTab ? 'Pantau Presensi' : 'Pengajuan Izin'}
+      description={isPresensiTab
+        ? 'Pantau status kehadiran peserta pada hari berjalan.'
+        : 'Tinjau dan kelola pengajuan izin kehadiran peserta.'}
+    >
       <div className="staff-monitor-page">
         <section className="staff-monitor-heading">
           <div>
-            <h1>Absensi peserta hari ini</h1>
+            <h1>{isPresensiTab ? 'Absensi peserta hari ini' : 'Pengajuan izin peserta'}</h1>
           </div>
           {stats && (
             <span
@@ -399,11 +486,51 @@ export default function StaffAttendanceMonitorPage() {
 
         {error && <p className="dashboard-stats-note" role="alert">{error}. Coba muat ulang halaman.</p>}
 
-        <section className="staff-monitor-metrics" aria-label="Ringkasan presensi">
-          <article><span className="staff-monitor-icon staff-monitor-icon-navy"><MonitorIcon type="users" /></span><div><span>Peserta aktif</span><strong>{participants}</strong></div></article>
-          <article><span className="staff-monitor-icon staff-monitor-icon-teal"><MonitorIcon type="check" /></span><div><span>Sudah Absensi</span><strong>{checkedIn}</strong></div></article>
-          <article><span className="staff-monitor-icon staff-monitor-icon-red"><MonitorIcon type="clock" /></span><div><span>Belum Absensi</span><strong>{stats?.notPresent ?? 0}</strong></div></article>
+        <section className="staff-monitor-metrics" aria-label={isPresensiTab ? 'Ringkasan presensi' : 'Ringkasan pengajuan izin'}>
+          {isPresensiTab ? (
+            <>
+              <article><span className="staff-monitor-icon staff-monitor-icon-navy"><MonitorIcon type="users" /></span><div><span>Peserta aktif</span><strong>{participants}</strong></div></article>
+              <article><span className="staff-monitor-icon staff-monitor-icon-teal"><MonitorIcon type="check" /></span><div><span>Sudah Absensi</span><strong>{checkedIn}</strong></div></article>
+              <article><span className="staff-monitor-icon staff-monitor-icon-red"><MonitorIcon type="clock" /></span><div><span>Belum Absensi</span><strong>{stats?.notPresent ?? 0}</strong></div></article>
+            </>
+          ) : (
+            <>
+              <article><span className="staff-monitor-icon staff-monitor-icon-navy"><MonitorIcon type="users" /></span><div><span>Total pengajuan</span><strong>{leaveMetrics.total}</strong></div></article>
+              <article><span className="staff-monitor-icon staff-monitor-icon-red"><MonitorIcon type="clock" /></span><div><span>Menunggu ditinjau</span><strong>{leaveMetrics.pending}</strong></div></article>
+              <article><span className="staff-monitor-icon staff-monitor-icon-teal"><MonitorIcon type="check" /></span><div><span>Disetujui</span><strong>{leaveMetrics.approved}</strong></div></article>
+            </>
+          )}
         </section>
+
+        <div className={extStyles.tabBar} role="tablist" aria-label="Pantau presensi dan pengajuan izin">
+          <button
+            type="button"
+            role="tab"
+            id="tab-presensi"
+            aria-selected={isPresensiTab}
+            aria-controls="panel-presensi"
+            className={`${extStyles.tabButton} ${isPresensiTab ? extStyles.tabButtonActive : ''}`}
+            onClick={() => setActiveTab('presensi')}
+          >
+            <span>Pantau Presensi</span>
+            <span className={extStyles.tabBadge}>{participants}</span>
+          </button>
+          <button
+            type="button"
+            role="tab"
+            id="tab-izin"
+            aria-selected={!isPresensiTab}
+            aria-controls="panel-izin"
+            className={`${extStyles.tabButton} ${!isPresensiTab ? extStyles.tabButtonActive : ''}`}
+            onClick={() => setActiveTab('izin')}
+          >
+            <span>Pengajuan Izin</span>
+            <span className={extStyles.tabBadge}>{leaveMetrics.pending}</span>
+          </button>
+        </div>
+
+        {isPresensiTab ? (
+          <div id="panel-presensi" role="tabpanel" aria-labelledby="tab-presensi" className={extStyles.panelContent}>
 
         <section className="staff-dashboard-progress" aria-label="Progress presensi hari ini">
           <div className="staff-dashboard-progress-heading">
@@ -437,26 +564,22 @@ export default function StaffAttendanceMonitorPage() {
             </div>
 
             <div className="staff-monitor-toolbar">
-              <input
-                type="search"
-                aria-label="Cari peserta"
+              <SearchInput
+                ariaLabel="Cari peserta"
+                size="sm"
+                className="staff-monitor-search-input"
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(nextValue) => setSearchQuery(nextValue)}
                 placeholder="Cari nama peserta atau institusi..."
               />
-              <select
-                aria-label="Filter status presensi"
+              <SelectDropdown
+                ariaLabel="Filter status presensi"
+                size="sm"
+                className="staff-monitor-status-filter"
                 value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value as 'all' | TodayParticipantStatus)}
-              >
-                <option value="all">Semua status</option>
-                <option value="Hadir">Hadir</option>
-                <option value="Hadir (Telat)">Hadir (Telat)</option>
-                <option value="Izin">Izin</option>
-                <option value="Belum Presensi">Belum Presensi</option>
-                <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
-                <option value="Tidak Hadir">Tidak Hadir</option>
-              </select>
+                options={STATUS_FILTER_OPTIONS}
+                onChange={(nextValue) => setStatusFilter(nextValue)}
+              />
               <input
                 type="date"
                 aria-label="Pilih tanggal rekap presensi"
@@ -468,7 +591,7 @@ export default function StaffAttendanceMonitorPage() {
 
             <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-monitor-table-wrap">
               <div className="staff-participants-hscroll">
-                <table className="staff-participants-table staff-monitor-manage-table">
+                <table className={`staff-participants-table staff-monitor-manage-table ${extStyles.monitorTable}`}>
                   <thead>
                     <tr>
                       <th>Peserta</th>
@@ -479,54 +602,73 @@ export default function StaffAttendanceMonitorPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleParticipants.length ? visibleParticipants.map((participant) => (
-                      <tr key={participant.participant_user_id}>
-                        <td>
-                          <strong>{participant.name}</strong>
-                        </td>
-                        <td>
-                          <strong>{participant.institution_name}</strong>
-                          <small>{participant.program_type}</small>
-                        </td>
-                        <td>
-                          <span className={statusClass(participant.status)}>
-                            {formatStatusLabel(participant)}
-                          </span>
-                          {participant.status === 'Belum Presensi Pulang' && participant.is_late && (
-                            <small>Telat {participant.late_minutes} mnt</small>
-                          )}
-                          {participant.status === 'Tidak Hadir' && participant.check_in_at && (
-                            <small>Masuk tercatat · Tidak pulang</small>
-                          )}
-                        </td>
-                        <td>
-                          <strong>Masuk {formatClock(participant.check_in_at)}</strong>
-                          <small>Pulang {formatClock(participant.check_out_at)}</small>
-                        </td>
-                        <td>
-                          <div className="staff-participant-actions staff-monitor-link-actions">
-                            <button
-                              type="button"
-                              className="staff-action-icon-btn staff-action-detail-icon"
-                              onClick={() => openDetailModal(participant)}
-                              aria-label={`Detail presensi ${participant.name}`}
-                              title="Detail"
+                    {visibleParticipants.length ? visibleParticipants.map((participant) => {
+                      const isSelected = participant.participant_user_id === selectedCalendarParticipantId;
+                      return (
+                        <tr
+                          key={participant.participant_user_id}
+                          tabIndex={0}
+                          aria-selected={isSelected}
+                          className={`${extStyles.locationRowSelectable} ${isSelected ? extStyles.locationRowSelected : ''}`}
+                          onClick={() => toggleCalendarParticipantRow(participant.participant_user_id)}
+                          onKeyDown={(event) => {
+                            if (event.key === 'Enter' || event.key === ' ') {
+                              event.preventDefault();
+                              toggleCalendarParticipantRow(participant.participant_user_id);
+                            }
+                          }}
+                        >
+                          <td>
+                            <strong>{participant.name}</strong>
+                          </td>
+                          <td>
+                            <strong>{participant.institution_name}</strong>
+                            <small>{participant.program_type}</small>
+                          </td>
+                          <td>
+                            <span className={statusClass(participant.status)}>
+                              {formatStatusLabel(participant)}
+                            </span>
+                            {participant.status === 'Belum Presensi Pulang' && participant.is_late && (
+                              <small>Telat {participant.late_minutes} mnt</small>
+                            )}
+                            {participant.status === 'Tidak Hadir' && participant.check_in_at && (
+                              <small>Masuk tercatat · Tidak pulang</small>
+                            )}
+                          </td>
+                          <td>
+                            <strong>Masuk {formatClock(participant.check_in_at)}</strong>
+                            <small>Pulang {formatClock(participant.check_out_at)}</small>
+                          </td>
+                          <td>
+                            <div
+                              className="staff-participant-actions staff-monitor-link-actions"
+                              onClick={(event) => event.stopPropagation()}
+                              onKeyDown={(event) => event.stopPropagation()}
                             >
-                              <img src={searchIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
-                            </button>
-                            <button
-                              type="button"
-                              className="staff-action-icon-btn staff-action-edit-icon"
-                              onClick={() => openUpdateModal(participant)}
-                              aria-label={`Update presensi ${participant.name}`}
-                              title="Update"
-                            >
-                              <img src={editOrUpdateIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    )) : (
+                              <button
+                                type="button"
+                                className="staff-action-icon-btn staff-action-detail-icon"
+                                onClick={() => openDetailModal(participant)}
+                                aria-label={`Detail presensi ${participant.name}`}
+                                title="Detail"
+                              >
+                                <img src={searchIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
+                              </button>
+                              <button
+                                type="button"
+                                className="staff-action-icon-btn staff-action-edit-icon"
+                                onClick={() => openUpdateModal(participant)}
+                                aria-label={`Update presensi ${participant.name}`}
+                                title="Update"
+                              >
+                                <img src={editOrUpdateIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    }) : (
                       <tr>
                         <td className="staff-participants-empty" colSpan={5}>
                           {stats?.todayParticipants.length
@@ -570,11 +712,21 @@ export default function StaffAttendanceMonitorPage() {
         <AttendanceCalendarCard
           refreshTrigger={calendarRefreshTrigger}
           focusParticipant={calendarFocus}
+          onParticipantChange={setSelectedCalendarParticipantId}
           onAttendanceUpdated={(notice) => {
             void loadStats();
             if (notice) setFeedback(notice);
           }}
         />
+          </div>
+        ) : (
+          <div id="panel-izin" role="tabpanel" aria-labelledby="tab-izin" className={extStyles.panelContent}>
+            <PengajuanIzinSection
+              onMetricsChange={handleLeaveMetricsChange}
+              onLeaveDecided={handleLeaveDecided}
+            />
+          </div>
+        )}
       </div>
 
       {viewParticipant && (
@@ -761,26 +913,27 @@ export default function StaffAttendanceMonitorPage() {
 
                       {form.status === 'hadir_telat' && (
                         <>
-                          <label htmlFor="today-late-minutes">
-                            <span className="staff-form-label-row">
-                              Durasi telat (menit)<span className="staff-required-mark" aria-hidden="true">*</span>
-                            </span>
-                            <input
-                              id="today-late-minutes"
-                              required
-                              type="number"
-                              min={1}
-                              max={720}
-                              value={form.lateMinutes}
-                              onChange={(event) => {
-                                setSaveError('');
-                                setForm((current) => ({
-                                  ...current,
-                                  lateMinutes: Math.max(1, Math.min(720, Number(event.target.value) || 1)),
-                                }));
-                              }}
-                            />
-                          </label>
+                          <TimePickerDropdown
+                            id="today-late-minutes"
+                            label="Durasi telat (Jam & Menit)"
+                            required
+                            helperText="(maks. 12 jam)"
+                            className="staff-participant-dropdown-field"
+                            value={`${padTwoDigits(Math.floor(form.lateMinutes / 60))}:${padTwoDigits(form.lateMinutes % 60)}`}
+                            valueHint={`(${formatLateDurationLabel(form.lateMinutes)})`}
+                            minHour={0}
+                            maxHour={12}
+                            minTotalMinutes={1}
+                            maxTotalMinutes={MAX_LATE_DURATION_MINUTES}
+                            placement="up"
+                            ariaLabel={`Durasi telat ${formatLateDurationLabel(form.lateMinutes)}`}
+                            onChange={(nextValue) => {
+                              const [rawHours = '0', rawMinutes = '0'] = nextValue.split(':');
+                              const total = Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, Number(rawHours) * 60 + Number(rawMinutes)));
+                              setSaveError('');
+                              setForm((current) => ({ ...current, lateMinutes: total }));
+                            }}
+                          />
                           <label htmlFor="today-late-reason">
                             <span className="staff-form-label-row">
                               Keterangan keterlambatan<span className="staff-required-mark" aria-hidden="true">*</span>

@@ -8,6 +8,7 @@ import userIcon from '../assets/icons/user-sidebar.svg';
 import staffJadwal from '../assets/icons/STAFF-jadwal-dan-lokasi-sidebar.svg';
 import staffPantau from '../assets/icons/STAFF-pantau-presensi-sidebar.svg';
 import staffPengajuan from '../assets/icons/STAFF-pengajuan-izin-sidebar.svg';
+import staffPenilaian from '../assets/icons/STAFF-penilaian-peserta.png';
 import staffPeserta from '../assets/icons/STAFF-peserta-penempatan-sidebar.svg';
 import institutPendidikanIcon from '../assets/icons/institut-pendidikan-sidebar.png';
 import pesertaJadwalIcon from '../assets/icons/PESERTA-Jadwal.png';
@@ -17,7 +18,7 @@ import styles from '../styles/components-styles/Sidebar.module.css';
 
 export type UserRole = 'peserta' | 'staff_presensi';
 
-type IconName = 'Dashboard' | 'users' | 'institutPendidikan' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'jadwal' | 'pesertaPresensi' | 'pesertaJadwal' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan';
+type IconName = 'Dashboard' | 'users' | 'institutPendidikan' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'jadwal' | 'pesertaPresensi' | 'pesertaJadwal' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan' | 'staffPenilaian';
 type NavigationItem = { label: string; href: string; icon: IconName; aliases?: string[] };
 type SidebarProps = { currentPath: string; isOpen: boolean; onClose: () => void; role: UserRole; hideMobileBottomNav?: boolean };
 
@@ -83,6 +84,7 @@ function SidebarIcon({ name }: { name: IconName }) {
     staffPeserta: staffPeserta,
     staffJadwal: staffJadwal,
     staffPengajuan: staffPengajuan,
+    staffPenilaian,
   };
   const asset = iconAssets[name];
 
@@ -100,11 +102,10 @@ const navigationByRole: Record<UserRole, NavigationItem[]> = {
   ],
   staff_presensi: [
     { label: 'Dashboard', href: '/staff/dashboard', icon: 'Dashboard' },
-    { label: 'Pantau Presensi', href: '/staff/pantau-presensi', icon: 'staffPantau' },
-    { label: 'Peserta dan Penempatan', href: '/staff/peserta', icon: 'staffPeserta' },
-    { label: 'Data Institut Pendidikan', href: '/staff/institut-pendidikan', icon: 'institutPendidikan' },
+    { label: 'Pantau Presensi', href: '/staff/pantau-presensi', icon: 'staffPantau', aliases: ['/staff/izin-kehadiran'] },
+    { label: 'Peserta dan Penempatan', href: '/staff/peserta', icon: 'staffPeserta', aliases: ['/staff/institut-pendidikan'] },
     { label: 'Jadwal dan Lokasi', href: '/staff/jadwal-lokasi', icon: 'staffJadwal' },
-    { label: 'Pengajuan Izin', href: '/staff/izin-kehadiran', icon: 'staffPengajuan' },
+    { label: 'Penilaian Peserta', href: '/staff/penilaian', icon: 'staffPenilaian' },
   ],
 };
 

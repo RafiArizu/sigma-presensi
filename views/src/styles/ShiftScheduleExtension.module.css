@@ -551,34 +551,41 @@
   cursor: pointer;
 }
 
-.locationTableCard .locationTable tbody tr.locationRowSelectable td {
+.locationTableCard .locationTable tbody tr.locationRowSelectable td,
+.monitorTable tbody tr.locationRowSelectable td {
   transition: background-color 140ms ease, box-shadow 140ms ease;
 }
 
-.locationTableCard .locationTable tbody tr.locationRowSelectable:hover td {
+.locationTableCard .locationTable tbody tr.locationRowSelectable:hover td,
+.monitorTable tbody tr.locationRowSelectable:hover td {
   background: #edf4fd;
 }
 
-.locationTableCard .locationTable tbody tr.locationRowSelectable:active td {
+.locationTableCard .locationTable tbody tr.locationRowSelectable:active td,
+.monitorTable tbody tr.locationRowSelectable:active td {
   background: #dfeafa;
 }
 
-.locationTableCard .locationTable tbody tr.locationRowSelectable:focus-visible {
+.locationTableCard .locationTable tbody tr.locationRowSelectable:focus-visible,
+.monitorTable tbody tr.locationRowSelectable:focus-visible {
   outline: 3px solid rgba(44, 88, 162, .32);
   outline-offset: -3px;
 }
 
-.locationTableCard .locationTable tbody tr.locationRowSelected td {
+.locationTableCard .locationTable tbody tr.locationRowSelected td,
+.monitorTable tbody tr.locationRowSelected td {
   background: #dce8f8;
   border-top-color: rgba(36, 78, 150, .28);
   border-bottom-color: rgba(36, 78, 150, .28);
 }
 
-.locationTableCard .locationTable tbody tr.locationRowSelected:hover td {
+.locationTableCard .locationTable tbody tr.locationRowSelected:hover td,
+.monitorTable tbody tr.locationRowSelected:hover td {
   background: #d4e3f6;
 }
 
-.locationTableCard .locationTable tbody tr.locationRowSelected td:first-child {
+.locationTableCard .locationTable tbody tr.locationRowSelected td:first-child,
+.monitorTable tbody tr.locationRowSelected td:first-child {
   box-shadow: inset 4px 0 0 var(--sigma-navy);
 }
 

@@ -1,0 +1,214 @@
+import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import BlueScrollArea from './BlueScrollArea';
+import styles from '../styles/components-styles/SelectDropdown.module.css';
+
+export type SelectDropdownOption<T extends string = string> = {
+  value: T;
+  label: string;
+  description?: string;
+  disabled?: boolean;
+};
+
+export type SelectDropdownProps<T extends string = string> = {
+  id?: string;
+  label?: string;
+  required?: boolean;
+  ariaLabel?: string;
+  value: T;
+  options: readonly SelectDropdownOption<T>[];
+  onChange: (value: T) => void;
+  size?: 'sm' | 'md' | 'lg';
+  disabled?: boolean;
+  className?: string;
+};
+
+export default function SelectDropdown<T extends string = string>({
+  id,
+  label,
+  required = false,
+  ariaLabel,
+  value,
+  options,
+  onChange,
+  size = 'md',
+  disabled = false,
+  className = '',
+}: SelectDropdownProps<T>) {
+  const generatedId = useId();
+  const controlId = id ?? generatedId;
+  const listboxId = `${controlId}-listbox`;
+
+  const selectedIndex = useMemo(
+    () => Math.max(0, options.findIndex((option) => option.value === value)),
+    [options, value],
+  );
+  const selectedOption = options[selectedIndex] ?? options[0];
+
+  const [isOpen, setIsOpen] = useState(false);
+  const [highlightedIndex, setHighlightedIndex] = useState(selectedIndex);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  useEffect(() => {
+    setHighlightedIndex(selectedIndex);
+  }, [selectedIndex]);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+
+    function handleOutsideMouseDown(event: MouseEvent) {
+      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
+        setIsOpen(false);
+      }
+    }
+
+    document.addEventListener('mousedown', handleOutsideMouseDown);
+    return () => document.removeEventListener('mousedown', handleOutsideMouseDown);
+  }, [isOpen]);
+
+  function findNextEnabledIndex(startIndex: number, step: 1 | -1): number {
+    if (!options.length) return 0;
+    for (let offset = 1; offset <= options.length; offset += 1) {
+      const candidate = (startIndex + offset * step + options.length) % options.length;
+      if (!options[candidate]?.disabled) return candidate;
+    }
+    return startIndex;
+  }
+
+  function selectOption(option: SelectDropdownOption<T>) {
+    if (option.disabled) return;
+    setIsOpen(false);
+    onChange(option.value);
+    triggerRef.current?.focus();
+  }
+
+  function handleKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (disabled || !options.length) return;
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      if (!isOpen) {
+        setIsOpen(true);
+        setHighlightedIndex(selectedIndex);
+        return;
+      }
+      setHighlightedIndex((current) => findNextEnabledIndex(current, 1));
+      return;
+    }
+
+    if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      if (!isOpen) {
+        setIsOpen(true);
+        setHighlightedIndex(selectedIndex);
+        return;
+      }
+      setHighlightedIndex((current) => findNextEnabledIndex(current, -1));
+      return;
+    }
+
+    if (event.key === 'Enter' || event.key === ' ') {
+      if (isOpen && options[highlightedIndex]) {
+        event.preventDefault();
+        selectOption(options[highlightedIndex]);
+      }
+      return;
+    }
+
+    if (event.key === 'Escape' && isOpen) {
+      event.preventDefault();
+      event.stopPropagation();
+      setIsOpen(false);
+      triggerRef.current?.focus();
+    }
+  }
+
+  const sizeClass = size === 'sm' ? styles.sizeSm : size === 'lg' ? styles.sizeLg : styles.sizeMd;
+
+  return (
+    <div className={`${styles.field} ${className}`.trim()}>
+      {label && (
+        <label htmlFor={controlId} className={`staff-form-label-row ${styles.fieldLabel}`}>
+          {label}
+          {required && <span className="staff-required-mark" aria-hidden="true">*</span>}
+        </label>
+      )}
+
+      <div className={styles.wrapper} ref={containerRef}>
+        <button
+          id={controlId}
+          ref={triggerRef}
+          type="button"
+          role="combobox"
+          aria-expanded={isOpen}
+          aria-haspopup="listbox"
+          aria-controls={listboxId}
+          aria-label={ariaLabel ?? label}
+          disabled={disabled}
+          className={`${styles.trigger} ${sizeClass} ${isOpen ? styles.triggerOpen : ''}`.trim()}
+          onClick={() => {
+            if (disabled) return;
+            setIsOpen((current) => {
+              if (!current) setHighlightedIndex(selectedIndex);
+              return !current;
+            });
+          }}
+          onKeyDown={handleKeyDown}
+        >
+          <span className={styles.triggerText}>{selectedOption?.label ?? ''}</span>
+          <span className={styles.chevronWrap} aria-hidden="true">
+            <svg
+              className={`${styles.chevronGlyph} ${isOpen ? styles.chevronOpen : ''}`.trim()}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+        </button>
+
+        {isOpen && (
+          <BlueScrollArea className={styles.menu}>
+            <ul
+              id={listboxId}
+              role="listbox"
+              aria-label={ariaLabel ?? label ?? 'Pilihan status'}
+              className={styles.menuList}
+            >
+              {options.map((option, index) => {
+                const isSelected = option.value === value;
+                const isHighlighted = index === highlightedIndex;
+                return (
+                  <li key={option.value} role="option" aria-selected={isSelected}>
+                    <button
+                      type="button"
+                      disabled={option.disabled}
+                      className={`${styles.option} ${isSelected ? styles.optionSelected : ''} ${isHighlighted ? styles.optionHighlighted : ''}`.trim()}
+                      onMouseEnter={() => setHighlightedIndex(index)}
+                      onMouseDown={(event) => {
+                        event.preventDefault();
+                        selectOption(option);
+                      }}
+                    >
+                      <span className={styles.optionText}>
+                        <span className={styles.optionLabel}>{option.label}</span>
+                        {option.description && (
+                          <small className={styles.optionDescription}>{option.description}</small>
+                        )}
+                      </span>
+                      {isSelected && <span className={styles.checkMark} aria-hidden="true">✓</span>}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </BlueScrollArea>
+        )}
+      </div>
+    </div>
+  );
+}

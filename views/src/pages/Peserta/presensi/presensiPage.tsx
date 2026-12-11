@@ -59,6 +59,7 @@ type PresensiOverview = {
     status: string;
     is_open_today: boolean;
     check_in_window_open?: boolean;
+    check_in_window_status?: 'open' | 'not_open' | 'closed';
     active_shift: ShiftInfo | null;
     check_in_at: string | null;
     check_out_at: string | null;
@@ -207,6 +208,22 @@ function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
 
   if (status === 'Belum Presensi' && data.today.is_open_today) {
     if (data.today.check_in_window_open === false) {
+      if (data.today.check_in_window_status === 'closed') {
+        const endTime = data.today.active_shift?.end_shift
+          ? `${data.today.active_shift.end_shift.slice(0, 5)} WIB`
+          : 'jam pulang shift aktif';
+        return {
+          tone: 'danger',
+          icon: 'warning',
+          title: 'Presensi masuk hari ini sudah ditutup',
+          subtitle: (
+            <>
+              Batas presensi masuk berakhir pukul <span className={styles.cameraPromptTime}>{endTime}</span> sesuai jam pulang shift.
+            </>
+          ),
+          mode: 'static',
+        };
+      }
       const openTime = data.today.active_shift?.check_in_open_time
         ? `${data.today.active_shift.check_in_open_time.slice(0, 5)} WIB`
         : data.today.active_shift?.start_shift

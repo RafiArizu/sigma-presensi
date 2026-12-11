@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
+import { PESERTA_DIVISI_VALUES } from '../../db/schema/schema.js';
 import { normalizeIndonesianMobilePhone } from '../../services/phone.js';
 import { runDailyAttendanceCycle } from '../../services/DailyWorkSession.service.js';
 import { createStaffParticipant, findStaffParticipant, listStaffParticipants, removeStaffParticipant, updateStaffParticipant } from '../../services/StaffParticipant.service.js';
@@ -22,6 +23,11 @@ const participantBaseSchema = z.object({
   phone: indonesianMobileSchema,
   institutionType: z.enum(['Sekolah', 'Perguruan Tinggi']),
   institutionName: z.string().trim().min(2).max(200),
+  jurusan: z.string().trim().max(150, 'Jurusan maksimal 150 karakter').nullish(),
+  divisi: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : typeof value === 'string' ? value.trim() : value),
+    z.enum(PESERTA_DIVISI_VALUES, { message: 'Pilihan divisi tidak valid' }).nullish(),
+  ),
   programType: z.enum(['PKL', 'Magang/Kerja Praktik']),
   startDate: z.string().date(),
   endDate: z.string().date(),
@@ -44,6 +50,8 @@ function firstValidationMessage(error: z.ZodError): string {
   const flattened = error.flatten().fieldErrors as Record<string, string[] | undefined>;
   if (flattened.email?.[0]) return flattened.email[0];
   if (flattened.phone?.[0]) return flattened.phone[0];
+  if (flattened.jurusan?.[0]) return flattened.jurusan[0];
+  if (flattened.divisi?.[0]) return flattened.divisi[0];
   return 'Data peserta tidak valid';
 }
 

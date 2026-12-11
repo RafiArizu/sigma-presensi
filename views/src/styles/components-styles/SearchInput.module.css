@@ -1,0 +1,121 @@
+.field {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  color: var(--sigma-navy);
+  font-size: .64rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+}
+
+.fieldLabel {
+  text-transform: uppercase;
+}
+
+.shell {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--sigma-border-sub);
+  background: var(--sigma-background);
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.sizeMd {
+  min-height: 44px;
+  padding: 0 10px 0 12px;
+  border-radius: 8px;
+}
+
+.sizeSm {
+  min-height: 36px;
+  padding: 0 8px 0 10px;
+  border-radius: 7px;
+}
+
+.shell:focus-within {
+  border-color: var(--sigma-navy);
+  background: #ffffff;
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.shellDisabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 16px;
+  color: var(--sigma-navy);
+  opacity: .75;
+}
+
+.sizeSm .icon {
+  width: 15px;
+  height: 15px;
+  flex-basis: 15px;
+}
+
+.field .shell .input,
+.field .shell .input:focus,
+.field .shell .input:focus-visible {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  outline: none !important;
+  color: var(--sigma-text-card) !important;
+  font: inherit;
+  font-weight: 500;
+  letter-spacing: .02em;
+}
+
+.field .sizeMd .input {
+  font-size: .76rem !important;
+}
+
+.field .sizeSm .input {
+  font-size: .72rem !important;
+}
+
+.field .shell .input::placeholder {
+  color: #6b7b95;
+}
+
+.field .shell .input:disabled {
+  cursor: not-allowed;
+}
+
+.clearButton {
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sigma-navy);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.clearButton:hover {
+  background: rgba(36, 78, 150, .1);
+}
+
+.clearIcon {
+  width: 14px;
+  height: 14px;
+}

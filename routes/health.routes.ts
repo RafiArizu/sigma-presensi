@@ -6,7 +6,14 @@ import {
   quickAttendanceChallengeController,
   quickAttendanceSubmitController,
 } from '../controllers/auth/QuickAttendance.controller.js';
-import { staffAttendancePhotoController, staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
+import { staffDashboardStatsController, staffAttendancePhotoController, staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
+import {
+  staffEvaluationCreateController,
+  staffEvaluationDeleteController,
+  staffEvaluationsListController,
+  staffEvaluationSuggestController,
+  staffEvaluationUpdateController,
+} from '../controllers/staff/StaffEvaluation.controller.js';
 import { staffAttendanceCalendarController } from '../controllers/staff/StaffAttendanceCalendar.controller.js';
 import { staffLeaveDocumentController, staffLeaveListController, staffLeaveUpdateController } from '../controllers/staff/StaffLeave.controller.js';
 import { staffNotificationsController } from '../controllers/staff/StaffNotifications.controller.js';
@@ -88,6 +95,11 @@ healthRouter.get('/staff/institutions', ...staffOnly, staffInstitutPendidikanCon
 healthRouter.post('/staff/institutions', ...staffOnly, staffInstitutPendidikanController.create);
 healthRouter.put('/staff/institutions/:id', ...staffOnly, staffInstitutPendidikanController.update);
 healthRouter.delete('/staff/institutions/:id', ...staffOnly, staffInstitutPendidikanController.remove);
+healthRouter.get('/staff/evaluations', ...staffOnly, staffEvaluationsListController);
+healthRouter.get('/staff/evaluations/suggest', ...staffOnly, staffEvaluationSuggestController);
+healthRouter.post('/staff/evaluations', ...staffOnly, staffEvaluationCreateController);
+healthRouter.put('/staff/evaluations/:id', ...staffOnly, staffEvaluationUpdateController);
+healthRouter.delete('/staff/evaluations/:id', ...staffOnly, staffEvaluationDeleteController);
 healthRouter.get('/staff/profile', ...staffOnly, staffProfileGetController);
 healthRouter.patch('/staff/profile', ...staffOnly, staffProfileUpdateController);
 healthRouter.post('/staff/profile/password', ...staffOnly, staffPasswordChangeController);
