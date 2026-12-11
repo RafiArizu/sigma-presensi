@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
@@ -12,9 +12,10 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { deletePrivateDocument, parseValidatedDocumentDataUrl, savePrivateDocument } from '../adapters/privateDocumentStorage.js';
-import { jakartaToday } from './accountCredentials.js';
+import { DEFAULT_ACCOUNT_PASSWORD, jakartaToday } from './accountCredentials.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { normalizeIndonesianMobilePhone } from './phone.js';
+import { revokeUserExpressSessions } from './StaffAccountAdmin.service.js';
 
 export type ParticipantLeaveType = 'Izin' | 'Sakit';
 
@@ -437,9 +438,10 @@ export async function updateParticipantLeaveRequest(input: {
   }
 }
 
-export async function updateParticipantPhone(input: {
+export async function updateParticipantProfile(input: {
   participantUserId: number;
   phone: string;
+  email?: string;
 }) {
   const normalizedPhone = normalizeIndonesianMobilePhone(input.phone);
   if (!normalizedPhone) {
@@ -449,9 +451,21 @@ export async function updateParticipantPhone(input: {
     });
   }
 
+  let normalizedEmail: string | undefined;
+  if (input.email !== undefined) {
+    const trimmedEmail = input.email.trim();
+    if (!trimmedEmail || trimmedEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      throw Object.assign(new Error('INVALID_EMAIL'), {
+        code: 'INVALID_EMAIL',
+        message: 'Format email tidak valid.',
+      });
+    }
+    normalizedEmail = trimmedEmail;
+  }
+
   return db.transaction(async (tx) => {
     const participantRows = await tx
-      .select({ id: peserta.id })
+      .select({ id: peserta.id, currentEmail: users.email })
       .from(peserta)
       .innerJoin(users, eq(users.id, peserta.userId))
       .where(and(
@@ -462,7 +476,26 @@ export async function updateParticipantPhone(input: {
       ))
       .limit(1);
 
-    if (!participantRows[0]) return null;
+    const participantRow = participantRows[0];
+    if (!participantRow) return null;
+
+    if (normalizedEmail !== undefined) {
+      const duplicateRows = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(
+          sql`lower(${users.email}) = lower(${normalizedEmail})`,
+          ne(users.id, input.participantUserId),
+        ))
+        .limit(1);
+
+      if (duplicateRows[0]) {
+        throw Object.assign(new Error('EMAIL_ALREADY_USED'), {
+          code: 'EMAIL_ALREADY_USED',
+          message: 'Email sudah digunakan oleh akun lain.',
+        });
+      }
+    }
 
     await tx
       .update(peserta)
@@ -471,28 +504,53 @@ export async function updateParticipantPhone(input: {
 
     await tx
       .update(users)
-      .set({ noTelp: normalizedPhone, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+      .set({
+        noTelp: normalizedPhone,
+        ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+        updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+      })
       .where(eq(users.id, input.participantUserId));
 
     await tx.insert(auditEvents).values({
       actorUserId: input.participantUserId,
       authorityScope: 'peserta',
-      action: 'participant_phone_updated',
+      action: normalizedEmail !== undefined ? 'participant_profile_updated' : 'participant_phone_updated',
       entityType: 'peserta',
       entityId: String(input.participantUserId),
       requestId: crypto.randomUUID(),
-      safeChanges: { updatedOn: jakartaToday() },
+      safeChanges: {
+        updatedOn: jakartaToday(),
+        ...(normalizedEmail !== undefined && normalizedEmail !== participantRow.currentEmail ? { emailChanged: true } : {}),
+      },
     });
 
-    return { no_telp: normalizedPhone };
+    return {
+      no_telp: normalizedPhone,
+      email: normalizedEmail ?? participantRow.currentEmail,
+    };
   });
+}
+
+export async function updateParticipantPhone(input: {
+  participantUserId: number;
+  phone: string;
+}) {
+  return updateParticipantProfile(input);
 }
 
 export async function changeParticipantPassword(input: {
   participantUserId: number;
-  currentPassword: string;
+  currentPassword?: string;
   newPassword: string;
+  currentSessionId?: string;
 }) {
+  if (input.newPassword.length < 8 || !/\d/.test(input.newPassword) || !/[^A-Za-z0-9\s]/.test(input.newPassword)) {
+    throw Object.assign(new Error('WEAK_PASSWORD'), {
+      code: 'WEAK_PASSWORD',
+      message: 'Password baru wajib minimal 8 karakter dengan kombinasi angka dan karakter unik (seperti *, #, !, @).',
+    });
+  }
+
   const userRows = await db
     .select({
       id: users.id,
@@ -510,36 +568,66 @@ export async function changeParticipantPassword(input: {
   const user = userRows[0];
   if (!user || user.status !== 'active') return null;
 
-  const isCurrentValid = user.passwordHash ? await verifyPassword(user.passwordHash, input.currentPassword) : false;
-  if (!isCurrentValid) {
-    throw Object.assign(new Error('INVALID_CURRENT_PASSWORD'), {
-      code: 'INVALID_CURRENT_PASSWORD',
-      message: 'Password saat ini tidak sesuai.',
-    });
-  }
+  const usingDefaultPassword = user.passwordHash
+    ? await verifyPassword(user.passwordHash, DEFAULT_ACCOUNT_PASSWORD)
+    : false;
+  const providedCurrent = input.currentPassword && input.currentPassword.length > 0
+    ? input.currentPassword
+    : undefined;
 
-  if (input.currentPassword === input.newPassword) {
-    throw Object.assign(new Error('SAME_PASSWORD'), {
-      code: 'SAME_PASSWORD',
-      message: 'Password baru tidak boleh sama dengan password saat ini.',
-    });
+  if (usingDefaultPassword && !providedCurrent) {
+    if (input.newPassword === DEFAULT_ACCOUNT_PASSWORD) {
+      throw Object.assign(new Error('SAME_PASSWORD'), {
+        code: 'SAME_PASSWORD',
+        message: 'Password baru tidak boleh sama dengan password default.',
+      });
+    }
+  } else {
+    if (!providedCurrent) {
+      throw Object.assign(new Error('INVALID_CURRENT_PASSWORD'), {
+        code: 'INVALID_CURRENT_PASSWORD',
+        message: 'Password saat ini wajib diisi.',
+      });
+    }
+
+    const isCurrentValid = user.passwordHash ? await verifyPassword(user.passwordHash, providedCurrent) : false;
+    if (!isCurrentValid) {
+      throw Object.assign(new Error('INVALID_CURRENT_PASSWORD'), {
+        code: 'INVALID_CURRENT_PASSWORD',
+        message: 'Password saat ini tidak sesuai.',
+      });
+    }
+
+    if (providedCurrent === input.newPassword) {
+      throw Object.assign(new Error('SAME_PASSWORD'), {
+        code: 'SAME_PASSWORD',
+        message: 'Password baru tidak boleh sama dengan password saat ini.',
+      });
+    }
   }
 
   const nextHash = await hashPassword(input.newPassword);
-  await db
-    .update(users)
-    .set({ passwordHash: nextHash, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
-    .where(eq(users.id, user.id));
+  await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({ passwordHash: nextHash, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+      .where(eq(users.id, user.id));
 
-  await db.insert(auditEvents).values({
-    actorUserId: input.participantUserId,
-    authorityScope: 'peserta',
-    action: 'participant_password_changed',
-    entityType: 'user',
-    entityId: String(user.id),
-    requestId: crypto.randomUUID(),
-    safeChanges: { updatedOn: jakartaToday() },
+    await tx.insert(auditEvents).values({
+      actorUserId: input.participantUserId,
+      authorityScope: 'peserta',
+      action: 'participant_password_changed',
+      entityType: 'user',
+      entityId: String(user.id),
+      requestId: crypto.randomUUID(),
+      safeChanges: {
+        updatedOn: jakartaToday(),
+        firstTimeChange: usingDefaultPassword,
+      },
+    });
   });
+
+  await revokeUserExpressSessions(user.id, input.currentSessionId);
 
   return { changed: true };
 }

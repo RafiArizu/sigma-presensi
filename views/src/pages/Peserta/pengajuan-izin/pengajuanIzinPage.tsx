@@ -450,7 +450,7 @@ export default function PesertaPengajuanIzinPage() {
         <section className={styles.mainGrid}>
           <article className={styles.card}>
             <div>
-              <p className={styles.formKicker}>Pengajuan Izin</p>
+              <p className={styles.kicker}>PENGAJUAN IZIN</p>
               <h2 className={styles.cardTitle}>Ajukan Izin atau Sakit</h2>
             </div>
 

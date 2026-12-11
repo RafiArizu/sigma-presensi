@@ -10,12 +10,14 @@ import staffPantau from '../assets/icons/STAFF-pantau-presensi-sidebar.svg';
 import staffPengajuan from '../assets/icons/STAFF-pengajuan-izin-sidebar.svg';
 import staffPeserta from '../assets/icons/STAFF-peserta-penempatan-sidebar.svg';
 import institutPendidikanIcon from '../assets/icons/institut-pendidikan-sidebar.png';
+import pesertaJadwalIcon from '../assets/icons/PESERTA-Jadwal.png';
+import pesertaPresensiIcon from '../assets/icons/PESERTA-presensi.svg';
 
-import styles from '../styles/Sidebar.module.css';
+import styles from '../styles/components-styles/Sidebar.module.css';
 
 export type UserRole = 'peserta' | 'staff_presensi';
 
-type IconName = 'Dashboard' | 'users' | 'institutPendidikan' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'jadwal' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan';
+type IconName = 'Dashboard' | 'users' | 'institutPendidikan' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'jadwal' | 'pesertaPresensi' | 'pesertaJadwal' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan';
 type NavigationItem = { label: string; href: string; icon: IconName; aliases?: string[] };
 type SidebarProps = { currentPath: string; isOpen: boolean; onClose: () => void; role: UserRole; hideMobileBottomNav?: boolean };
 
@@ -32,14 +34,16 @@ function JadwalIcon({ className }: { className: string }) {
 }
 
 function MobileBottomNavIcon({ name }: { name: IconName }) {
-  if (name === 'jadwal') {
+  if (name === 'jadwal' || name === 'pesertaJadwal') {
     return <JadwalIcon className={styles.mobileNavSvg} />;
   }
 
   const paths: Partial<Record<IconName, string>> = {
     Dashboard: 'M4 10.5 12 4l8 6.5v8.25a1.25 1.25 0 0 1-1.25 1.25h-4.5v-5h-4.5v5h-4.5A1.25 1.25 0 0 1 4 18.75V10.5Z',
     clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Zm0 4v5l3.5 2',
+    pesertaPresensi: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Zm0 4v5l3.5 2',
     request: 'M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v14A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5Zm3 4h6m-6 4h6m-6 4h3',
+    staffPengajuan: 'M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v14A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5Zm3 4h6m-6 4h6m-6 4h3',
   };
 
   return (
@@ -66,7 +70,20 @@ function SidebarIcon({ name }: { name: IconName }) {
 
   };
 
-  const iconAssets: Partial<Record<IconName, string>> = { Dashboard: homeIcon, users: userIcon, institutPendidikan: institutPendidikanIcon, data: folderIcon, settings: settingsIcon, logout: logoutIcon, staffPantau: staffPantau, staffPeserta: staffPeserta, staffJadwal: staffJadwal, staffPengajuan: staffPengajuan };
+  const iconAssets: Partial<Record<IconName, string>> = {
+    Dashboard: homeIcon,
+    users: userIcon,
+    institutPendidikan: institutPendidikanIcon,
+    data: folderIcon,
+    settings: settingsIcon,
+    logout: logoutIcon,
+    pesertaPresensi: pesertaPresensiIcon,
+    pesertaJadwal: pesertaJadwalIcon,
+    staffPantau: staffPantau,
+    staffPeserta: staffPeserta,
+    staffJadwal: staffJadwal,
+    staffPengajuan: staffPengajuan,
+  };
   const asset = iconAssets[name];
 
   if (asset) return <img className={styles.navIconImage} src={asset} alt="" aria-hidden="true" />;
@@ -77,9 +94,9 @@ function SidebarIcon({ name }: { name: IconName }) {
 const navigationByRole: Record<UserRole, NavigationItem[]> = {
   peserta: [
     { label: 'Home', href: '/peserta/dashboard', icon: 'Dashboard', aliases: ['/peserta/home'] },
-    { label: 'Presensi', href: '/peserta/presensi', icon: 'clock', aliases: ['/peserta/riwayat', '/peserta/kamera-presensi'] },
-    { label: 'Pengajuan Izin', href: '/peserta/pengajuan-izin', icon: 'request', aliases: ['/peserta/izin'] },
-    { label: 'Jadwal', href: '/peserta/jadwal', icon: 'jadwal' },
+    { label: 'Presensi', href: '/peserta/presensi', icon: 'pesertaPresensi', aliases: ['/peserta/riwayat', '/peserta/kamera-presensi'] },
+    { label: 'Pengajuan Izin', href: '/peserta/pengajuan-izin', icon: 'staffPengajuan', aliases: ['/peserta/izin'] },
+    { label: 'Jadwal', href: '/peserta/jadwal', icon: 'pesertaJadwal' },
   ],
   staff_presensi: [
     { label: 'Dashboard', href: '/staff/dashboard', icon: 'Dashboard' },

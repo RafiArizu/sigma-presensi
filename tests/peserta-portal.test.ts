@@ -78,6 +78,37 @@ describe('Peserta private photo adapter & controller validation', () => {
     expect((res.payload as { code: string }).code).toBe('INVALID_PASSWORD_INPUT');
   });
 
+  it('rejects weak password without number and unique character in peserta password controller', async () => {
+    const req = {
+      session: { userId: '10' },
+      body: { newPassword: 'PasswordTanpaSimbol', confirmPassword: 'PasswordTanpaSimbol' },
+    } as never;
+    const res = createMockResponse();
+
+    await pesertaPasswordChangeController(req, res as never, (() => undefined) as never);
+    expect(res.statusCode).toBe(400);
+    expect((res.payload as { code: string }).code).toBe('INVALID_PASSWORD_INPUT');
+  });
+
+  it('allows first-time password change without currentPassword and forwards sessionID to revoke older sessions', async () => {
+    const changeSpy = vi.spyOn(pesertaLeaveService, 'changeParticipantPassword').mockResolvedValue({ changed: true });
+    const req = {
+      session: { userId: '10' },
+      sessionID: 'sess-current-123',
+      body: { newPassword: 'PasswordBaru123#', confirmPassword: 'PasswordBaru123#' },
+    } as never;
+    const res = createMockResponse();
+
+    await pesertaPasswordChangeController(req, res as never, (() => undefined) as never);
+    expect(res.statusCode).toBe(200);
+    expect(changeSpy).toHaveBeenCalledWith({
+      participantUserId: 10,
+      newPassword: 'PasswordBaru123#',
+      currentSessionId: 'sess-current-123',
+    });
+    expect(res.payload).toEqual({ changed: true });
+  });
+
   it('rejects missing photo or coordinates in peserta check-in controller', async () => {
     const req = {
       session: { userId: '10' },
@@ -235,6 +266,37 @@ describe('Peserta private photo adapter & controller validation', () => {
       type: 'Sakit',
       reason: 'Demam tinggi surat dokter menyusul',
       removeAttachment: true,
+    });
+  });
+
+  it('rejects invalid email and forwards email + phone in peserta profile update controller', async () => {
+    const invalidEmailRes = createMockResponse();
+    await pesertaProfileUpdateController({
+      session: { userId: '10' },
+      body: { email: 'bukan-email', phone: '081234567890' },
+    } as never, invalidEmailRes as never, (() => undefined) as never);
+    expect(invalidEmailRes.statusCode).toBe(400);
+    expect((invalidEmailRes.payload as { code: string }).code).toBe('INVALID_EMAIL_INPUT');
+
+    const updateSpy = vi.spyOn(pesertaLeaveService, 'updateParticipantProfile').mockResolvedValue({
+      no_telp: '+6281234567890',
+      email: 'baru@example.com',
+    });
+
+    const okRes = createMockResponse();
+    await pesertaProfileUpdateController({
+      session: { userId: '10' },
+      body: { email: 'baru@example.com', phone: '081234567890' },
+    } as never, okRes as never, (() => undefined) as never);
+    expect(okRes.statusCode).toBe(200);
+    expect(updateSpy).toHaveBeenCalledWith({
+      participantUserId: 10,
+      phone: '081234567890',
+      email: 'baru@example.com',
+    });
+    expect(okRes.payload).toEqual({
+      no_telp: '+6281234567890',
+      email: 'baru@example.com',
     });
   });
 

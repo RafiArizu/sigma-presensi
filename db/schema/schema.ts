@@ -536,7 +536,10 @@ export const shiftsInSigmaPresensi = sigmaPresensi.table("shifts", {
 	locationId: bigint("location_id", { mode: "number" }).notNull(),
 	startShift: time("start_shift").notNull(),
 	endShift: time("end_shift").notNull(),
+	checkInOpenTime: time("check_in_open_time").default('07:00:00').notNull(),
 	hari: text().array().notNull().default(sql`ARRAY['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']::text[]`),
+	lateToleranceHours: integer("late_tolerance_hours").default(0).notNull(),
+	lateToleranceMinute: integer("late_tolerance_minute").default(5).notNull(),
 	lateToleranceMinutes: integer("late_tolerance_minutes").default(5).notNull(),
 	allowCheckoutOutsideRadius: boolean("allow_checkout_outside_radius").default(true).notNull(),
 	status: recordStatusInSigmaPresensi().default('Aktif').notNull(),
@@ -556,8 +559,12 @@ export const shiftsInSigmaPresensi = sigmaPresensi.table("shifts", {
 		name: "fk_shifts_location"
 	}),
 	check("shifts_time_check", sql`end_shift > start_shift`),
+	check("shifts_check_in_open_time_check", sql`check_in_open_time <= start_shift`),
 	check("shifts_hari_check", sql`((cardinality(hari) >= 1) AND (hari <@ ARRAY['Senin'::text, 'Selasa'::text, 'Rabu'::text, 'Kamis'::text, 'Jumat'::text, 'Sabtu'::text]))`),
 	check("shifts_late_tolerance_check", sql`(late_tolerance_minutes >= 0) AND (late_tolerance_minutes <= 180)`),
+	check("shifts_late_tolerance_hours_check", sql`(late_tolerance_hours >= 0) AND (late_tolerance_hours <= 3)`),
+	check("shifts_late_tolerance_minute_check", sql`(late_tolerance_minute >= 0) AND (late_tolerance_minute <= 59)`),
+	check("shifts_late_tolerance_sync_check", sql`late_tolerance_minutes = ((late_tolerance_hours * 60) + late_tolerance_minute)`),
 ]);
 
 export const shiftParticipantsInSigmaPresensi = sigmaPresensi.table("shift_participants", {

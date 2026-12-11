@@ -14,6 +14,7 @@ import {
   buildShiftPolicySnapshot,
   calculateDistanceMeters,
   evaluateCheckInLateness,
+  evaluateCheckInWindow,
   evaluateCheckOutWindow,
   evaluateVerificationLocation,
   validateLateCheckInReason,
@@ -62,6 +63,36 @@ describe('Attendance late check-in & check-out outside radius policy', () => {
       normalizedReason: 'Ban bocor di jalan',
     });
     expect(validateLateCheckInReason(false, '')).toEqual({ valid: true, normalizedReason: null });
+  });
+
+  it('blocks check_in before checkInOpenTime and allows from exact checkInOpenTime WIB onward', () => {
+    expect(evaluateCheckInWindow({
+      checkInAt: '2026-12-07T06:59:59+07:00',
+      workDate: '2026-12-07',
+      checkInOpenTime: '07:00:00',
+      startShift: '08:00:00',
+    })).toMatchObject({ allowed: false, code: 'CHECKIN_WINDOW_NOT_OPEN', openTimeLabel: '07:00' });
+
+    expect(evaluateCheckInWindow({
+      checkInAt: '2026-12-07T07:00:00+07:00',
+      workDate: '2026-12-07',
+      checkInOpenTime: '07:00:00',
+      startShift: '08:00:00',
+    })).toEqual({ allowed: true, openTimeLabel: '07:00' });
+
+    expect(evaluateCheckInWindow({
+      checkInAt: '2026-12-07T07:30:00+07:00',
+      workDate: '2026-12-07',
+      checkInOpenTime: '07:00:00',
+      startShift: '08:00:00',
+    })).toEqual({ allowed: true, openTimeLabel: '07:00' });
+
+    expect(evaluateCheckInWindow({
+      checkInAt: '2026-12-07T07:59:59+07:00',
+      workDate: '2026-12-07',
+      checkInOpenTime: null,
+      startShift: '08:00:00',
+    })).toMatchObject({ allowed: false, code: 'CHECKIN_WINDOW_NOT_OPEN', openTimeLabel: '08:00' });
   });
 
   it('blocks check_out before endShift and allows from exact endShift WIB onward', () => {

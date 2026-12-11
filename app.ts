@@ -43,6 +43,7 @@ app.use(session({
 
 app.use('/api', requireSameOrigin);
 app.use('/api/auth/login', loginRateLimiter);
+app.use('/api/auth/quick-attendance/challenge', loginRateLimiter);
 app.use('/api', healthRouter);
 app.use((_request, response) => response.status(404).json({ code: 'NOT_FOUND', message: 'Route tidak ditemukan' }));
 app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {

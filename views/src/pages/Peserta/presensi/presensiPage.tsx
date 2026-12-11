@@ -7,6 +7,7 @@ import styles from '../../../styles/PresensiPage.module.css';
 type ShiftInfo = {
   shift_id: string;
   nama_shift: string;
+  check_in_open_time?: string;
   start_shift: string;
   end_shift: string;
   hari: string[];
@@ -57,6 +58,7 @@ type PresensiOverview = {
     work_date: string;
     status: string;
     is_open_today: boolean;
+    check_in_window_open?: boolean;
     active_shift: ShiftInfo | null;
     check_in_at: string | null;
     check_out_at: string | null;
@@ -204,6 +206,25 @@ function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
   }
 
   if (status === 'Belum Presensi' && data.today.is_open_today) {
+    if (data.today.check_in_window_open === false) {
+      const openTime = data.today.active_shift?.check_in_open_time
+        ? `${data.today.active_shift.check_in_open_time.slice(0, 5)} WIB`
+        : data.today.active_shift?.start_shift
+          ? `${data.today.active_shift.start_shift.slice(0, 5)} WIB`
+          : 'jam buka shift aktif';
+      return {
+        tone: 'muted',
+        icon: 'camera',
+        title: 'Presensi masuk belum dibuka',
+        subtitle: (
+          <>
+            Presensi masuk dibuka pukul <span className={styles.cameraPromptTime}>{openTime}</span>. Anda dapat melakukan pemotretan wajah setelah jam buka presensi.
+          </>
+        ),
+        mode: 'static',
+      };
+    }
+
     return {
       tone: 'default',
       icon: 'camera',
@@ -339,7 +360,9 @@ export default function PesertaPresensiPage() {
 
   const actionMode: 'check_in' | 'check_out' | null = useMemo(() => {
     if (!data) return null;
-    if (data.today.status === 'Belum Presensi' && data.today.is_open_today) return 'check_in';
+    if (data.today.status === 'Belum Presensi' && data.today.is_open_today && data.today.check_in_window_open !== false) {
+      return 'check_in';
+    }
     if (data.today.status === 'Belum Presensi Pulang') return 'check_out';
     return null;
   }, [data]);
@@ -646,7 +669,11 @@ export default function PesertaPresensiPage() {
                       </td>
                       <td>
                         <span className={`${styles.statusText} ${statusTextClass(item.status)}`}>
-                          {item.status === 'Belum Presensi Pulang' ? 'Belum Presensi Pulang !' : item.status}
+                          {item.status === 'Belum Presensi Pulang'
+                            ? 'Belum Presensi Pulang !'
+                            : item.status === 'Izin' && item.leave_type
+                              ? item.leave_type
+                              : item.status}
                         </span>
                         {item.late_reason && <small>{item.late_reason}</small>}
                         {item.leave_reason && <small>{item.leave_type}: {item.leave_reason}</small>}

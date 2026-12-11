@@ -3,6 +3,7 @@ import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceInSigmaPresensi as attendance,
+  attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
   auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
@@ -57,6 +58,10 @@ export type CalendarDayRecord = {
   status: CalendarDayStatus;
   check_in_at: string | null;
   check_out_at: string | null;
+  check_in_photo_id?: string | null;
+  check_out_photo_id?: string | null;
+  check_in_by_staff?: boolean;
+  check_out_by_staff?: boolean;
   is_late: boolean;
   late_minutes: number;
   late_reason: string | null;
@@ -266,15 +271,15 @@ export function resolveCalendarDayStatus(input: {
   if (allowRecordedOutcome && hasCompleteAttendance) return 'Hadir';
   if (allowRecordedOutcome && input.hasApprovedLeave) return 'Izin';
   if (input.isAccountInactive) {
-    if (input.isDeactivationBoundaryDay && hasPartialCheckIn) {
-      return input.isToday === false ? 'Tidak Hadir' : 'Belum Presensi Pulang';
+    if (input.isDeactivationBoundaryDay && hasPartialCheckIn && input.recordStatus !== 'absent') {
+      return 'Belum Presensi Pulang';
     }
     return 'Non Aktif';
   }
   if (input.isBeforeStartDate) return 'Tidak Ada Jadwal';
   if (input.recordStatus === 'absent') return 'Tidak Hadir';
   if (hasPartialCheckIn) {
-    return input.isToday === false ? 'Tidak Hadir' : 'Belum Presensi Pulang';
+    return 'Belum Presensi Pulang';
   }
   if (input.hasSession) return 'Belum Presensi';
   return 'Tidak Ada Jadwal';
@@ -406,10 +411,19 @@ export const StaffAttendanceCalendarModel = {
           checkoutOutsideRadius: attendanceRecords.checkoutOutsideRadius,
           checkInAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in'), ${attendanceRecords.effectiveCheckInAt})`,
           checkOutAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_out'), ${attendanceRecords.effectiveCheckOutAt})`,
+          checkInPhotoId: sql<string | null>`max(${attendancePhotos.id}) filter (where ${attendance.type} = 'check_in')::text`,
+          checkOutPhotoId: sql<string | null>`max(${attendancePhotos.id}) filter (where ${attendance.type} = 'check_out')::text`,
+          hasCheckInEvent: sql<boolean>`count(${attendance.id}) filter (where ${attendance.type} = 'check_in') > 0`,
+          hasCheckOutEvent: sql<boolean>`count(${attendance.id}) filter (where ${attendance.type} = 'check_out') > 0`,
         })
         .from(workSessions)
         .leftJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
         .leftJoin(attendance, eq(attendance.attendanceRecordId, attendanceRecords.id))
+        .leftJoin(attendancePhotos, and(
+          eq(attendancePhotos.verificationId, attendance.verificationId),
+          eq(attendancePhotos.status, 'available'),
+          isNull(attendancePhotos.deletedAt),
+        ))
         .where(and(
           eq(workSessions.participantUserId, targetUserId),
           gte(workSessions.workDate, startDate),
@@ -490,6 +504,10 @@ export const StaffAttendanceCalendarModel = {
       checkoutOutsideRadius: boolean;
       checkInAt: string | null;
       checkOutAt: string | null;
+      checkInPhotoId: string | null;
+      checkOutPhotoId: string | null;
+      hasCheckInEvent: boolean;
+      hasCheckOutEvent: boolean;
     }>();
 
     for (const row of sessionRows) {
@@ -503,6 +521,10 @@ export const StaffAttendanceCalendarModel = {
           checkoutOutsideRadius: Boolean(row.checkoutOutsideRadius),
           checkInAt: row.checkInAt,
           checkOutAt: row.checkOutAt,
+          checkInPhotoId: row.checkInPhotoId ?? null,
+          checkOutPhotoId: row.checkOutPhotoId ?? null,
+          hasCheckInEvent: Boolean(row.hasCheckInEvent),
+          hasCheckOutEvent: Boolean(row.hasCheckOutEvent),
         });
       }
     }
@@ -582,6 +604,10 @@ export const StaffAttendanceCalendarModel = {
         status,
         check_in_at: preserveAttendanceTrail ? session?.checkInAt ?? null : null,
         check_out_at: preserveAttendanceTrail ? session?.checkOutAt ?? null : null,
+        check_in_photo_id: preserveAttendanceTrail ? session?.checkInPhotoId ?? null : null,
+        check_out_photo_id: preserveAttendanceTrail ? session?.checkOutPhotoId ?? null : null,
+        check_in_by_staff: preserveAttendanceTrail ? Boolean(session?.checkInAt) && !Boolean(session?.hasCheckInEvent) : false,
+        check_out_by_staff: preserveAttendanceTrail ? Boolean(session?.checkOutAt) && !Boolean(session?.hasCheckOutEvent) : false,
         is_late: preserveAttendanceTrail ? Boolean(session?.isLate) : false,
         late_minutes: preserveAttendanceTrail ? Number(session?.lateMinutes ?? 0) : 0,
         late_reason: preserveAttendanceTrail ? session?.lateReason ?? null : null,

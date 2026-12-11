@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import styles from '../styles/LocationFeedback.module.css';
+import styles from '../styles/components-styles/LocationFeedback.module.css';
 
 type LocationFeedbackResource =
   | 'location'
@@ -8,7 +8,8 @@ type LocationFeedbackResource =
   | 'user'
   | 'institution'
   | 'governance'
-  | 'leave';
+  | 'leave'
+  | 'password';
 
 type LocationFeedbackProps = {
   message: string;
@@ -25,6 +26,7 @@ function getResourceLabel(resource: LocationFeedbackResource): string {
   if (resource === 'institution') return 'INSTITUT';
   if (resource === 'governance') return 'DATA';
   if (resource === 'leave') return 'PENGAJUAN IZIN';
+  if (resource === 'password') return 'PASSWORD';
   return 'LOKASI';
 }
 
@@ -35,6 +37,7 @@ function getDefaultSubtitle(resource: LocationFeedbackResource, label: string, v
   if (resource === 'participant') return 'Data peserta dan akun sudah tersimpan pada sistem SIGMA.';
   if (resource === 'user') return 'Data akun pengguna sudah tersimpan pada sistem SIGMA.';
   if (resource === 'leave') return 'Pembaruan keputusan pengajuan izin sudah tersimpan pada sistem SIGMA.';
+  if (resource === 'password') return 'Password baru akun Anda sudah disimpan pada sistem SIGMA.';
   return `Perubahan ${label.toLowerCase()} sudah tersimpan pada sistem SIGMA.`;
 }
 

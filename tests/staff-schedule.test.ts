@@ -38,7 +38,11 @@ describe('Staff schedule hari, flexible hours, and single active shift', () => {
     expect((await runValidation({ name: 'Shift Minggu', days: ['Minggu'], startTime: '08:00', endTime: '17:00', locationId: 1, status: 'Aktif' })).statusCode).toBe(400);
     expect((await runValidation({ name: 'Shift Kosong', days: [], startTime: '08:00', endTime: '17:00', locationId: 1, status: 'Aktif' })).statusCode).toBe(400);
     expect((await runValidation({ name: 'Shift Terbalik', days: ['Senin'], startTime: '17:00', endTime: '08:00', locationId: 1, status: 'Aktif' })).statusCode).toBe(400);
+    expect((await runValidation({ name: 'Shift Jam Buka Lewat', days: ['Senin'], checkInOpenTime: '08:30', startTime: '08:00', endTime: '17:00', locationId: 1, status: 'Aktif' })).statusCode).toBe(400);
     expect((await runValidation({ name: 'Shift Telat Negatif', lateToleranceMinutes: -1, startTime: '08:00', endTime: '17:00', locationId: 1, status: 'Aktif' })).statusCode).toBe(400);
+    expect((await runValidation({ name: 'Shift Telat Jam Lewat', lateToleranceHours: 4, lateToleranceMinute: 0, startTime: '08:00', endTime: '17:00', locationId: 1, status: 'Aktif' })).statusCode).toBe(400);
+    expect((await runValidation({ name: 'Shift Telat Menit Lewat', lateToleranceHours: 0, lateToleranceMinute: 60, startTime: '08:00', endTime: '17:00', locationId: 1, status: 'Aktif' })).statusCode).toBe(400);
+    expect((await runValidation({ name: 'Shift Telat Total Lewat', lateToleranceHours: 3, lateToleranceMinute: 10, startTime: '08:00', endTime: '17:00', locationId: 1, status: 'Aktif' })).statusCode).toBe(400);
     expect((await runValidation({ name: 'Shift Lokasi Invalid', startTime: '07:00', endTime: '18:30', locationId: 999999999, status: 'Aktif' })).payload).toMatchObject({ code: 'INVALID_SHIFT_LOCATION' });
   });
 
@@ -65,15 +69,20 @@ describe('Staff schedule hari, flexible hours, and single active shift', () => {
 
       const activeAfterCreate = await StaffScheduleModel.findActiveShift();
       expect(activeAfterCreate?.shift_id).toBe(createdShiftId);
+      expect(activeAfterCreate?.check_in_open_time.slice(0, 5)).toBe('06:00');
       expect(activeAfterCreate?.hari).toEqual(['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu']);
+      expect(activeAfterCreate?.late_tolerance_hours).toBe(0);
+      expect(activeAfterCreate?.late_tolerance_minute).toBe(5);
       expect(activeAfterCreate?.late_tolerance_minutes).toBe(5);
       expect(activeAfterCreate?.allow_checkout_outside_radius).toBe(true);
 
       await StaffScheduleModel.update(createdShiftId!, {
         name: 'Shift Test Fleksibel',
+        checkInOpenTime: '06:30',
         startTime: '07:00',
         endTime: '18:30',
-        lateToleranceMinutes: 15,
+        lateToleranceHours: 1,
+        lateToleranceMinute: 30,
         allowCheckoutOutsideRadius: false,
         locationId,
         status: 'Aktif',
@@ -81,7 +90,10 @@ describe('Staff schedule hari, flexible hours, and single active shift', () => {
       });
 
       const updatedActive = await StaffScheduleModel.findActiveShift();
-      expect(updatedActive?.late_tolerance_minutes).toBe(15);
+      expect(updatedActive?.check_in_open_time.slice(0, 5)).toBe('06:30');
+      expect(updatedActive?.late_tolerance_hours).toBe(1);
+      expect(updatedActive?.late_tolerance_minute).toBe(30);
+      expect(updatedActive?.late_tolerance_minutes).toBe(90);
       expect(updatedActive?.allow_checkout_outside_radius).toBe(false);
 
       const all = await StaffScheduleModel.findAll(staffId);

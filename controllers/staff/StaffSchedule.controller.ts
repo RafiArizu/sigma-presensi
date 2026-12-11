@@ -1,33 +1,68 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { LocationModel, type LocationStatus } from '../../models/LocationModel.js';
-import { ALLOWED_SHIFT_DAYS, DEFAULT_SHIFT_DAYS, StaffScheduleModel } from '../../models/StaffScheduleModel.js';
+import {
+  ALLOWED_SHIFT_DAYS,
+  DEFAULT_SHIFT_DAYS,
+  resolveLateToleranceParts,
+  StaffScheduleModel,
+} from '../../models/StaffScheduleModel.js';
 import { runDailyAttendanceCycle } from '../../services/DailyWorkSession.service.js';
 
 const idSchema = z.string().regex(/^\d+$/, 'ID tidak valid');
 const shiftSchema = z.object({
   name: z.string().trim().min(1, 'Nama shift wajib diisi').max(250, 'Nama shift maksimal 250 karakter'),
   days: z.array(z.enum(ALLOWED_SHIFT_DAYS)).min(1, 'Pilih minimal 1 hari berlaku (Senin–Sabtu)').default([...DEFAULT_SHIFT_DAYS]),
+  checkInOpenTime: z.string().regex(/^\d{2}:\d{2}$/, 'Jam presensi dibuka tidak valid').optional(),
   startTime: z.string().regex(/^\d{2}:\d{2}$/, 'Jam masuk tidak valid'),
   endTime: z.string().regex(/^\d{2}:\d{2}$/, 'Jam pulang tidak valid'),
+  lateToleranceHours: z.coerce
+    .number()
+    .int('Jam toleransi telat harus bilangan bulat')
+    .min(0, 'Jam toleransi telat minimal 0 jam')
+    .max(3, 'Jam toleransi telat maksimal 3 jam')
+    .optional(),
+  lateToleranceMinute: z.coerce
+    .number()
+    .int('Menit toleransi telat harus bilangan bulat')
+    .min(0, 'Menit toleransi telat minimal 0 menit')
+    .max(59, 'Menit toleransi telat maksimal 59 menit')
+    .optional(),
   lateToleranceMinutes: z.coerce
     .number()
     .int('Toleransi telat harus bilangan bulat')
     .min(0, 'Toleransi telat minimal 0 menit')
     .max(180, 'Toleransi telat maksimal 180 menit')
-    .default(5),
+    .optional(),
   allowCheckoutOutsideRadius: z.boolean().default(true),
   locationId: z.coerce.number().int().positive(),
   status: z.enum(['Aktif', 'Non Aktif']),
 }).superRefine((value, context) => {
+  if (value.checkInOpenTime && value.checkInOpenTime > value.startTime) {
+    context.addIssue({
+      code: 'custom',
+      path: ['checkInOpenTime'],
+      message: 'Jam presensi dibuka tidak boleh lebih lambat dari jam masuk',
+    });
+  }
   if (value.endTime <= value.startTime) {
     context.addIssue({ code: 'custom', path: ['endTime'], message: 'Jam pulang harus setelah jam masuk' });
+  }
+  if (value.lateToleranceHours !== undefined || value.lateToleranceMinute !== undefined) {
+    const totalFromParts = (value.lateToleranceHours ?? 0) * 60 + (value.lateToleranceMinute ?? 0);
+    if (totalFromParts > 180) {
+      context.addIssue({
+        code: 'custom',
+        path: ['lateToleranceMinute'],
+        message: 'Total toleransi telat maksimal 3 jam (180 menit)',
+      });
+    }
   }
 });
 
 function firstValidationError(error: z.ZodError): string {
   const fieldErrors = error.flatten().fieldErrors as Record<string, string[] | undefined>;
-  for (const key of ['name', 'days', 'startTime', 'endTime', 'lateToleranceMinutes', 'allowCheckoutOutsideRadius', 'locationId', 'status']) {
+  for (const key of ['name', 'days', 'checkInOpenTime', 'startTime', 'endTime', 'lateToleranceHours', 'lateToleranceMinute', 'lateToleranceMinutes', 'allowCheckoutOutsideRadius', 'locationId', 'status']) {
     if (fieldErrors[key]?.[0]) return fieldErrors[key]![0];
   }
   return 'Data shift tidak valid';
@@ -49,7 +84,12 @@ export const staffScheduleCreateController: RequestHandler = async (request, res
     return;
   }
   try {
-    const shiftId = await StaffScheduleModel.create({ ...input.data, staffUserId: String(request.session.userId) });
+    const tolerance = resolveLateToleranceParts(input.data);
+    const shiftId = await StaffScheduleModel.create({
+      ...input.data,
+      ...tolerance,
+      staffUserId: String(request.session.userId),
+    });
     if (!shiftId) { response.status(400).json({ code: 'INVALID_SHIFT_LOCATION', message: 'Lokasi aktif tidak tersedia' }); return; }
     await runDailyAttendanceCycle();
     response.status(201).json({ shift_id: shiftId });
@@ -64,7 +104,12 @@ export const staffScheduleUpdateController: RequestHandler = async (request, res
   if (!id.success) { response.status(400).json({ code: 'INVALID_SHIFT_ID', message: 'ID shift tidak valid' }); return; }
   if (!input.success) { response.status(400).json({ code: 'INVALID_SHIFT_INPUT', message: firstValidationError(input.error), details: input.error.flatten().fieldErrors }); return; }
   try {
-    const updated = await StaffScheduleModel.update(id.data, { ...input.data, staffUserId: String(request.session.userId) });
+    const tolerance = resolveLateToleranceParts(input.data);
+    const updated = await StaffScheduleModel.update(id.data, {
+      ...input.data,
+      ...tolerance,
+      staffUserId: String(request.session.userId),
+    });
     if (updated === null) { response.status(400).json({ code: 'INVALID_SHIFT_LOCATION', message: 'Lokasi aktif tidak tersedia' }); return; }
     if (!updated) { response.status(404).json({ code: 'SHIFT_NOT_FOUND', message: 'Shift tidak ditemukan' }); return; }
     await runDailyAttendanceCycle();

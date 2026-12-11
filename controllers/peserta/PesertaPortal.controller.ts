@@ -9,7 +9,7 @@ import {
   changeParticipantPassword,
   createParticipantLeaveRequest,
   updateParticipantLeaveRequest,
-  updateParticipantPhone,
+  updateParticipantProfile,
 } from '../../services/PesertaLeave.service.js';
 import { listParticipantNotifications } from '../../services/Notifications.service.js';
 
@@ -30,13 +30,20 @@ const updateLeaveSchema = z.object({
 
 const leaveIdSchema = z.string().regex(/^\d+$/, 'ID pengajuan izin tidak valid.');
 
-const updatePhoneSchema = z.object({
+const updateProfileSchema = z.object({
   phone: z.string().trim().min(8, 'Nomor telepon minimal 8 digit.').max(32, 'Nomor telepon maksimal 32 karakter.'),
+  email: z.string().trim().email('Format email tidak valid.').max(254, 'Email maksimal 254 karakter.').optional(),
 });
 
 const changePasswordSchema = z.object({
-  currentPassword: z.string().min(1, 'Password saat ini wajib diisi.').max(128),
-  newPassword: z.string().min(8, 'Password baru minimal 8 karakter.').max(128, 'Password baru maksimal 128 karakter.'),
+  currentPassword: z.string().max(128).optional(),
+  newPassword: z
+    .string()
+    .min(8, 'Password baru minimal 8 karakter.')
+    .max(128, 'Password baru maksimal 128 karakter.')
+    .refine((value) => /\d/.test(value) && /[^A-Za-z0-9\s]/.test(value), {
+      message: 'Password baru wajib kombinasi angka dan karakter unik (seperti *, #, !, @).',
+    }),
   confirmPassword: z.string().min(1, 'Konfirmasi password wajib diisi.').max(128),
 }).refine((value) => value.newPassword === value.confirmPassword, {
   message: 'Konfirmasi password tidak cocok dengan password baru.',
@@ -56,7 +63,10 @@ const KNOWN_ERROR_STATUS: Record<string, number> = {
   LEAVE_NOT_EDITABLE: 409,
   LEAVE_VERSION_CONFLICT: 409,
   INVALID_PHONE: 400,
+  INVALID_EMAIL: 400,
+  EMAIL_ALREADY_USED: 409,
   INVALID_CURRENT_PASSWORD: 400,
+  WEAK_PASSWORD: 400,
   SAME_PASSWORD: 400,
 };
 
@@ -272,19 +282,28 @@ export const pesertaScheduleController: RequestHandler = async (request, respons
 };
 
 export const pesertaProfileUpdateController: RequestHandler = async (request, response, next) => {
-  const parsed = updatePhoneSchema.safeParse(request.body);
+  const parsed = updateProfileSchema.safeParse(request.body);
   if (!parsed.success) {
+    const fieldErrors = parsed.error.flatten().fieldErrors;
+    if (fieldErrors.phone?.[0]) {
+      response.status(400).json({
+        code: 'INVALID_PHONE_INPUT',
+        message: fieldErrors.phone[0],
+      });
+      return;
+    }
     response.status(400).json({
-      code: 'INVALID_PHONE_INPUT',
-      message: parsed.error.flatten().fieldErrors.phone?.[0] ?? 'Nomor telepon tidak valid.',
+      code: 'INVALID_EMAIL_INPUT',
+      message: fieldErrors.email?.[0] ?? 'Email atau nomor telepon tidak valid.',
     });
     return;
   }
 
   try {
-    const result = await updateParticipantPhone({
+    const result = await updateParticipantProfile({
       participantUserId: Number(request.session.userId),
       phone: parsed.data.phone,
+      email: parsed.data.email,
     });
     if (!result) {
       response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Profil peserta tidak ditemukan.' });
@@ -308,8 +327,11 @@ export const pesertaPasswordChangeController: RequestHandler = async (request, r
   try {
     const result = await changeParticipantPassword({
       participantUserId: Number(request.session.userId),
-      currentPassword: parsed.data.currentPassword,
+      ...(parsed.data.currentPassword && parsed.data.currentPassword.length > 0
+        ? { currentPassword: parsed.data.currentPassword }
+        : {}),
       newPassword: parsed.data.newPassword,
+      ...(typeof request.sessionID === 'string' ? { currentSessionId: request.sessionID } : {}),
     });
     if (!result) {
       response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Akun peserta tidak ditemukan.' });

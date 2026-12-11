@@ -2,9 +2,13 @@ import { Router } from 'express';
 import { currentUserController } from '../controllers/auth/CurrentUser.controller.js';
 import { loginController } from '../controllers/auth/Login.controller.js';
 import { logoutController } from '../controllers/auth/Logout.controller.js';
-import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
+import {
+  quickAttendanceChallengeController,
+  quickAttendanceSubmitController,
+} from '../controllers/auth/QuickAttendance.controller.js';
+import { staffAttendancePhotoController, staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
 import { staffAttendanceCalendarController } from '../controllers/staff/StaffAttendanceCalendar.controller.js';
-import { staffLeaveListController, staffLeaveUpdateController } from '../controllers/staff/StaffLeave.controller.js';
+import { staffLeaveDocumentController, staffLeaveListController, staffLeaveUpdateController } from '../controllers/staff/StaffLeave.controller.js';
 import { staffNotificationsController } from '../controllers/staff/StaffNotifications.controller.js';
 import { staffParticipantsController, staffParticipantCreateController, staffParticipantDeleteController, staffParticipantDetailController, staffParticipantPatchController, staffParticipantUpdateController } from '../controllers/staff/StaffParticipants.controller.js';
 import {
@@ -54,12 +58,16 @@ const pesertaOnly = [requireAuthentication, requireRole('peserta')];
 
 healthRouter.get('/health', healthController);
 healthRouter.post('/auth/login', loginController.login);
+healthRouter.post('/auth/quick-attendance/challenge', quickAttendanceChallengeController);
+healthRouter.post('/auth/quick-attendance/submit', quickAttendanceSubmitController);
 healthRouter.get('/auth/currentUser', requireAuthentication, currentUserController.currentUser);
 healthRouter.post('/auth/logout', requireAuthentication, logoutController.logout);
 healthRouter.get('/staff/dashboard/stats', ...staffOnly, staffDashboardStatsController);
+healthRouter.get('/staff/attendance-photos/:photoId', ...staffOnly, staffAttendancePhotoController);
 healthRouter.put('/staff/attendance-today/:participantUserId', ...staffOnly, staffTodayAttendanceUpdateController);
 healthRouter.get('/staff/attendance-calendar', ...staffOnly, staffAttendanceCalendarController);
 healthRouter.get('/staff/leave-requests', ...staffOnly, staffLeaveListController);
+healthRouter.get('/staff/leave-requests/:id/document', ...staffOnly, staffLeaveDocumentController);
 healthRouter.put('/staff/leave-requests/:id', ...staffOnly, staffLeaveUpdateController);
 healthRouter.get('/staff/participants', ...staffOnly, staffParticipantsController);
 healthRouter.get('/staff/participants/:id', ...staffOnly, staffParticipantDetailController);

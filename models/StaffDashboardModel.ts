@@ -3,6 +3,7 @@ import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceInSigmaPresensi as attendance,
+  attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
   correctionRequestInSigmaPresensi as correctionRequests,
   pesertaInSigmaPresensi as peserta,
@@ -11,6 +12,7 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { StaffScheduleModel, type ActiveShiftInfo } from './StaffScheduleModel.js';
+import { jakartaToday } from '../services/accountCredentials.js';
 import { ensureTodayWorkSessions } from '../services/DailyWorkSession.service.js';
 
 export type TodayParticipantStatus =
@@ -37,10 +39,16 @@ export type TodayParticipantAttendance = {
   leave_reason: string | null;
   check_in_at: string | null;
   check_out_at: string | null;
+  check_in_photo_id: string | null;
+  check_out_photo_id: string | null;
+  check_in_by_staff: boolean;
+  check_out_by_staff: boolean;
   checkout_outside_radius: boolean;
 };
 
 export type StaffDashboardStats = {
+  selectedDate: string;
+  todayDate: string;
   metrics: { participants: number; checkedIn: number; notPresent: number; pendingRequests: number };
   attendance: Array<{ name: string; institution_type: string; institution_name: string; program_type: string; phone: string }>;
   absentParticipants: Array<{ name: string; institution_name: string; program_type: string; phone: string }>;
@@ -50,30 +58,36 @@ export type StaffDashboardStats = {
   attendanceOpenToday: boolean;
 };
 
-const today = sql`((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date)`;
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
-const activeParticipantWhere = () => and(
-  eq(placements.status, 'Aktif'),
-  lte(peserta.mulaiPrakerin, today),
-  gte(peserta.selesaiPrakerin, today),
+const participantWhereForDate = (targetDate: string, isToday: boolean) => and(
+  ...(isToday ? [eq(placements.status, 'Aktif'), eq(users.status, 'active')] : []),
+  lte(peserta.mulaiPrakerin, targetDate),
+  gte(peserta.selesaiPrakerin, targetDate),
   isNull(placements.deletedAt),
   eq(users.role, 'peserta'),
-  eq(users.status, 'active'),
   isNull(users.deletedAt),
   isNull(peserta.deletedAt),
 );
 
-const participantScope = () => db
+const participantScopeForDate = (targetDate: string, isToday: boolean) => db
   .select({ userId: peserta.userId })
   .from(peserta)
   .innerJoin(users, eq(users.id, peserta.userId))
   .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
-  .where(activeParticipantWhere());
+  .where(participantWhereForDate(targetDate, isToday));
 
 export const StaffDashboardModel = {
-  async getStats(_staffUserId: string): Promise<StaffDashboardStats> {
-    await ensureTodayWorkSessions();
-    const scope = participantScope();
+  async getStats(_staffUserId: string, targetDate?: string): Promise<StaffDashboardStats> {
+    const todayDate = jakartaToday();
+    const selectedDate = targetDate && ISO_DATE_PATTERN.test(targetDate) ? targetDate : todayDate;
+    const isToday = selectedDate === todayDate;
+
+    if (isToday) {
+      await ensureTodayWorkSessions();
+    }
+
+    const scope = participantScopeForDate(selectedDate, isToday);
     const [participantRows, todaySessionRows, todayLeaveRows, absenceCount, correctionCount, activeShift] = await Promise.all([
       db
         .selectDistinctOn([peserta.userId], {
@@ -88,7 +102,7 @@ export const StaffDashboardModel = {
         .from(peserta)
         .innerJoin(users, eq(users.id, peserta.userId))
         .innerJoin(placements, eq(placements.participantUserId, peserta.userId))
-        .where(activeParticipantWhere())
+        .where(participantWhereForDate(selectedDate, isToday))
         .orderBy(asc(peserta.userId), desc(placements.createdAt)),
       db
         .select({
@@ -100,11 +114,20 @@ export const StaffDashboardModel = {
           checkoutOutsideRadius: attendanceRecords.checkoutOutsideRadius,
           checkInAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in'), ${attendanceRecords.effectiveCheckInAt})`,
           checkOutAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_out'), ${attendanceRecords.effectiveCheckOutAt})`,
+          checkInPhotoId: sql<string | null>`max(${attendancePhotos.id}) filter (where ${attendance.type} = 'check_in')::text`,
+          checkOutPhotoId: sql<string | null>`max(${attendancePhotos.id}) filter (where ${attendance.type} = 'check_out')::text`,
+          hasCheckInEvent: sql<boolean>`count(${attendance.id}) filter (where ${attendance.type} = 'check_in') > 0`,
+          hasCheckOutEvent: sql<boolean>`count(${attendance.id}) filter (where ${attendance.type} = 'check_out') > 0`,
         })
         .from(workSessions)
         .leftJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
         .leftJoin(attendance, eq(attendance.attendanceRecordId, attendanceRecords.id))
-        .where(and(inArray(workSessions.participantUserId, scope), eq(workSessions.workDate, today)))
+        .leftJoin(attendancePhotos, and(
+          eq(attendancePhotos.verificationId, attendance.verificationId),
+          eq(attendancePhotos.status, 'available'),
+          isNull(attendancePhotos.deletedAt),
+        ))
+        .where(and(inArray(workSessions.participantUserId, scope), eq(workSessions.workDate, selectedDate)))
         .groupBy(
           workSessions.participantUserId,
           attendanceRecords.status,
@@ -125,8 +148,8 @@ export const StaffDashboardModel = {
         .where(and(
           inArray(absenceRequests.participantUserId, scope),
           eq(absenceRequests.status, 'approved'),
-          lte(absenceRequests.startDate, today),
-          gte(absenceRequests.endDate, today),
+          lte(absenceRequests.startDate, selectedDate),
+          gte(absenceRequests.endDate, selectedDate),
         ))
         .orderBy(desc(absenceRequests.updatedAt)),
       db.select({ total: countDistinct(absenceRequests.id).mapWith(Number) }).from(absenceRequests).where(and(
@@ -171,7 +194,7 @@ export const StaffDashboardModel = {
       } else if (leave) {
         status = 'Izin';
       } else if (hasCheckIn) {
-        status = 'Belum Presensi Pulang';
+        status = recordStatus === 'absent' ? 'Tidak Hadir' : 'Belum Presensi Pulang';
       } else if (recordStatus === 'absent') {
         status = 'Tidak Hadir';
       }
@@ -192,6 +215,10 @@ export const StaffDashboardModel = {
         leave_reason: status === 'Izin' ? leave?.reason ?? null : null,
         check_in_at: hasTrail ? session?.checkInAt ?? null : null,
         check_out_at: hasTrail ? session?.checkOutAt ?? null : null,
+        check_in_photo_id: hasTrail ? session?.checkInPhotoId ?? null : null,
+        check_out_photo_id: hasTrail ? session?.checkOutPhotoId ?? null : null,
+        check_in_by_staff: hasTrail ? Boolean(session?.checkInAt) && !Boolean(session?.hasCheckInEvent) : false,
+        check_out_by_staff: hasTrail ? Boolean(session?.checkOutAt) && !Boolean(session?.hasCheckOutEvent) : false,
         checkout_outside_radius: isPresent ? Boolean(session?.checkoutOutsideRadius) : false,
       };
     });
@@ -203,6 +230,8 @@ export const StaffDashboardModel = {
     const checkedIn = presentParticipants.length;
 
     return {
+      selectedDate,
+      todayDate,
       metrics: {
         participants,
         checkedIn,
@@ -226,6 +255,43 @@ export const StaffDashboardModel = {
       activeShift,
       attendanceSystemActive: Boolean(activeShift),
       attendanceOpenToday: Boolean(activeShift?.is_open_today),
+    };
+  },
+
+  async findManagedAttendancePhoto(photoId: number): Promise<{
+    id: string;
+    mime_type: string;
+    private_storage_key: string;
+  } | null> {
+    const managedParticipantIds = db
+      .select({ userId: placements.participantUserId })
+      .from(placements)
+      .where(isNull(placements.deletedAt));
+
+    const rows = await db
+      .select({
+        id: attendancePhotos.id,
+        mimeType: attendancePhotos.mimeType,
+        privateStorageKey: attendancePhotos.privateStorageKey,
+      })
+      .from(attendancePhotos)
+      .innerJoin(users, eq(users.id, attendancePhotos.userId))
+      .where(and(
+        eq(attendancePhotos.id, photoId),
+        eq(attendancePhotos.status, 'available'),
+        isNull(attendancePhotos.deletedAt),
+        eq(users.role, 'peserta'),
+        isNull(users.deletedAt),
+        inArray(attendancePhotos.userId, managedParticipantIds),
+      ))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      mime_type: row.mimeType,
+      private_storage_key: row.privateStorageKey,
     };
   },
 };

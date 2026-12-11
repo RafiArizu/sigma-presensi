@@ -3,6 +3,7 @@ import { db } from '../db/client.js';
 import {
   absenseDecisionsInSigmaPresensi as absenceDecisions,
   absenseRequestInSigmaPresensi as absenceRequests,
+  attendanceDocumentInSigmaPresensi as attendanceDocuments,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -22,6 +23,8 @@ export type StaffLeaveRequestItem = {
   reason: string;
   decision_reason: string | null;
   status: StaffLeaveStatus;
+  has_document: boolean;
+  document_mime_type: string | null;
 };
 
 const ACTIVE_STAFF_REVIEW_STATUSES: DbActiveLeaveStatus[] = ['pending', 'approved', 'rejected'];
@@ -54,6 +57,8 @@ export function toStaffLeaveRequestItem(row: {
   reason: string;
   decisionReason?: string | null;
   status: string;
+  hasDocument?: boolean;
+  documentMimeType?: string | null;
 }): StaffLeaveRequestItem {
   return {
     id: String(row.id),
@@ -66,6 +71,8 @@ export function toStaffLeaveRequestItem(row: {
     reason: row.reason,
     decision_reason: row.decisionReason ?? null,
     status: toUiLeaveStatus(row.status),
+    has_document: Boolean(row.hasDocument),
+    document_mime_type: row.documentMimeType ?? null,
   };
 }
 
@@ -104,14 +111,24 @@ export const StaffLeaveModel = {
     if (rows.length === 0) return [];
 
     const requestIds = rows.map((row) => row.id);
-    const decisionRows = await db
-      .select({
-        absenseRequestId: absenceDecisions.absenseRequestId,
-        reason: absenceDecisions.reason,
-      })
-      .from(absenceDecisions)
-      .where(inArray(absenceDecisions.absenseRequestId, requestIds))
-      .orderBy(desc(absenceDecisions.decidedAt), desc(absenceDecisions.id));
+    const [decisionRows, documentRows] = await Promise.all([
+      db
+        .select({
+          absenseRequestId: absenceDecisions.absenseRequestId,
+          reason: absenceDecisions.reason,
+        })
+        .from(absenceDecisions)
+        .where(inArray(absenceDecisions.absenseRequestId, requestIds))
+        .orderBy(desc(absenceDecisions.decidedAt), desc(absenceDecisions.id)),
+      db
+        .select({
+          absenseRequestId: attendanceDocuments.absenseRequestId,
+          mimeType: attendanceDocuments.mimeType,
+        })
+        .from(attendanceDocuments)
+        .where(inArray(attendanceDocuments.absenseRequestId, requestIds))
+        .orderBy(desc(attendanceDocuments.createdAt), desc(attendanceDocuments.id)),
+    ]);
 
     const latestDecisionByRequest = new Map<number, string>();
     for (const decision of decisionRows) {
@@ -120,9 +137,55 @@ export const StaffLeaveModel = {
       }
     }
 
+    const documentByRequest = new Map<number, string>();
+    for (const doc of documentRows) {
+      if (doc.absenseRequestId !== null && !documentByRequest.has(doc.absenseRequestId)) {
+        documentByRequest.set(doc.absenseRequestId, doc.mimeType);
+      }
+    }
+
     return rows.map((row) => toStaffLeaveRequestItem({
       ...row,
       decisionReason: row.status === 'pending' ? null : (latestDecisionByRequest.get(row.id) ?? null),
+      hasDocument: documentByRequest.has(row.id),
+      documentMimeType: documentByRequest.get(row.id) ?? null,
     }));
+  },
+
+  async findManagedLeaveDocument(leaveId: number): Promise<{
+    id: string;
+    mime_type: string;
+    private_storage_key: string;
+  } | null> {
+    const scopedParticipantIds = db
+      .select({ userId: placements.participantUserId })
+      .from(placements)
+      .where(isNull(placements.deletedAt));
+
+    const rows = await db
+      .select({
+        id: attendanceDocuments.id,
+        mimeType: attendanceDocuments.mimeType,
+        privateStorageKey: attendanceDocuments.privateStorageKey,
+      })
+      .from(attendanceDocuments)
+      .innerJoin(absenceRequests, eq(absenceRequests.id, attendanceDocuments.absenseRequestId))
+      .innerJoin(users, eq(users.id, absenceRequests.participantUserId))
+      .where(and(
+        eq(attendanceDocuments.absenseRequestId, leaveId),
+        eq(users.role, 'peserta'),
+        isNull(users.deletedAt),
+        inArray(absenceRequests.participantUserId, scopedParticipantIds),
+      ))
+      .orderBy(desc(attendanceDocuments.createdAt), desc(attendanceDocuments.id))
+      .limit(1);
+
+    const row = rows[0];
+    if (!row) return null;
+    return {
+      id: String(row.id),
+      mime_type: row.mimeType,
+      private_storage_key: row.privateStorageKey,
+    };
   },
 };

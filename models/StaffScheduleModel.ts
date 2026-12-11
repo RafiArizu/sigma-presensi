@@ -21,9 +21,12 @@ const JAKARTA_WEEKDAY_MAP: Record<string, string> = {
 export interface StaffScheduleRow {
   shift_id: string;
   nama_shift: string;
+  check_in_open_time: string;
   start_shift: string;
   end_shift: string;
   hari: ShiftDay[];
+  late_tolerance_hours: number;
+  late_tolerance_minute: number;
   late_tolerance_minutes: number;
   allow_checkout_outside_radius: boolean;
   shift_status: ShiftStatus;
@@ -52,6 +55,39 @@ export interface StaffLocationMetrics {
   inactive: number;
 }
 
+export function computeDefaultCheckInOpenTime(startTime: string): string {
+  const [hoursStr, minutesStr] = startTime.slice(0, 5).split(':');
+  const hours = Number(hoursStr);
+  const minutes = Number(minutesStr);
+  if (!Number.isFinite(hours) || !Number.isFinite(minutes)) return '07:00';
+  const totalMinutes = Math.max(0, hours * 60 + minutes - 60);
+  const hh = String(Math.floor(totalMinutes / 60)).padStart(2, '0');
+  const mm = String(totalMinutes % 60).padStart(2, '0');
+  return `${hh}:${mm}`;
+}
+
+export function resolveLateToleranceParts(input: {
+  lateToleranceHours?: number;
+  lateToleranceMinute?: number;
+  lateToleranceMinutes?: number;
+}): {
+  lateToleranceHours: number;
+  lateToleranceMinute: number;
+  lateToleranceMinutes: number;
+} {
+  const hasStructuredInput =
+    input.lateToleranceHours !== undefined || input.lateToleranceMinute !== undefined;
+  const rawTotal = hasStructuredInput
+    ? (input.lateToleranceHours ?? 0) * 60 + (input.lateToleranceMinute ?? 0)
+    : (input.lateToleranceMinutes ?? 5);
+  const clampedTotal = Math.max(0, Math.min(180, Math.trunc(Number.isFinite(rawTotal) ? rawTotal : 5)));
+  return {
+    lateToleranceHours: Math.floor(clampedTotal / 60),
+    lateToleranceMinute: clampedTotal % 60,
+    lateToleranceMinutes: clampedTotal,
+  };
+}
+
 export function normalizeShiftDays(days?: readonly string[] | null): ShiftDay[] {
   if (!days || days.length === 0) return [...DEFAULT_SHIFT_DAYS];
   const validSet = new Set(days);
@@ -76,9 +112,12 @@ export function isShiftOperatingOnDate(hari: readonly string[], dateString?: str
 const scheduleSelection = {
   shift_id: shifts.id,
   nama_shift: shifts.namaShift,
+  check_in_open_time: shifts.checkInOpenTime,
   start_shift: shifts.startShift,
   end_shift: shifts.endShift,
   hari: shifts.hari,
+  late_tolerance_hours: shifts.lateToleranceHours,
+  late_tolerance_minute: shifts.lateToleranceMinute,
   late_tolerance_minutes: shifts.lateToleranceMinutes,
   allow_checkout_outside_radius: shifts.allowCheckoutOutsideRadius,
   shift_status: shifts.status,
@@ -99,28 +138,41 @@ const locationSelection = {
 const toScheduleRow = (row: {
   shift_id: number;
   nama_shift: string;
+  check_in_open_time?: string | null;
   start_shift: string;
   end_shift: string;
   hari: string[];
+  late_tolerance_hours?: number | null;
+  late_tolerance_minute?: number | null;
   late_tolerance_minutes: number;
   allow_checkout_outside_radius: boolean;
   shift_status: string;
   location_id: number;
   alamat: string;
   radius_meters: string;
-}): StaffScheduleRow => ({
-  shift_id: String(row.shift_id),
-  nama_shift: row.nama_shift,
-  start_shift: row.start_shift,
-  end_shift: row.end_shift,
-  hari: normalizeShiftDays(row.hari),
-  late_tolerance_minutes: Number(row.late_tolerance_minutes ?? 5),
-  allow_checkout_outside_radius: Boolean(row.allow_checkout_outside_radius ?? true),
-  shift_status: row.shift_status as ShiftStatus,
-  location_id: String(row.location_id),
-  alamat: row.alamat,
-  radius_meters: row.radius_meters,
-});
+}): StaffScheduleRow => {
+  const tolerance = resolveLateToleranceParts({
+    lateToleranceHours: row.late_tolerance_hours ?? undefined,
+    lateToleranceMinute: row.late_tolerance_minute ?? undefined,
+    lateToleranceMinutes: Number(row.late_tolerance_minutes ?? 5),
+  });
+  return {
+    shift_id: String(row.shift_id),
+    nama_shift: row.nama_shift,
+    check_in_open_time: row.check_in_open_time ?? computeDefaultCheckInOpenTime(row.start_shift),
+    start_shift: row.start_shift,
+    end_shift: row.end_shift,
+    hari: normalizeShiftDays(row.hari),
+    late_tolerance_hours: tolerance.lateToleranceHours,
+    late_tolerance_minute: tolerance.lateToleranceMinute,
+    late_tolerance_minutes: tolerance.lateToleranceMinutes,
+    allow_checkout_outside_radius: Boolean(row.allow_checkout_outside_radius ?? true),
+    shift_status: row.shift_status as ShiftStatus,
+    location_id: String(row.location_id),
+    alamat: row.alamat,
+    radius_meters: row.radius_meters,
+  };
+};
 
 const toLocationRow = (row: {
   id: number;
@@ -201,9 +253,12 @@ export const StaffScheduleModel = {
 
   async create(input: {
     name: string;
+    checkInOpenTime?: string;
     startTime: string;
     endTime: string;
     days?: ShiftDay[];
+    lateToleranceHours?: number;
+    lateToleranceMinute?: number;
     lateToleranceMinutes?: number;
     allowCheckoutOutsideRadius?: boolean;
     locationId: number;
@@ -211,7 +266,8 @@ export const StaffScheduleModel = {
     staffUserId: string;
   }): Promise<string | null> {
     const normalizedDays = normalizeShiftDays(input.days);
-    const lateToleranceMinutes = input.lateToleranceMinutes ?? 5;
+    const checkInOpenTime = input.checkInOpenTime ?? computeDefaultCheckInOpenTime(input.startTime);
+    const tolerance = resolveLateToleranceParts(input);
     const allowCheckoutOutsideRadius = input.allowCheckoutOutsideRadius ?? true;
     return db.transaction(async (tx) => {
       const availableLocation = await tx
@@ -234,10 +290,13 @@ export const StaffScheduleModel = {
           namaShift: input.name,
           staffUserId: Number(input.staffUserId),
           locationId: input.locationId,
+          checkInOpenTime,
           startShift: input.startTime,
           endShift: input.endTime,
           hari: normalizedDays,
-          lateToleranceMinutes,
+          lateToleranceHours: tolerance.lateToleranceHours,
+          lateToleranceMinute: tolerance.lateToleranceMinute,
+          lateToleranceMinutes: tolerance.lateToleranceMinutes,
           allowCheckoutOutsideRadius,
           status: input.status,
         })
@@ -250,9 +309,12 @@ export const StaffScheduleModel = {
     id: string,
     input: {
       name: string;
+      checkInOpenTime?: string;
       startTime: string;
       endTime: string;
       days?: ShiftDay[];
+      lateToleranceHours?: number;
+      lateToleranceMinute?: number;
       lateToleranceMinutes?: number;
       allowCheckoutOutsideRadius?: boolean;
       locationId: number;
@@ -261,7 +323,8 @@ export const StaffScheduleModel = {
     },
   ): Promise<boolean | null> {
     const normalizedDays = normalizeShiftDays(input.days);
-    const lateToleranceMinutes = input.lateToleranceMinutes ?? 5;
+    const checkInOpenTime = input.checkInOpenTime ?? computeDefaultCheckInOpenTime(input.startTime);
+    const tolerance = resolveLateToleranceParts(input);
     const allowCheckoutOutsideRadius = input.allowCheckoutOutsideRadius ?? true;
     return db.transaction(async (tx) => {
       const availableLocation = await tx
@@ -283,10 +346,13 @@ export const StaffScheduleModel = {
         .set({
           namaShift: input.name,
           locationId: input.locationId,
+          checkInOpenTime,
           startShift: input.startTime,
           endShift: input.endTime,
           hari: normalizedDays,
-          lateToleranceMinutes,
+          lateToleranceHours: tolerance.lateToleranceHours,
+          lateToleranceMinute: tolerance.lateToleranceMinute,
+          lateToleranceMinutes: tolerance.lateToleranceMinutes,
           allowCheckoutOutsideRadius,
           status: input.status,
           updatedAt: sql`CURRENT_TIMESTAMP(6)`,

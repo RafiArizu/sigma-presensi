@@ -1,7 +1,7 @@
 .daysField {
   display: grid;
   gap: 8px;
-  margin-bottom: 14px;
+  margin-bottom: 22px;
 }
 
 .daysHeader {
@@ -63,6 +63,27 @@
   color: var(--sigma-navy);
   font-size: 1rem;
   font-weight: 700;
+}
+
+.identityRow {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 0 14px;
+  min-width: 0;
+}
+
+.timeRow {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 14px;
+  min-width: 0;
+}
+
+@media (max-width: 700px) {
+  .identityRow,
+  .timeRow {
+    grid-template-columns: 1fr;
+  }
 }
 
 .systemBanner {

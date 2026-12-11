@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import PresensiFeedback, { type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
+import EvidencePreviewModal, { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
 import AttendanceCalendarCard from './AttendanceCalendarCard';
 import { formatShiftDaysSummary, type ShiftDay } from '../jadwal-lokasi/jadwalLokasiCreatePage';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
@@ -12,7 +13,7 @@ import searchIcon from '../../../assets/icons/icons-search.svg';
 type TodayParticipantStatus = 'Hadir' | 'Hadir (Telat)' | 'Belum Presensi Pulang' | 'Izin' | 'Tidak Hadir' | 'Belum Presensi';
 type AttendanceModeValue = 'check_in' | 'check_out';
 type UpdateStatusValue = 'hadir' | 'hadir_telat' | 'izin' | 'tidak_hadir';
-type LeaveTypeOption = 'Izin' | 'Sakit' | 'Cuti';
+type LeaveTypeOption = 'Izin' | 'Sakit';
 type CheckoutLocationOption = 'in_office' | 'outside_office';
 
 type TodayParticipant = {
@@ -31,6 +32,10 @@ type TodayParticipant = {
   leave_reason: string | null;
   check_in_at: string | null;
   check_out_at: string | null;
+  check_in_photo_id?: string | null;
+  check_out_photo_id?: string | null;
+  check_in_by_staff?: boolean;
+  check_out_by_staff?: boolean;
   checkout_outside_radius: boolean;
 };
 
@@ -49,6 +54,8 @@ type ActiveShift = {
 };
 
 type StaffStats = {
+  selectedDate: string;
+  todayDate: string;
   participants: number;
   checkedIn: number;
   notPresent: number;
@@ -59,6 +66,21 @@ type StaffStats = {
   attendanceSystemActive: boolean;
   attendanceOpenToday: boolean;
 };
+
+function currentJakartaDate(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date());
+}
+
+function formatDisplayDate(isoDate: string): string {
+  const parsed = new Date(`${isoDate}T00:00:00+07:00`);
+  if (Number.isNaN(parsed.getTime())) return isoDate;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(parsed);
+}
 
 type UpdateFormState = {
   attendanceMode: AttendanceModeValue;
@@ -103,7 +125,7 @@ function formatStatusLabel(participant: TodayParticipant): string {
     return `Hadir (Telat ${participant.late_minutes} mnt)`;
   }
   if (participant.status === 'Izin' && participant.leave_type) {
-    return `Izin · ${participant.leave_type}`;
+    return participant.leave_type;
   }
   return participant.status;
 }
@@ -131,11 +153,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     };
   }
   if (participant.status === 'Izin') {
-    const leaveType: LeaveTypeOption = participant.leave_type === 'Sakit'
-      ? 'Sakit'
-      : participant.leave_type === 'Cuti'
-        ? 'Cuti'
-        : 'Izin';
+    const leaveType: LeaveTypeOption = participant.leave_type === 'Sakit' ? 'Sakit' : 'Izin';
     return {
       attendanceMode: 'check_in',
       status: 'izin',
@@ -168,10 +186,12 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
 export default function StaffAttendanceMonitorPage() {
   const [stats, setStats] = useState<StaffStats | null>(null);
   const [error, setError] = useState('');
+  const [selectedDate, setSelectedDate] = useState<string>(currentJakartaDate);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | TodayParticipantStatus>('all');
   const [viewParticipant, setViewParticipant] = useState<TodayParticipant | null>(null);
   const [editParticipant, setEditParticipant] = useState<TodayParticipant | null>(null);
+  const [previewEvidence, setPreviewEvidence] = useState<EvidencePreviewTarget | null>(null);
   const [form, setForm] = useState<UpdateFormState>({
     attendanceMode: 'check_in',
     status: 'hadir',
@@ -186,13 +206,17 @@ export default function StaffAttendanceMonitorPage() {
   const [calendarRefreshTrigger, setCalendarRefreshTrigger] = useState(0);
   const [calendarFocus, setCalendarFocus] = useState<{ participantId: string; seq: number } | null>(null);
 
-  const loadStats = useCallback(async () => {
+  const loadStats = useCallback(async (targetDate: string = selectedDate) => {
     try {
       setError('');
-      const response = await fetch('/api/staff/dashboard/stats', { credentials: 'include', cache: 'no-store' });
+      const params = new URLSearchParams();
+      if (targetDate) params.set('date', targetDate);
+      const response = await fetch(`/api/staff/dashboard/stats?${params.toString()}`, { credentials: 'include', cache: 'no-store' });
       if (!response.ok) throw new Error('Data presensi gagal dimuat');
       const payload = await response.json() as {
-        metrics: Omit<StaffStats, 'attendance' | 'absentParticipants' | 'todayParticipants' | 'activeShift' | 'attendanceSystemActive' | 'attendanceOpenToday'>;
+        selectedDate?: string;
+        todayDate?: string;
+        metrics: Omit<StaffStats, 'selectedDate' | 'todayDate' | 'attendance' | 'absentParticipants' | 'todayParticipants' | 'activeShift' | 'attendanceSystemActive' | 'attendanceOpenToday'>;
         attendance: Attendance[];
         absentParticipants: AbsentParticipant[];
         todayParticipants?: TodayParticipant[];
@@ -201,6 +225,8 @@ export default function StaffAttendanceMonitorPage() {
         attendanceOpenToday: boolean;
       };
       setStats({
+        selectedDate: payload.selectedDate ?? targetDate,
+        todayDate: payload.todayDate ?? currentJakartaDate(),
         ...payload.metrics,
         attendance: payload.attendance,
         absentParticipants: payload.absentParticipants,
@@ -212,11 +238,11 @@ export default function StaffAttendanceMonitorPage() {
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Data presensi gagal dimuat');
     }
-  }, []);
+  }, [selectedDate]);
 
   useEffect(() => {
-    void loadStats();
-  }, [loadStats]);
+    void loadStats(selectedDate);
+  }, [loadStats, selectedDate]);
 
   useEffect(() => {
     if (!viewParticipant && !editParticipant) return undefined;
@@ -230,6 +256,9 @@ export default function StaffAttendanceMonitorPage() {
   }, [editParticipant, saving, viewParticipant]);
 
   const activeShift = stats?.activeShift ?? null;
+  const todayDate = stats?.todayDate ?? currentJakartaDate();
+  const isViewingToday = selectedDate === todayDate;
+  const selectedDateLabel = formatDisplayDate(selectedDate);
 
   function focusCalendarOnParticipant(participantUserId: string) {
     setCalendarFocus((current) => ({
@@ -271,10 +300,12 @@ export default function StaffAttendanceMonitorPage() {
       const requestBody = form.attendanceMode === 'check_out'
         ? {
             attendanceMode: 'check_out',
+            workDate: selectedDate,
             checkoutLocation: form.checkoutLocation,
           }
         : {
             attendanceMode: 'check_in',
+            workDate: selectedDate,
             status: form.status,
             ...(form.status === 'hadir_telat' ? { lateMinutes: form.lateMinutes } : {}),
             ...(form.status === 'izin' ? { leaveType: form.leaveType } : {}),
@@ -308,8 +339,14 @@ export default function StaffAttendanceMonitorPage() {
       setCalendarRefreshTrigger((count) => count + 1);
       setFeedback({
         title: 'Presensi Berhasil',
-        kicker: isCheckout ? 'PRESENSI PULANG' : 'PRESENSI HARI INI',
-        message: `Presensi ${targetName} berhasil disimpan ke sistem SIGMA.`,
+        kicker: isCheckout
+          ? 'PRESENSI PULANG'
+          : isViewingToday
+            ? 'PRESENSI HARI INI'
+            : `PRESENSI ${selectedDateLabel.toUpperCase()}`,
+        message: isViewingToday
+          ? `Presensi ${targetName} berhasil disimpan ke sistem SIGMA.`
+          : `Presensi ${targetName} untuk tanggal ${selectedDateLabel} berhasil disimpan ke sistem SIGMA.`,
         detail: statusDetail,
       });
     } catch (reason) {
@@ -387,8 +424,14 @@ export default function StaffAttendanceMonitorPage() {
           <article className="staff-monitor-table-card staff-participants-card">
             <div className="staff-monitor-card-heading">
               <div>
-                <span className="admin-kicker">KELOLA PRESENSI HARI INI</span>
-                <h2>Kelola Presensi Peserta Hari ini</h2>
+                <span className="admin-kicker">
+                  {isViewingToday ? 'KELOLA PRESENSI HARI INI' : 'REKAP PRESENSI HARIAN'}
+                </span>
+                <h2>
+                  {isViewingToday
+                    ? 'Kelola Presensi Peserta Hari ini'
+                    : `Rekap Presensi Peserta · ${selectedDateLabel}`}
+                </h2>
               </div>
               <span className="staff-dashboard-count"><MonitorIcon type="users" /> {visibleParticipants.length} peserta</span>
             </div>
@@ -396,13 +439,13 @@ export default function StaffAttendanceMonitorPage() {
             <div className="staff-monitor-toolbar">
               <input
                 type="search"
-                aria-label="Cari peserta hari ini"
+                aria-label="Cari peserta"
                 value={searchQuery}
                 onChange={(event) => setSearchQuery(event.target.value)}
                 placeholder="Cari nama peserta atau institusi..."
               />
               <select
-                aria-label="Filter status hari ini"
+                aria-label="Filter status presensi"
                 value={statusFilter}
                 onChange={(event) => setStatusFilter(event.target.value as 'all' | TodayParticipantStatus)}
               >
@@ -414,6 +457,13 @@ export default function StaffAttendanceMonitorPage() {
                 <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
                 <option value="Tidak Hadir">Tidak Hadir</option>
               </select>
+              <input
+                type="date"
+                aria-label="Pilih tanggal rekap presensi"
+                value={selectedDate}
+                max={todayDate}
+                onChange={(event) => setSelectedDate(event.target.value || todayDate)}
+              />
             </div>
 
             <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-monitor-table-wrap">
@@ -539,7 +589,9 @@ export default function StaffAttendanceMonitorPage() {
             <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="today-status-view-title">
               <div className="staff-participant-modal-heading">
                 <div>
-                  <span className="admin-kicker">DETAIL PRESENSI HARI INI</span>
+                  <span className="admin-kicker">
+                    {isViewingToday ? 'DETAIL PRESENSI HARI INI' : `DETAIL PRESENSI · ${selectedDateLabel.toUpperCase()}`}
+                  </span>
                   <h2 id="today-status-view-title">{viewParticipant.name}</h2>
                 </div>
                 <button type="button" onClick={() => setViewParticipant(null)} aria-label="Tutup">×</button>
@@ -615,6 +667,18 @@ export default function StaffAttendanceMonitorPage() {
                 </span>
               </div>
 
+              <AttendanceEvidenceCards
+                checkInPhotoId={viewParticipant.check_in_photo_id}
+                checkOutPhotoId={viewParticipant.check_out_photo_id}
+                checkInAt={viewParticipant.check_in_at}
+                checkOutAt={viewParticipant.check_out_at}
+                checkInByStaff={viewParticipant.check_in_by_staff}
+                checkOutByStaff={viewParticipant.check_out_by_staff}
+                participantName={viewParticipant.name}
+                dateLabel={isViewingToday ? undefined : selectedDateLabel}
+                onSelect={setPreviewEvidence}
+              />
+
               <div className="staff-monitor-modal-actions">
                 <button type="button" className="secondary-action" onClick={() => setViewParticipant(null)}>
                   Tutup
@@ -640,7 +704,9 @@ export default function StaffAttendanceMonitorPage() {
             <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="today-status-edit-title">
               <div className="staff-participant-modal-heading">
                 <div>
-                  <span className="admin-kicker">KELOLA PRESENSI HARI INI</span>
+                  <span className="admin-kicker">
+                    {isViewingToday ? 'KELOLA PRESENSI HARI INI' : `KELOLA PRESENSI · ${selectedDateLabel.toUpperCase()}`}
+                  </span>
                   <h2 id="today-status-edit-title">Update status presensi</h2>
                 </div>
                 <button type="button" onClick={() => { if (!saving) setEditParticipant(null); }} aria-label="Tutup">×</button>
@@ -750,7 +816,6 @@ export default function StaffAttendanceMonitorPage() {
                             >
                               <option value="Izin">Izin</option>
                               <option value="Sakit">Sakit</option>
-                              <option value="Cuti">Cuti</option>
                             </select>
                           </label>
                           <label htmlFor="today-leave-reason">
@@ -814,6 +879,7 @@ export default function StaffAttendanceMonitorPage() {
           onClose={() => setFeedback(null)}
         />
       )}
+      <EvidencePreviewModal target={previewEvidence} onClose={() => setPreviewEvidence(null)} />
     </UsersPageShell>
   );
 }

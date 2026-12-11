@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import styles from './NotificationBoard.module.css';
+import styles from '../styles/components-styles/NotificationBoard.module.css';
 
 export type NotificationRole = 'peserta' | 'staff_presensi';
 export type NotificationCategory = 'presensi' | 'izin' | 'jadwal' | 'peserta' | 'akun';
@@ -475,7 +475,13 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
                       </time>
                     </div>
 
-                    <h2 className={styles.itemTitle}>{item.title}</h2>
+                    <h2
+                      className={`${styles.itemTitle} ${
+                        item.id === 'peserta:default-password-reminder' ? styles.itemTitleDanger : ''
+                      }`}
+                    >
+                      {item.title}
+                    </h2>
                     <p className={styles.itemMessage}>{item.message}</p>
                   </div>
 

@@ -84,7 +84,7 @@
   flex: 1;
   flex-direction: column;
   gap: 12px;
-  padding: 16px 0;
+  padding: 20px 0;
 }
 
 .navLabel,
@@ -97,12 +97,12 @@
   position: relative;
   display: flex;
   min-height: 48px;
-  margin-left: 66px;
+  margin-left: 60px;
   align-items: center;
   gap: 0;
-  padding: 0 14px;
+  padding: 0 16px 0 22px;
   border: 0;
-  border-radius: 6px 0 0 6px;
+  border-radius: 999px 0 0 999px;
   background: transparent;
   color: var(--sidebar-text);
   cursor: pointer;
@@ -112,42 +112,100 @@
   letter-spacing: 0.06em;
   text-align: left;
   text-decoration: none;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.navLink::before,
+.navLink::after,
+.accountLink::before,
+.accountLink::after {
+  position: absolute;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  background: transparent;
+  content: '';
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
 }
 
 .navLink::before,
 .accountLink::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -66px;
-  width: 3px;
-  background: transparent;
-  content: '';
+  top: -20px;
+}
+
+.navLink::after,
+.accountLink::after {
+  bottom: -20px;
+}
+
+.navLink > span:not(.navIcon),
+.accountLink > span:not(.navIcon) {
+  display: inline-block;
+  transform-origin: left center;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms ease;
 }
 
 .navLink:hover,
 .navLink:focus-visible,
 .accountLink:hover,
 .accountLink:focus-visible {
-  background: var(--hover-background);
-  color: var(--sigma-navy);
   outline: none;
 }
 
+.navLink:focus-visible,
+.accountLink:focus-visible {
+  outline: 2px solid var(--sidebar-text);
+  outline-offset: -3px;
+}
 
-.navLinkActive {
+.navLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+.navLink:focus-visible > span:not(.navIcon),
+.accountLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+.accountLink:focus-visible > span:not(.navIcon) {
+  transform: translateY(-2px) scale(1.06);
+  color: #ffffff;
+}
+
+.navLinkActive,
+.navLinkActive:hover,
+.navLinkActive:focus-visible {
+  z-index: 2;
   background: var(--sigma-background);
   color: var(--sigma-navy);
 }
 
+.navLinkActive:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+.navLinkActive:focus-visible > span:not(.navIcon),
+.accountLinkActive:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+.accountLinkActive:focus-visible > span:not(.navIcon) {
+  color: var(--sigma-navy);
+}
 
-.navLinkActive::before {
-  background: var(--sidebar-text);
+.navLinkActive::before,
+.navLinkActive:hover::before,
+.navLinkActive:focus-visible::before,
+.accountLinkActive::before,
+.accountLinkActive:hover::before,
+.accountLinkActive:focus-visible::before {
+  background: radial-gradient(circle at 0 0, transparent 19.5px, var(--sigma-background) 20px);
+  opacity: 1;
+}
+
+.navLinkActive::after,
+.navLinkActive:hover::after,
+.navLinkActive:focus-visible::after,
+.accountLinkActive::after,
+.accountLinkActive:hover::after,
+.accountLinkActive:focus-visible::after {
+  background: radial-gradient(circle at 0 100%, transparent 19.5px, var(--sigma-background) 20px);
+  opacity: 1;
 }
 
 .navIcon {
   position: absolute;
-  left: -66px;
+  left: -60px;
   display: grid;
   width: 58px;
   height: 48px;
@@ -155,10 +213,27 @@
   color: var(--sidebar-text);
 }
 
+.navIcon::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 4px;
+  background: transparent;
+  content: '';
+  transition: background-color 160ms ease;
+}
+
+.navLinkActive .navIcon::before,
+.accountLinkActive .navIcon::before {
+  background: var(--sidebar-text);
+}
+
 .navIconSvg {
   display: block;
   width: 18px;
   height: 18px;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease;
 }
 
 .navIconImage {
@@ -166,30 +241,58 @@
   width: 22px;
   height: 22px;
   object-fit: contain;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease;
+}
+
+.navIcon:hover .navIconSvg,
+.navIcon:hover .navIconImage {
+  transform: translateY(-2px) scale(1.16);
+  filter: brightness(1.08);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .navLink > span:not(.navIcon),
+  .accountLink > span:not(.navIcon),
+  .navIconSvg,
+  .navIconImage {
+    transition: none;
+  }
+
+  .navLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+  .navLink:focus-visible > span:not(.navIcon),
+  .accountLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+  .accountLink:focus-visible > span:not(.navIcon),
+  .navIcon:hover .navIconSvg,
+  .navIcon:hover .navIconImage {
+    transform: none;
+  }
 }
 
 .accountActions {
   margin-top: auto;
-  padding: 16px 0 9px;
+  padding: 16px 0 18px;
   position: relative;
 }
 
 .accountActions::before {
   display: block;
-  width: calc(100% - 66px);
+  width: calc(100% - 60px);
   height: 1px;
-  margin: 0 0 16px 66px;
+  margin: 0 0 20px 60px;
   background: var(--sigma-background);
   content: '';
 }
 
-.accountLinkActive {
+.accountLinkActive,
+.accountLinkActive:hover,
+.accountLinkActive:focus-visible {
+  z-index: 2;
   background: var(--sigma-background);
   color: var(--sigma-navy);
 }
 
 .logoutButton {
-  width: calc(100% - 66px);
+  width: calc(100% - 60px);
 }
 
 .backdrop {
@@ -314,17 +417,15 @@
 .nav {
   min-height: 0;
   flex: 1 1 auto;
-  overflow: hidden;
+  overflow: visible;
 }
 
 .accountActions {
   flex: 0 0 auto;
 }
 
-.accountLinkActive::before { background: var(--sidebar-text); }
-
 .accountActions { display: flex; flex-direction: column; gap: 12px; }
-.accountActions .accountLink { min-height: 48px; padding: 0 14px; }
+.accountActions .accountLink { min-height: 48px; padding: 0 16px 0 22px; }
 
 .mobileBottomNav {
   display: none;

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import styles from '../styles/PresensiFeedback.module.css';
+import styles from '../styles/components-styles/PresensiFeedback.module.css';
 
 const FLASH_STORAGE_KEY = 'sigma_presensi_feedback_flash';
 

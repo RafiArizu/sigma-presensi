@@ -15,7 +15,7 @@ import {
 } from '../db/schema/schema.js';
 import { StaffDashboardModel } from '../models/StaffDashboardModel.js';
 import { StaffAttendanceCalendarModel } from '../models/StaffAttendanceCalendarModel.js';
-import { staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
+import { staffDashboardStatsController, staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
 import { updateParticipantTodayAttendance } from '../services/StaffTodayAttendance.service.js';
 import { createStaffParticipant } from '../services/StaffParticipant.service.js';
 import { jakartaToday } from '../services/accountCredentials.js';
@@ -38,6 +38,24 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
         late_minutes: expect.any(Number),
       }));
     }
+
+    const dated = await StaffDashboardModel.getStats(staff.rows[0].id, '2026-12-09');
+    expect(dated.selectedDate).toBe('2026-12-09');
+    expect(dated.todayDate).toBe(jakartaToday());
+    expect(dated.todayParticipants).toEqual(expect.any(Array));
+
+    let invalidDateStatus = 200;
+    let invalidDatePayload: unknown = null;
+    await staffDashboardStatsController(
+      { query: { date: '2026-99-99' }, session: { userId: staff.rows[0].id } } as never,
+      {
+        status(code: number) { invalidDateStatus = code; return this; },
+        json(data: unknown) { invalidDatePayload = data; return this; },
+      } as never,
+      () => {},
+    );
+    expect(invalidDateStatus).toBe(400);
+    expect(invalidDatePayload).toMatchObject({ code: 'INVALID_DATE_QUERY' });
   });
 
   it('rejects invalid participant id or late status missing lateMinutes/reason in controller', async () => {
@@ -85,6 +103,9 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
     if (!staffRow.rows[0]) return;
     const staffId = staffRow.rows[0].id;
     const today = jakartaToday();
+    const todayUtc = new Date(`${today}T00:00:00Z`);
+    const twoDaysAgo = new Date(todayUtc.getTime() - 2 * 86_400_000).toISOString().slice(0, 10);
+    const tomorrow = new Date(todayUtc.getTime() + 86_400_000).toISOString().slice(0, 10);
     const currentMonth = today.slice(0, 7);
 
     let createdPlacementId: string | null = null;
@@ -98,7 +119,7 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
         institutionType: 'Sekolah',
         institutionName: 'SMK Test',
         programType: 'PKL',
-        startDate: today,
+        startDate: twoDaysAgo,
         endDate: today,
       });
       createdPlacementId = created!.placement_id;
@@ -214,6 +235,39 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
 
       const absentCalendar = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, currentMonth);
       expect(absentCalendar?.days.find((day) => day.date === today)?.status).toBe('Tidak Hadir');
+
+      // 5. Manage past date (H-2) full check-in + check-out & reject future date
+      const pastIn = await updateParticipantTodayAttendance({
+        staffUserId: staffId,
+        participantUserId: createdUserId,
+        workDate: twoDaysAgo,
+        attendanceMode: 'check_in',
+        status: 'hadir',
+      });
+      expect(pastIn.work_date).toBe(twoDaysAgo);
+
+      const pastOut = await updateParticipantTodayAttendance({
+        staffUserId: staffId,
+        participantUserId: createdUserId,
+        workDate: twoDaysAgo,
+        attendanceMode: 'check_out',
+        checkoutLocation: 'in_office',
+      });
+      expect(pastOut.status).toBe('completed');
+
+      const pastStats = await StaffDashboardModel.getStats(staffId, twoDaysAgo);
+      const pastRow = pastStats.todayParticipants.find((item) => item.participant_user_id === String(createdUserId));
+      expect(pastRow?.status).toBe('Hadir');
+      expect(pastRow?.check_in_by_staff).toBe(true);
+      expect(pastRow?.check_out_by_staff).toBe(true);
+
+      await expect(updateParticipantTodayAttendance({
+        staffUserId: staffId,
+        participantUserId: createdUserId,
+        workDate: tomorrow,
+        attendanceMode: 'check_in',
+        status: 'hadir',
+      })).rejects.toMatchObject({ code: 'FUTURE_DATE_NOT_ALLOWED' });
     } finally {
       if (createdUserId) {
         const leaveRows = await db.select({ id: absenceRequests.id }).from(absenceRequests).where(eq(absenceRequests.participantUserId, createdUserId));

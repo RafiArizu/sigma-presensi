@@ -18,12 +18,14 @@ import {
 } from '../db/schema/schema.js';
 import { deletePrivatePhoto, parseValidatedPhotoDataUrl, savePrivatePhoto } from '../adapters/privatePhotoStorage.js';
 import { findActiveShiftWithCoords } from '../models/PesertaPortalModel.js';
+import { resolveLateToleranceParts } from '../models/StaffScheduleModel.js';
 import { jakartaToday } from './accountCredentials.js';
 import { computePhotoRetentionUntilIso } from './PhotoRetention.service.js';
 import {
   buildShiftPolicySnapshot,
   calculateDistanceMeters,
   evaluateCheckInLateness,
+  evaluateCheckInWindow,
   evaluateCheckOutWindow,
   evaluateVerificationLocation,
   validateLateCheckInReason,
@@ -40,6 +42,9 @@ export type ParticipantAttendanceSubmitInput = {
   accuracyMeters: number;
   lateReason?: string;
   idempotencyKey?: string;
+  source?: 'web' | 'quick_login';
+  existingChallengeId?: number;
+  authorityScopeOverride?: string;
 };
 
 export type ParticipantAttendanceSubmitResult = {
@@ -77,7 +82,7 @@ export async function submitParticipantAttendance(
   const now = new Date();
   const today = jakartaToday(now);
   const idempotencyKey = input.idempotencyKey?.trim() || null;
-  const authorityScope = `peserta:${input.participantUserId}:${input.action}`;
+  const authorityScope = input.authorityScopeOverride ?? `peserta:${input.participantUserId}:${input.action}`;
   const requestFingerprint = crypto
     .createHash('sha256')
     .update(JSON.stringify({
@@ -140,6 +145,7 @@ export async function submitParticipantAttendance(
       .select({
         shiftId: shifts.id,
         namaShift: shifts.namaShift,
+        checkInOpenTime: shifts.checkInOpenTime,
         startShift: shifts.startShift,
         endShift: shifts.endShift,
         hari: shifts.hari,
@@ -168,13 +174,20 @@ export async function submitParticipantAttendance(
       });
     }
 
+    const fallbackTolerance = resolveLateToleranceParts({
+      lateToleranceMinutes: Number(fallbackRow.lateToleranceMinutes ?? 5),
+    });
+
     resolvedShift = {
       shift_id: String(fallbackRow.shiftId),
       nama_shift: fallbackRow.namaShift,
+      check_in_open_time: fallbackRow.checkInOpenTime ?? fallbackRow.startShift,
       start_shift: fallbackRow.startShift,
       end_shift: fallbackRow.endShift,
       hari: fallbackRow.hari as never,
-      late_tolerance_minutes: Number(fallbackRow.lateToleranceMinutes ?? 5),
+      late_tolerance_hours: fallbackTolerance.lateToleranceHours,
+      late_tolerance_minute: fallbackTolerance.lateToleranceMinute,
+      late_tolerance_minutes: fallbackTolerance.lateToleranceMinutes,
       allow_checkout_outside_radius: Boolean(fallbackRow.allowCheckoutOutsideRadius ?? true),
       shift_status: 'Non Aktif',
       location_id: String(fallbackRow.locationId),
@@ -218,6 +231,19 @@ export async function submitParticipantAttendance(
   let lateness = { isLate: false, lateMinutes: 0 };
   let normalizedLateReason: string | null = null;
   if (input.action === 'check_in') {
+    const checkInWindow = evaluateCheckInWindow({
+      checkInAt: now,
+      workDate: today,
+      checkInOpenTime: activeShift.check_in_open_time,
+      startShift: activeShift.start_shift,
+    });
+    if (!checkInWindow.allowed) {
+      throw Object.assign(new Error(checkInWindow.code), {
+        code: checkInWindow.code,
+        message: checkInWindow.message,
+      });
+    }
+
     const evaluated = evaluateCheckInLateness({
       checkInAt: now,
       workDate: today,
@@ -482,33 +508,70 @@ export async function submitParticipantAttendance(
       }
 
       const occurredAtIso = now.toISOString();
-      const tokenHash = crypto.createHash('sha256').update(crypto.randomUUID()).digest('hex');
       const capturedClientIso = input.capturedAt && !Number.isNaN(new Date(input.capturedAt).getTime())
         ? new Date(input.capturedAt).toISOString()
         : occurredAtIso;
 
-      const insertedVerification = await tx
-        .insert(verification)
-        .values({
-          tokenHash,
-          userId: input.participantUserId,
-          workSessionId: sessionId,
-          action: input.action,
-          status: 'consumed',
-          expiresAt: addDaysIso(now, 1),
-          consumedAt: occurredAtIso,
-          latitude: input.latitude.toFixed(7),
-          longitude: input.longitude.toFixed(7),
-          accuracyMeters: input.accuracyMeters.toFixed(2),
-          locationCapturedAt: capturedClientIso,
-          distanceMeters: distanceMeters.toFixed(2),
-          locationValidatedAt: occurredAtIso,
-          withinRadius: locationEval.withinRadius,
-          locationPolicy: locationEval.locationPolicy,
-        })
-        .returning({ id: verification.id });
+      let verificationId: number | undefined;
+      if (input.existingChallengeId !== undefined) {
+        const consumedRows = await tx
+          .update(verification)
+          .set({
+            status: 'consumed',
+            consumedAt: occurredAtIso,
+            latitude: input.latitude.toFixed(7),
+            longitude: input.longitude.toFixed(7),
+            accuracyMeters: input.accuracyMeters.toFixed(2),
+            locationCapturedAt: capturedClientIso,
+            distanceMeters: distanceMeters.toFixed(2),
+            locationValidatedAt: occurredAtIso,
+            withinRadius: locationEval.withinRadius,
+            locationPolicy: locationEval.locationPolicy,
+          })
+          .where(and(
+            eq(verification.id, input.existingChallengeId),
+            eq(verification.userId, input.participantUserId),
+            eq(verification.workSessionId, sessionId),
+            eq(verification.action, input.action),
+            eq(verification.status, 'issued'),
+            isNull(verification.consumedAt),
+            gte(verification.expiresAt, occurredAtIso),
+          ))
+          .returning({ id: verification.id });
 
-      const verificationId = insertedVerification[0]?.id;
+        verificationId = consumedRows[0]?.id;
+        if (!verificationId) {
+          throw Object.assign(new Error('CHALLENGE_ALREADY_USED'), {
+            code: 'CHALLENGE_ALREADY_USED',
+            message: 'Token presensi cepat sudah digunakan atau kedaluwarsa. Silakan verifikasi ulang.',
+          });
+        }
+      } else {
+        const tokenHash = crypto.createHash('sha256').update(crypto.randomUUID()).digest('hex');
+        const insertedVerification = await tx
+          .insert(verification)
+          .values({
+            tokenHash,
+            userId: input.participantUserId,
+            workSessionId: sessionId,
+            action: input.action,
+            status: 'consumed',
+            expiresAt: addDaysIso(now, 1),
+            consumedAt: occurredAtIso,
+            latitude: input.latitude.toFixed(7),
+            longitude: input.longitude.toFixed(7),
+            accuracyMeters: input.accuracyMeters.toFixed(2),
+            locationCapturedAt: capturedClientIso,
+            distanceMeters: distanceMeters.toFixed(2),
+            locationValidatedAt: occurredAtIso,
+            withinRadius: locationEval.withinRadius,
+            locationPolicy: locationEval.locationPolicy,
+          })
+          .returning({ id: verification.id });
+
+        verificationId = insertedVerification[0]?.id;
+      }
+
       if (!verificationId) {
         throw new Error('VERIFICATION_CREATE_FAILED');
       }
@@ -538,7 +601,7 @@ export async function submitParticipantAttendance(
         attendanceRecordId: record.id,
         verificationId,
         type: input.action,
-        source: 'web',
+        source: input.source ?? 'web',
         occurredAtServer: occurredAtIso,
       });
 
@@ -599,7 +662,7 @@ export async function submitParticipantAttendance(
 
       await tx.insert(auditEvents).values({
         actorUserId: input.participantUserId,
-        authorityScope: 'peserta',
+        authorityScope: input.source === 'quick_login' ? 'quick_login' : 'peserta',
         action: input.action === 'check_in' ? 'participant_check_in' : 'participant_check_out',
         entityType: 'attendance_record',
         entityId: String(record.id),
@@ -607,6 +670,7 @@ export async function submitParticipantAttendance(
         safeChanges: {
           participantUserId: input.participantUserId,
           workDate: today,
+          source: input.source ?? 'web',
           distanceMeters,
           withinRadius: locationEval.withinRadius,
           isLate: responsePayload.is_late,

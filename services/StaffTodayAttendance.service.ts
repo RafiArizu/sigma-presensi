@@ -18,7 +18,6 @@ import { buildShiftPolicySnapshot, validateLateCheckInReason } from './Attendanc
 import { jakartaToday } from './accountCredentials.js';
 import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
 import { buildJakartaUtcTimestamp } from './DailyWorkSession.service.js';
-import { submitParticipantMissedCheckout } from './MissedCheckout.service.js';
 
 export type ManagedAttendanceMode = 'check_in' | 'check_out';
 export type ManagedTodayStatusInput = 'hadir' | 'hadir_telat' | 'izin' | 'tidak_hadir';
@@ -32,29 +31,22 @@ export type UpdateTodayAttendanceInput = {
   status?: ManagedTodayStatusInput;
   lateMinutes?: number;
   reason?: string;
-  leaveType?: 'Izin' | 'Sakit' | 'Cuti';
+  leaveType?: 'Izin' | 'Sakit';
   checkoutLocation?: ManagedCheckoutLocation;
 };
 
 export async function updateParticipantTodayAttendance(input: UpdateTodayAttendanceInput) {
   const mode: ManagedAttendanceMode = input.attendanceMode ?? 'check_in';
   const today = jakartaToday();
+  const targetDate = input.workDate?.trim() || today;
+  const isToday = targetDate === today;
   const staffIdNum = Number(input.staffUserId);
   const participantIdNum = input.participantUserId;
 
-  if (input.workDate && input.workDate !== today) {
-    if (mode !== 'check_out') {
-      throw Object.assign(new Error('INVALID_ATTENDANCE_UPDATE'), { code: 'INVALID_ATTENDANCE_UPDATE' });
-    }
-    if (input.checkoutLocation !== 'in_office' && input.checkoutLocation !== 'outside_office') {
-      throw Object.assign(new Error('INVALID_CHECKOUT_LOCATION'), { code: 'INVALID_CHECKOUT_LOCATION' });
-    }
-    return submitParticipantMissedCheckout({
-      participantUserId: participantIdNum,
-      workDate: input.workDate,
-      actorUserId: Number.isFinite(staffIdNum) ? staffIdNum : undefined,
-      authorityScope: 'staff_presensi',
-      checkoutOutsideRadiusOverride: input.checkoutLocation === 'outside_office',
+  if (targetDate > today) {
+    throw Object.assign(new Error('FUTURE_DATE_NOT_ALLOWED'), {
+      code: 'FUTURE_DATE_NOT_ALLOWED',
+      message: 'Tidak dapat mengelola presensi untuk tanggal yang akan datang.',
     });
   }
 
@@ -81,6 +73,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
     .select({
       shift_id: shifts.id,
       nama_shift: shifts.namaShift,
+      check_in_open_time: shifts.checkInOpenTime,
       start_shift: shifts.startShift,
       end_shift: shifts.endShift,
       hari: shifts.hari,
@@ -97,6 +90,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       ? {
           shift_id: String(rows[0].shift_id),
           nama_shift: rows[0].nama_shift,
+          check_in_open_time: rows[0].check_in_open_time ?? rows[0].start_shift,
           start_shift: rows[0].start_shift,
           end_shift: rows[0].end_shift,
           hari: rows[0].hari as never,
@@ -120,13 +114,12 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       .where(and(
         eq(peserta.userId, participantIdNum),
         eq(users.role, 'peserta'),
-        eq(users.status, 'active'),
+        ...(isToday ? [eq(users.status, 'active'), eq(placements.status, 'Aktif')] : []),
         isNull(users.deletedAt),
         isNull(peserta.deletedAt),
         isNull(placements.deletedAt),
-        eq(placements.status, 'Aktif'),
-        lte(peserta.mulaiPrakerin, today),
-        gte(peserta.selesaiPrakerin, today),
+        lte(peserta.mulaiPrakerin, targetDate),
+        gte(peserta.selesaiPrakerin, targetDate),
       ))
       .limit(1);
 
@@ -140,7 +133,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
         status: workSessions.status,
       })
       .from(workSessions)
-      .where(and(eq(workSessions.participantUserId, participantIdNum), eq(workSessions.workDate, today)))
+      .where(and(eq(workSessions.participantUserId, participantIdNum), eq(workSessions.workDate, targetDate)))
       .limit(1);
 
     let sessionId = existingSessions[0]?.id;
@@ -155,9 +148,9 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
           participantUserId: participantIdNum,
           policySnapshot: buildShiftPolicySnapshot(fallbackShift),
           locationId: Number(fallbackShift.location_id),
-          workDate: today,
-          startAtUtc: buildJakartaUtcTimestamp(today, fallbackShift.start_shift),
-          endAtUtc: buildJakartaUtcTimestamp(today, fallbackShift.end_shift),
+          workDate: targetDate,
+          startAtUtc: buildJakartaUtcTimestamp(targetDate, fallbackShift.start_shift),
+          endAtUtc: buildJakartaUtcTimestamp(targetDate, fallbackShift.end_shift),
           timezone: 'Asia/Jakarta',
           status: input.status === 'hadir' || input.status === 'hadir_telat' ? 'in_progress' : 'cancelled',
         })
@@ -204,8 +197,8 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
           shiftId: Number(activeShift.shift_id),
           locationId: Number(activeShift.location_id),
           policySnapshot: buildShiftPolicySnapshot(activeShift),
-          startAtUtc: buildJakartaUtcTimestamp(today, activeShift.start_shift),
-          endAtUtc: buildJakartaUtcTimestamp(today, activeShift.end_shift),
+          startAtUtc: buildJakartaUtcTimestamp(targetDate, activeShift.start_shift),
+          endAtUtc: buildJakartaUtcTimestamp(targetDate, activeShift.end_shift),
         }
       : {};
 
@@ -216,7 +209,9 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       }
 
       const checkoutOutsideRadius = input.checkoutLocation === 'outside_office';
-      const checkOutAt = existingCheckOutAt ?? new Date().toISOString();
+      const checkOutAt = existingCheckOutAt ?? (isToday
+        ? new Date().toISOString()
+        : buildJakartaUtcTimestamp(targetDate, fallbackShift.end_shift));
 
       await tx
         .update(workSessions)
@@ -239,8 +234,10 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       const lateReason = isLate ? trimmedReason : null;
       const nextRecordStatus = existingCheckOutAt ? 'completed' : 'in_progress';
       const checkInAt = isLate
-        ? buildJakartaUtcTimestamp(today, fallbackShift.start_shift, lateMinutes)
-        : existingCheckInAt ?? new Date().toISOString();
+        ? buildJakartaUtcTimestamp(targetDate, fallbackShift.start_shift, lateMinutes)
+        : existingCheckInAt ?? (isToday
+            ? new Date().toISOString()
+            : buildJakartaUtcTimestamp(targetDate, fallbackShift.start_shift));
 
       await tx
         .update(workSessions)
@@ -266,12 +263,12 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
         .where(and(
           eq(absenceRequests.participantUserId, participantIdNum),
           inArray(absenceRequests.status, ['approved', 'pending']),
-          lte(absenceRequests.startDate, today),
-          gte(absenceRequests.endDate, today),
+          lte(absenceRequests.startDate, targetDate),
+          gte(absenceRequests.endDate, targetDate),
         ));
 
       for (const leave of overlappingLeaves) {
-        if (leave.startDate === today && leave.endDate === today) {
+        if (leave.startDate === targetDate && leave.endDate === targetDate) {
           await tx
             .update(absenceRequests)
             .set({ status: 'cancelled', version: leave.version + 1, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
@@ -309,8 +306,8 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
         .from(absenceRequests)
         .where(and(
           eq(absenceRequests.participantUserId, participantIdNum),
-          eq(absenceRequests.startDate, today),
-          eq(absenceRequests.endDate, today),
+          eq(absenceRequests.startDate, targetDate),
+          eq(absenceRequests.endDate, targetDate),
           inArray(absenceRequests.status, ['approved', 'pending']),
         ))
         .limit(1);
@@ -332,8 +329,8 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
           .values({
             requestedBy: staffIdNum,
             participantUserId: participantIdNum,
-            startDate: today,
-            endDate: today,
+            startDate: targetDate,
+            endDate: targetDate,
             type: leaveType,
             reason: leaveReason,
             status: 'approved',
@@ -378,8 +375,8 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
         .from(absenceRequests)
         .where(and(
           eq(absenceRequests.participantUserId, participantIdNum),
-          eq(absenceRequests.startDate, today),
-          eq(absenceRequests.endDate, today),
+          eq(absenceRequests.startDate, targetDate),
+          eq(absenceRequests.endDate, targetDate),
           inArray(absenceRequests.status, ['approved', 'pending']),
         ));
 
@@ -400,7 +397,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       requestId: crypto.randomUUID(),
       safeChanges: {
         participantUserId: participantIdNum,
-        workDate: today,
+        workDate: targetDate,
         attendanceMode: mode,
         previousStatus,
         nextStatus: mode === 'check_out' ? 'completed' : input.status,
@@ -412,7 +409,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
 
     return {
       participant_user_id: String(participantIdNum),
-      work_date: today,
+      work_date: targetDate,
       attendance_mode: mode,
       status: mode === 'check_out' ? 'completed' : input.status!,
       checkout_location: mode === 'check_out' ? input.checkoutLocation ?? null : null,
