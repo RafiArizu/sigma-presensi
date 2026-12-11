@@ -2,14 +2,13 @@ import { useEffect, useState } from 'react';
 import StaffDashboard from './pages/Staff/dashboard/dashboardPage';
 import StaffAttendanceMonitorPage from './pages/Staff/pantau-presensi/pantauPresensiPage';
 import StaffParticipantsPage from './pages/Staff/peserta/pesertaPenempatanPage';
-import PengajuanIzinPage from './pages/Staff/pengajuan-izin/pengajuanIzinPage';
 import StaffScheduleLocationPage from './pages/Staff/jadwal-lokasi/jadwalLokasiPage';
+import StaffEvaluationPage from './pages/Staff/penilaian/penilaianPage';
 import StaffNotifikasiPage from './pages/Staff/notifikasi/notifikasiPage';
 import StaffSettingPage from './pages/Staff/settings/staffSettingPage';
 import Login from './pages/Auth/loginPage';
 import ForgetPasswordPage from './pages/Auth/forget-password';
 import ResetPasswordPage from './pages/Auth/reset-password';
-import InstitutPendidikanPage from './pages/Staff/institut-pendidikan/institutPendidikanPage';
 import PesertaHomePage from './pages/Peserta/home/homePage';
 import PesertaPresensiPage from './pages/Peserta/presensi/presensiPage';
 import PesertaKameraPresensiPage from './pages/Peserta/kamera-presensi/kameraPresensiPage';
@@ -18,7 +17,7 @@ import PesertaProfilePage from './pages/Peserta/profile/profilePage';
 import PesertaJadwalPage from './pages/Peserta/jadwal/jadwalPage';
 import PesertaNotifikasiPage from './pages/Peserta/notifikasi/notifikasiPage';
 
-type Page = 'forgot-password' | 'reset-password' | 'login' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-notifications' | 'staff-settings' | 'peserta-home' | 'peserta-presensi' | 'peserta-kamera-presensi' | 'peserta-leave' | 'peserta-profile' | 'peserta-jadwal' | 'peserta-notifications' | 'not-found';
+type Page = 'forgot-password' | 'reset-password' | 'login' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-penilaian' | 'staff-notifications' | 'staff-settings' | 'peserta-home' | 'peserta-presensi' | 'peserta-kamera-presensi' | 'peserta-leave' | 'peserta-profile' | 'peserta-jadwal' | 'peserta-notifications' | 'not-found';
 
 function getPage(pathname: string): Page {
   const path = pathname.toLowerCase();
@@ -31,6 +30,7 @@ function getPage(pathname: string): Page {
   if (path === '/staff/institut-pendidikan' || path === '/staff/institut-pendidikan/') return 'staff-institutions';
   if (path === '/staff/izin-kehadiran' || path === '/staff/izin-kehadiran/') return 'staff-leave';
   if (path === '/staff/jadwal-lokasi' || path === '/staff/jadwal-lokasi/') return 'staff-schedule-location';
+  if (path === '/staff/penilaian' || path === '/staff/penilaian/') return 'staff-penilaian';
   if (path === '/staff/notifikasi' || path === '/staff/notifikasi/') return 'staff-notifications';
   if (path === '/staff/settings' || path === '/staff/settings/') return 'staff-settings';
   if (path === '/peserta/dashboard' || path === '/peserta/dashboard/' || path === '/peserta/home' || path === '/peserta/home/') return 'peserta-home';
@@ -103,11 +103,12 @@ export function App() {
   if (page === 'forgot-password') return <ForgetPasswordPage />;
   if (page === 'reset-password') return <ResetPasswordPage />;
   if (page === 'staff-dashboard') return <StaffDashboard />;
-  if (page === 'staff-monitor') return <StaffAttendanceMonitorPage />;
-  if (page === 'staff-participants') return <StaffParticipantsPage />;
-  if (page === 'staff-institutions') return <InstitutPendidikanPage />;
-  if (page === 'staff-leave') return <PengajuanIzinPage />;
+  if (page === 'staff-monitor') return <StaffAttendanceMonitorPage initialTab="presensi" />;
+  if (page === 'staff-participants') return <StaffParticipantsPage initialTab="peserta" />;
+  if (page === 'staff-institutions') return <StaffParticipantsPage initialTab="institusi" />;
+  if (page === 'staff-leave') return <StaffAttendanceMonitorPage initialTab="izin" />;
   if (page === 'staff-schedule-location') return <StaffScheduleLocationPage />;
+  if (page === 'staff-penilaian') return <StaffEvaluationPage />;
   if (page === 'staff-notifications') return <StaffNotifikasiPage />;
   if (page === 'staff-settings') return <StaffSettingPage />;
   if (page === 'peserta-home') return <PesertaHomePage />;

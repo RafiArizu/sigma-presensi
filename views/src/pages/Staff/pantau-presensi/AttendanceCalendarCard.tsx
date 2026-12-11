@@ -248,10 +248,12 @@ export default function AttendanceCalendarCard({
   refreshTrigger = 0,
   focusParticipant = null,
   onAttendanceUpdated,
+  onParticipantChange,
 }: {
   refreshTrigger?: number;
   focusParticipant?: { participantId: string; seq: number } | null;
   onAttendanceUpdated?: (notice?: PresensiFeedbackNotice) => void;
+  onParticipantChange?: (participantId: string) => void;
 }) {
   const [month, setMonth] = useState<string>(getCurrentJakartaMonth);
   const [participantId, setParticipantId] = useState<string>('');
@@ -361,7 +363,10 @@ export default function AttendanceCalendarCard({
               selectedId={participantId}
               selectedName={selectedParticipant?.name ?? ''}
               disabled={loading && !data}
-              onSelect={setParticipantId}
+              onSelect={(nextId) => {
+                setParticipantId(nextId);
+                onParticipantChange?.(nextId);
+              }}
             />
 
             <MonthNavigatorField month={month} disabled={loading} onChange={setMonth} />

@@ -7,6 +7,17 @@ export const jenisPrakerinInSigmaPresensi = sigmaPresensi.enum("jenis_prakerin",
 export const locationStatusInSigmaPresensi = sigmaPresensi.enum("location_status", ['Non Aktif', 'Aktif'])
 export const recordStatusInSigmaPresensi = sigmaPresensi.enum("record_status", ['Aktif', 'Non Aktif'])
 export const placementStatusInSigmaPresensi = sigmaPresensi.enum("placement_status", ['Aktif', 'Selesai'])
+export const PESERTA_DIVISI_VALUES = [
+  'NOC (Network Operational Center)',
+  'Digital Marketing',
+  'Teknisi',
+  'Sales',
+  'Admin',
+  'Customer Service',
+  'RND (Research and Development)',
+] as const;
+export type PesertaDivisi = (typeof PESERTA_DIVISI_VALUES)[number];
+export const pesertaDivisiInSigmaPresensi = sigmaPresensi.enum("peserta_divisi", PESERTA_DIVISI_VALUES)
 
 
 export const workSessionsInSigmaPresensi = sigmaPresensi.table("work_sessions", {
@@ -508,6 +519,8 @@ export const pesertaInSigmaPresensi = sigmaPresensi.table("peserta", {
 	updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
 	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }),
 	namaInstitutPendidikan: varchar("nama_institut_pendidikan", { length: 200 }).notNull(),
+	jurusan: varchar({ length: 150 }).default(sql`NULL`),
+	divisi: pesertaDivisiInSigmaPresensi("divisi").default(sql`NULL`),
 }, (table) => [
 	index("idx_peserta_deleted_at").using("btree", table.deletedAt.asc().nullsLast().op("timestamptz_ops")),
 	index("idx_peserta_institut_pendidikan").using("btree", table.institutPendidikanId.asc().nullsLast().op("int8_ops")),
@@ -586,4 +599,60 @@ export const shiftParticipantsInSigmaPresensi = sigmaPresensi.table("shift_parti
 		name: "fk_shift_participants_user"
 	}),
 	primaryKey({ columns: [table.shiftId, table.participantUserId], name: "shift_participants_pkey" }),
+]);
+
+export const participantEvaluationsInSigmaPresensi = sigmaPresensi.table("participant_evaluations", {
+	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.participant_evaluations_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
+	placementId: bigint("placement_id", { mode: "bigint" }).notNull(),
+	participantUserId: bigint("participant_user_id", { mode: "number" }).notNull(),
+	evaluatorUserId: bigint("evaluator_user_id", { mode: "number" }).notNull(),
+	evaluationType: varchar("evaluation_type", { length: 24 }).notNull(),
+	periodMonth: char("period_month", { length: 7 }).default(sql`NULL`),
+	kehadiran: smallint().notNull(),
+	disiplin: smallint().notNull(),
+	skillTeknis: smallint("skill_teknis").notNull(),
+	komunikasi: smallint().notNull(),
+	inisiatif: smallint().notNull(),
+	kerjasama: smallint().notNull(),
+	problemSolving: smallint("problem_solving").notNull(),
+	sikapKerja: smallint("sikap_kerja").notNull(),
+	hasilKerja: smallint("hasil_kerja").notNull(),
+	averageScore: numeric("average_score", { precision: 3, scale: 2 }).notNull(),
+	posisiSesuai: varchar("posisi_sesuai", { length: 150 }).default(sql`NULL`),
+	catatan: text().default(sql`NULL`),
+	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
+	updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
+	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
+}, (table) => [
+	uniqueIndex("uq_participant_eval_final_active").using("btree", table.placementId.asc().nullsLast().op("int8_ops")).where(sql`(((evaluation_type)::text = 'final'::text) AND (deleted_at IS NULL))`),
+	uniqueIndex("uq_participant_eval_periodic_active").using("btree", table.placementId.asc().nullsLast().op("int8_ops"), table.periodMonth.asc().nullsLast().op("bpchar_ops")).where(sql`(((evaluation_type)::text = 'periodic'::text) AND (deleted_at IS NULL))`),
+	index("idx_participant_eval_participant").using("btree", table.participantUserId.asc().nullsLast().op("int8_ops"), table.deletedAt.asc().nullsLast().op("timestamptz_ops")),
+	index("idx_participant_eval_evaluator_type").using("btree", table.evaluatorUserId.asc().nullsLast().op("int8_ops"), table.evaluationType.asc().nullsLast().op("text_ops"), table.periodMonth.asc().nullsLast().op("bpchar_ops")).where(sql`(deleted_at IS NULL)`),
+	foreignKey({
+		columns: [table.placementId],
+		foreignColumns: [placementsInSigmaPresensi.id],
+		name: "fk_participant_eval_placement"
+	}),
+	foreignKey({
+		columns: [table.participantUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_participant_eval_participant"
+	}),
+	foreignKey({
+		columns: [table.evaluatorUserId],
+		foreignColumns: [usersInSigmaPresensi.id],
+		name: "fk_participant_eval_evaluator"
+	}),
+	check("participant_eval_type_check", sql`(evaluation_type)::text = ANY ((ARRAY['periodic'::character varying, 'final'::character varying])::text[])`),
+	check("participant_eval_period_check", sql`(((evaluation_type)::text = 'periodic'::text) AND (period_month IS NOT NULL) AND ((period_month)::text ~ '^[0-9]{4}-(0[1-9]|1[0-2])$'::text)) OR (((evaluation_type)::text = 'final'::text) AND (period_month IS NULL))`),
+	check("participant_eval_kehadiran_check", sql`(kehadiran >= 1) AND (kehadiran <= 5)`),
+	check("participant_eval_disiplin_check", sql`(disiplin >= 1) AND (disiplin <= 5)`),
+	check("participant_eval_skill_teknis_check", sql`(skill_teknis >= 1) AND (skill_teknis <= 5)`),
+	check("participant_eval_komunikasi_check", sql`(komunikasi >= 1) AND (komunikasi <= 5)`),
+	check("participant_eval_inisiatif_check", sql`(inisiatif >= 1) AND (inisiatif <= 5)`),
+	check("participant_eval_kerjasama_check", sql`(kerjasama >= 1) AND (kerjasama <= 5)`),
+	check("participant_eval_problem_solving_check", sql`(problem_solving >= 1) AND (problem_solving <= 5)`),
+	check("participant_eval_sikap_kerja_check", sql`(sikap_kerja >= 1) AND (sikap_kerja <= 5)`),
+	check("participant_eval_hasil_kerja_check", sql`(hasil_kerja >= 1) AND (hasil_kerja <= 5)`),
+	check("participant_eval_average_check", sql`(average_score >= 1.00) AND (average_score <= 5.00)`),
 ]);

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   auditEventsInSigmaPresensi as auditEvents,
@@ -54,14 +54,16 @@ export async function getStaffProfile(staffUserId: number): Promise<StaffProfile
   };
 }
 
-/** Updates Staff Presensi display account name and optional Indonesian phone number. */
+/** Updates Staff Presensi display account name, email, and optional Indonesian phone number. */
 export async function updateStaffProfile(input: {
   staffUserId: number;
-  accountName: string;
+  accountName?: string;
+  email?: string;
   phone?: string | null;
 }): Promise<StaffProfileDetail | null> {
-  const trimmedName = input.accountName.trim();
-  let normalizedPhone: string | null = null;
+  const trimmedName = input.accountName !== undefined ? input.accountName.trim() : undefined;
+  const normalizedEmail = input.email !== undefined ? input.email.trim().toLowerCase() : undefined;
+  let normalizedPhone: string | null | undefined = input.phone === undefined ? undefined : null;
   if (input.phone && input.phone.trim().length > 0) {
     normalizedPhone = normalizeIndonesianMobilePhone(input.phone);
     if (!normalizedPhone) {
@@ -73,11 +75,30 @@ export async function updateStaffProfile(input: {
   }
 
   return db.transaction(async (tx) => {
+    if (normalizedEmail !== undefined) {
+      const conflict = await tx
+        .select({ id: users.id })
+        .from(users)
+        .where(and(
+          sql`lower(${users.email}) = lower(${normalizedEmail})`,
+          ne(users.id, input.staffUserId),
+          isNull(users.deletedAt),
+        ))
+        .limit(1);
+      if (conflict[0]) {
+        throw Object.assign(new Error('STAFF_EMAIL_EXISTS'), {
+          code: 'STAFF_EMAIL_EXISTS',
+          message: 'Email sudah digunakan oleh akun lain.',
+        });
+      }
+    }
+
     const updated = await tx
       .update(users)
       .set({
-        namaAkun: trimmedName,
-        noTelp: normalizedPhone,
+        ...(trimmedName !== undefined ? { namaAkun: trimmedName } : {}),
+        ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
+        ...(normalizedPhone !== undefined ? { noTelp: normalizedPhone } : {}),
         updatedAt: sql`CURRENT_TIMESTAMP(6)`,
       })
       .where(and(

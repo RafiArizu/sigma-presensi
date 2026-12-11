@@ -7,13 +7,22 @@ import {
 } from '../../services/StaffProfile.service.js';
 
 const updateStaffProfileSchema = z.object({
-  accountName: z.string().trim().min(2, 'Nama akun minimal 2 karakter.').max(150, 'Nama akun maksimal 150 karakter.'),
+  accountName: z.string().trim().min(2, 'Nama akun minimal 2 karakter.').max(150, 'Nama akun maksimal 150 karakter.').optional(),
+  email: z.string().trim().min(1, 'Email wajib diisi.').email('Format email tidak valid.').max(254, 'Email maksimal 254 karakter.').optional(),
   phone: z.string().trim().max(32, 'Nomor telepon maksimal 32 karakter.').optional().nullable().or(z.literal('')),
+}).refine((value) => value.accountName !== undefined || value.email !== undefined || value.phone !== undefined, {
+  message: 'Minimal satu field profil harus diisi.',
 });
 
 const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, 'Password saat ini wajib diisi.').max(128),
-  newPassword: z.string().min(8, 'Password baru minimal 8 karakter.').max(128, 'Password baru maksimal 128 karakter.'),
+  newPassword: z
+    .string()
+    .min(8, 'Password baru minimal 8 karakter.')
+    .max(128, 'Password baru maksimal 128 karakter.')
+    .refine((value) => /\d/.test(value) && /[^A-Za-z0-9\s]/.test(value), {
+      message: 'Password baru harus mengandung kombinasi angka dan simbol (mis. !, @, #, *).',
+    }),
   confirmPassword: z.string().min(1, 'Konfirmasi password wajib diisi.').max(128),
 }).refine((value) => value.newPassword === value.confirmPassword, {
   message: 'Konfirmasi password tidak cocok dengan password baru.',
@@ -22,6 +31,8 @@ const changePasswordSchema = z.object({
 
 const KNOWN_ERROR_STATUS: Record<string, number> = {
   INVALID_PHONE: 400,
+  INVALID_EMAIL: 400,
+  STAFF_EMAIL_EXISTS: 409,
   INVALID_CURRENT_PASSWORD: 400,
   SAME_PASSWORD: 400,
 };
@@ -58,7 +69,7 @@ export const staffProfileUpdateController: RequestHandler = async (request, resp
   const parsed = updateStaffProfileSchema.safeParse(request.body);
   if (!parsed.success) {
     const fields = parsed.error.flatten().fieldErrors;
-    const firstMessage = fields.accountName?.[0] ?? fields.phone?.[0] ?? 'Data profil staff tidak valid.';
+    const firstMessage = fields.accountName?.[0] ?? fields.email?.[0] ?? fields.phone?.[0] ?? 'Data profil staff tidak valid.';
     response.status(400).json({ code: 'INVALID_STAFF_PROFILE_INPUT', message: firstMessage });
     return;
   }
@@ -66,8 +77,9 @@ export const staffProfileUpdateController: RequestHandler = async (request, resp
   try {
     const profile = await updateStaffProfile({
       staffUserId: Number(request.session.userId),
-      accountName: parsed.data.accountName,
-      phone: parsed.data.phone ?? null,
+      ...(parsed.data.accountName !== undefined ? { accountName: parsed.data.accountName } : {}),
+      ...(parsed.data.email !== undefined ? { email: parsed.data.email } : {}),
+      ...(parsed.data.phone !== undefined ? { phone: parsed.data.phone } : {}),
     });
     if (!profile) {
       response.status(404).json({ code: 'STAFF_NOT_FOUND', message: 'Profil staff presensi tidak ditemukan.' });
