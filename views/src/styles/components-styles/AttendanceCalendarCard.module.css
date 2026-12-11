@@ -239,13 +239,17 @@
   z-index: 30;
   max-height: 260px;
   overflow-y: auto;
-  margin: 0;
   padding: 6px;
-  list-style: none;
   border: 1px solid var(--sigma-border-sub);
   border-radius: 10px;
   background: #fff;
   box-shadow: 0 14px 32px rgba(36, 78, 150, .16);
+}
+
+.dropdownList {
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
 .dropdownOption {

@@ -8,6 +8,7 @@ import AttendanceCalendarBoard, {
   type SharedCalendarSummary,
 } from '../../../components/AttendanceCalendarBoard';
 import EvidencePreviewModal, { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
+import BlueScrollArea from '../../../components/BlueScrollArea';
 import type { PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import styles from '../../../styles/components-styles/AttendanceCalendarCard.module.css';
 
@@ -197,44 +198,46 @@ function ParticipantSearchDropdown({
         </div>
 
         {isOpen && (
-          <ul
-            id="calendar-participant-listbox"
-            role="listbox"
-            aria-label="Daftar peserta"
-            className={styles.dropdownMenu}
-          >
-            {filteredParticipants.length === 0 ? (
-              <li className={styles.dropdownEmpty}>Peserta tidak ditemukan</li>
-            ) : (
-              filteredParticipants.map((option, index) => {
-                const isSelected = option.participant_user_id === selectedId;
-                const isHighlighted = index === highlightedIndex;
-                return (
-                  <li key={option.participant_user_id} role="option" aria-selected={isSelected}>
-                    <button
-                      type="button"
-                      className={`${styles.dropdownOption} ${isSelected ? styles.dropdownOptionSelected : ''} ${isHighlighted ? styles.dropdownOptionHighlighted : ''}`}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        chooseParticipant(option);
-                      }}
-                    >
-                      <span className={styles.dropdownOptionText}>
-                        <span className={styles.dropdownOptionTitleRow}>
-                          <strong>{option.name}</strong>
-                          {option.account_status === 'Non Aktif' && (
-                            <span className={styles.optionInactiveBadge}>Non Aktif</span>
-                          )}
+          <BlueScrollArea className={styles.dropdownMenu}>
+            <ul
+              id="calendar-participant-listbox"
+              role="listbox"
+              aria-label="Daftar peserta"
+              className={styles.dropdownList}
+            >
+              {filteredParticipants.length === 0 ? (
+                <li className={styles.dropdownEmpty}>Peserta tidak ditemukan</li>
+              ) : (
+                filteredParticipants.map((option, index) => {
+                  const isSelected = option.participant_user_id === selectedId;
+                  const isHighlighted = index === highlightedIndex;
+                  return (
+                    <li key={option.participant_user_id} role="option" aria-selected={isSelected}>
+                      <button
+                        type="button"
+                        className={`${styles.dropdownOption} ${isSelected ? styles.dropdownOptionSelected : ''} ${isHighlighted ? styles.dropdownOptionHighlighted : ''}`}
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          chooseParticipant(option);
+                        }}
+                      >
+                        <span className={styles.dropdownOptionText}>
+                          <span className={styles.dropdownOptionTitleRow}>
+                            <strong>{option.name}</strong>
+                            {option.account_status === 'Non Aktif' && (
+                              <span className={styles.optionInactiveBadge}>Non Aktif</span>
+                            )}
+                          </span>
+                          <small>{option.institution_name} · {option.program_type}</small>
                         </span>
-                        <small>{option.institution_name} · {option.program_type}</small>
-                      </span>
-                      {isSelected && <span className={styles.dropdownCheck} aria-hidden="true">✓</span>}
-                    </button>
-                  </li>
-                );
-              })
-            )}
-          </ul>
+                        {isSelected && <span className={styles.dropdownCheck} aria-hidden="true">✓</span>}
+                      </button>
+                    </li>
+                  );
+                })
+              )}
+            </ul>
+          </BlueScrollArea>
         )}
       </div>
     </div>

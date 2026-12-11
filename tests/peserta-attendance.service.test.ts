@@ -17,6 +17,7 @@ import {
 } from '../db/schema/schema.js';
 import { findActiveShiftWithCoords } from '../models/PesertaPortalModel.js';
 import { jakartaToday } from '../services/accountCredentials.js';
+import { evaluateCheckInWindow } from '../services/AttendancePolicy.service.js';
 import { submitParticipantAttendance } from '../services/PesertaAttendance.service.js';
 import { createStaffParticipant } from '../services/StaffParticipant.service.js';
 
@@ -40,6 +41,17 @@ describe('Peserta attendance submission & idempotency storage', () => {
     }
 
     const today = jakartaToday();
+    const checkInWindow = evaluateCheckInWindow({
+      checkInAt: new Date(),
+      workDate: today,
+      checkInOpenTime: activeShift.check_in_open_time,
+      startShift: activeShift.start_shift,
+      endShift: activeShift.end_shift,
+    });
+    if (!checkInWindow.allowed) {
+      return;
+    }
+
     let createdPlacementId: string | null = null;
     let createdUserId: number | null = null;
 

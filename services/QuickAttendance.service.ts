@@ -113,6 +113,7 @@ export async function issueQuickAttendanceChallenge(input: {
       workDate: today,
       checkInOpenTime: ssotShift.check_in_open_time,
       startShift: ssotShift.start_shift,
+      endShift: ssotShift.end_shift,
     });
     if (!windowEval.allowed) {
       throwDomainError(windowEval.code, windowEval.message);

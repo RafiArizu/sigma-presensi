@@ -3,6 +3,9 @@ import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import PresensiFeedback, { type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import EvidencePreviewModal, { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
+import SearchInput from '../../../components/SearchInput';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
+import TimePickerDropdown, { padTwoDigits } from '../../../components/TimePickerDropdown';
 import AttendanceCalendarCard from './AttendanceCalendarCard';
 import { formatShiftDaysSummary, type ShiftDay } from '../jadwal-lokasi/jadwalLokasiCreatePage';
 import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
@@ -15,6 +18,16 @@ type AttendanceModeValue = 'check_in' | 'check_out';
 type UpdateStatusValue = 'hadir' | 'hadir_telat' | 'izin' | 'tidak_hadir';
 type LeaveTypeOption = 'Izin' | 'Sakit';
 type CheckoutLocationOption = 'in_office' | 'outside_office';
+
+const STATUS_FILTER_OPTIONS: readonly SelectDropdownOption<'all' | TodayParticipantStatus>[] = [
+  { value: 'all', label: 'Semua status' },
+  { value: 'Hadir', label: 'Hadir' },
+  { value: 'Hadir (Telat)', label: 'Hadir (Telat)' },
+  { value: 'Izin', label: 'Izin' },
+  { value: 'Belum Presensi', label: 'Belum Presensi' },
+  { value: 'Belum Presensi Pulang', label: 'Belum Presensi Pulang' },
+  { value: 'Tidak Hadir', label: 'Tidak Hadir' },
+];
 
 type TodayParticipant = {
   participant_user_id: string;
@@ -100,6 +113,17 @@ function MonitorIcon({ type }: { type: 'users' | 'check' | 'clock' }) {
   return <svg className="dashboard-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={paths[type]} /></svg>;
 }
 
+const MAX_LATE_DURATION_MINUTES = 720;
+
+function formatLateDurationLabel(totalMinutes: number): string {
+  const safeMinutes = Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, Math.floor(Number.isFinite(totalMinutes) ? totalMinutes : 1)));
+  const hours = Math.floor(safeMinutes / 60);
+  const minutes = safeMinutes % 60;
+  if (hours === 0) return `${minutes} mnt`;
+  if (minutes === 0) return `${hours} jam`;
+  return `${hours} jam ${minutes} mnt`;
+}
+
 function formatClock(value: string | null): string {
   if (!value) return '-';
   const parsed = new Date(value);
@@ -136,7 +160,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     return {
       attendanceMode: 'check_out',
       status: participant.is_late ? 'hadir_telat' : 'hadir',
-      lateMinutes: Math.max(1, participant.late_minutes || defaultTolerance || 5),
+      lateMinutes: Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, participant.late_minutes || defaultTolerance || 5)),
       reason: participant.late_reason ?? '',
       leaveType: 'Izin',
       checkoutLocation,
@@ -146,7 +170,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     return {
       attendanceMode: 'check_in',
       status: 'hadir_telat',
-      lateMinutes: Math.max(1, participant.late_minutes || defaultTolerance || 5),
+      lateMinutes: Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, participant.late_minutes || defaultTolerance || 5)),
       reason: participant.late_reason ?? '',
       leaveType: 'Izin',
       checkoutLocation,
@@ -157,7 +181,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     return {
       attendanceMode: 'check_in',
       status: 'izin',
-      lateMinutes: Math.max(1, defaultTolerance || 5),
+      lateMinutes: Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, defaultTolerance || 5)),
       reason: participant.leave_reason ?? '',
       leaveType,
       checkoutLocation,
@@ -167,7 +191,7 @@ function initialUpdateForm(participant: TodayParticipant, defaultTolerance: numb
     return {
       attendanceMode: 'check_in',
       status: 'tidak_hadir',
-      lateMinutes: Math.max(1, defaultTolerance || 5),
+      lateMinutes: Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, defaultTolerance || 5)),
       reason: '',
       leaveType: 'Izin',
       checkoutLocation,
@@ -284,8 +308,8 @@ export default function StaffAttendanceMonitorPage() {
     event.preventDefault();
     if (!editParticipant) return;
     if (form.attendanceMode === 'check_in' && form.status === 'hadir_telat') {
-      if (!form.lateMinutes || form.lateMinutes < 1) {
-        setSaveError('Menit keterlambatan wajib diisi (minimal 1 menit).');
+      if (!form.lateMinutes || form.lateMinutes < 1 || form.lateMinutes > MAX_LATE_DURATION_MINUTES) {
+        setSaveError('Durasi keterlambatan harus antara 1 menit sampai 12 jam (720 menit).');
         return;
       }
       if (!form.reason.trim()) {
@@ -437,26 +461,22 @@ export default function StaffAttendanceMonitorPage() {
             </div>
 
             <div className="staff-monitor-toolbar">
-              <input
-                type="search"
-                aria-label="Cari peserta"
+              <SearchInput
+                ariaLabel="Cari peserta"
+                size="sm"
+                className="staff-monitor-search-input"
                 value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
+                onChange={(nextValue) => setSearchQuery(nextValue)}
                 placeholder="Cari nama peserta atau institusi..."
               />
-              <select
-                aria-label="Filter status presensi"
+              <SelectDropdown
+                ariaLabel="Filter status presensi"
+                size="sm"
+                className="staff-monitor-status-filter"
                 value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value as 'all' | TodayParticipantStatus)}
-              >
-                <option value="all">Semua status</option>
-                <option value="Hadir">Hadir</option>
-                <option value="Hadir (Telat)">Hadir (Telat)</option>
-                <option value="Izin">Izin</option>
-                <option value="Belum Presensi">Belum Presensi</option>
-                <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
-                <option value="Tidak Hadir">Tidak Hadir</option>
-              </select>
+                options={STATUS_FILTER_OPTIONS}
+                onChange={(nextValue) => setStatusFilter(nextValue)}
+              />
               <input
                 type="date"
                 aria-label="Pilih tanggal rekap presensi"
@@ -761,26 +781,27 @@ export default function StaffAttendanceMonitorPage() {
 
                       {form.status === 'hadir_telat' && (
                         <>
-                          <label htmlFor="today-late-minutes">
-                            <span className="staff-form-label-row">
-                              Durasi telat (menit)<span className="staff-required-mark" aria-hidden="true">*</span>
-                            </span>
-                            <input
-                              id="today-late-minutes"
-                              required
-                              type="number"
-                              min={1}
-                              max={720}
-                              value={form.lateMinutes}
-                              onChange={(event) => {
-                                setSaveError('');
-                                setForm((current) => ({
-                                  ...current,
-                                  lateMinutes: Math.max(1, Math.min(720, Number(event.target.value) || 1)),
-                                }));
-                              }}
-                            />
-                          </label>
+                          <TimePickerDropdown
+                            id="today-late-minutes"
+                            label="Durasi telat (Jam & Menit)"
+                            required
+                            helperText="(maks. 12 jam)"
+                            className="staff-participant-dropdown-field"
+                            value={`${padTwoDigits(Math.floor(form.lateMinutes / 60))}:${padTwoDigits(form.lateMinutes % 60)}`}
+                            valueHint={`(${formatLateDurationLabel(form.lateMinutes)})`}
+                            minHour={0}
+                            maxHour={12}
+                            minTotalMinutes={1}
+                            maxTotalMinutes={MAX_LATE_DURATION_MINUTES}
+                            placement="up"
+                            ariaLabel={`Durasi telat ${formatLateDurationLabel(form.lateMinutes)}`}
+                            onChange={(nextValue) => {
+                              const [rawHours = '0', rawMinutes = '0'] = nextValue.split(':');
+                              const total = Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, Number(rawHours) * 60 + Number(rawMinutes)));
+                              setSaveError('');
+                              setForm((current) => ({ ...current, lateMinutes: total }));
+                            }}
+                          />
                           <label htmlFor="today-late-reason">
                             <span className="staff-form-label-row">
                               Keterangan keterlambatan<span className="staff-required-mark" aria-hidden="true">*</span>

@@ -63,6 +63,7 @@ export type ParticipantTodayState = {
   status: ParticipantTodayStatus;
   is_open_today: boolean;
   check_in_window_open: boolean;
+  check_in_window_status: 'open' | 'not_open' | 'closed';
   active_shift: (ActiveShiftInfo & {
     location_latitude: string;
     location_longitude: string;
@@ -432,20 +433,30 @@ export const PesertaPortalModel = {
       status = 'Tidak Hadir';
     }
 
-    const checkInWindowOpen = isOpenToday && activeShift
+    const checkInWindowEval = isOpenToday && activeShift
       ? evaluateCheckInWindow({
         checkInAt: now,
         workDate: today,
         checkInOpenTime: activeShift.check_in_open_time,
         startShift: activeShift.start_shift,
-      }).allowed
-      : false;
+        endShift: activeShift.end_shift,
+      })
+      : null;
+    const checkInWindowOpen = Boolean(checkInWindowEval?.allowed);
+    const checkInWindowStatus: 'open' | 'not_open' | 'closed' = !checkInWindowEval
+      ? 'not_open'
+      : checkInWindowEval.allowed
+        ? 'open'
+        : checkInWindowEval.code === 'CHECKIN_WINDOW_CLOSED'
+          ? 'closed'
+          : 'not_open';
 
     return {
       work_date: today,
       status,
       is_open_today: isOpenToday,
       check_in_window_open: checkInWindowOpen,
+      check_in_window_status: checkInWindowStatus,
       active_shift: activeShift,
       check_in_at: hasTrail ? session?.checkInAt ?? null : null,
       check_out_at: hasTrail ? session?.checkOutAt ?? null : null,

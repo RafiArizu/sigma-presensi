@@ -89,6 +89,10 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
     expect(missingLateMinutes.statusCode).toBe(400);
     expect(missingLateMinutes.payload).toMatchObject({ code: 'INVALID_ATTENDANCE_UPDATE' });
 
+    const exceededLateMinutes = await runController('1', { status: 'hadir_telat', lateMinutes: 721, reason: 'Macet' });
+    expect(exceededLateMinutes.statusCode).toBe(400);
+    expect(exceededLateMinutes.payload).toMatchObject({ code: 'INVALID_ATTENDANCE_UPDATE' });
+
     const missingLateReason = await runController('1', { status: 'hadir_telat', lateMinutes: 15, reason: '   ' });
     expect(missingLateReason.statusCode).toBe(400);
     expect(missingLateReason.payload).toMatchObject({ code: 'INVALID_ATTENDANCE_UPDATE' });

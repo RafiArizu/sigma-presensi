@@ -7447,8 +7447,8 @@ body::-webkit-scrollbar {
   margin-top: 12px;
 }
 
-.staff-monitor-toolbar input,
-.staff-monitor-toolbar select {
+.staff-monitor-toolbar > input,
+.staff-monitor-toolbar > select {
   min-height: 36px;
   padding: 6px 10px;
   border: 1px solid var(--sigma-border-sub);
@@ -7459,22 +7459,25 @@ body::-webkit-scrollbar {
   font-size: .72rem;
 }
 
-.staff-monitor-toolbar input[type="search"] {
+.staff-monitor-toolbar > input[type="search"],
+.staff-monitor-search-input {
   flex: 1 1 180px;
   min-width: 0;
 }
 
-.staff-monitor-toolbar select {
-  flex: 0 0 155px;
+.staff-monitor-toolbar > select,
+.staff-monitor-status-filter {
+  flex: 0 0 175px;
+  min-width: 0;
 }
 
-.staff-monitor-toolbar input[type="date"] {
+.staff-monitor-toolbar > input[type="date"] {
   flex: 0 0 152px;
   cursor: pointer;
 }
 
-.staff-monitor-toolbar input:focus,
-.staff-monitor-toolbar select:focus {
+.staff-monitor-toolbar > input:focus,
+.staff-monitor-toolbar > select:focus {
   outline: 2px solid var(--sigma-navy);
   outline-offset: 2px;
 }
@@ -7599,6 +7602,7 @@ body::-webkit-scrollbar {
 
 @media (max-width: 700px) {
   .staff-monitor-toolbar select,
+  .staff-monitor-status-filter,
   .staff-monitor-toolbar input[type="date"] {
     flex: 1 1 100%;
   }
@@ -8159,6 +8163,18 @@ body::-webkit-scrollbar {
 
 .user-create-modal-backdrop .staff-participant-form label {
   letter-spacing: .06em
+}
+
+.staff-participant-form .staff-participant-dropdown-field {
+  margin-bottom: 14px;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+}
+
+.staff-participant-form .staff-participant-dropdown-field label {
+  font-size: inherit;
+  font-weight: inherit;
 }
 
 .user-create-modal-backdrop .staff-participant-form input,
@@ -9217,8 +9233,8 @@ body::-webkit-scrollbar {
   letter-spacing: .06em;
 }
 
-.staff-recap-filters input,
-.staff-recap-filters select {
+.staff-recap-filters label > input,
+.staff-recap-filters label > select {
   width: 100%;
   min-height: 44px;
   border: 1px solid var(--sigma-border-sub);
@@ -9231,8 +9247,8 @@ body::-webkit-scrollbar {
   letter-spacing: .03em;
 }
 
-.staff-recap-filters input:focus,
-.staff-recap-filters select:focus {
+.staff-recap-filters label > input:focus,
+.staff-recap-filters label > select:focus {
   outline: 2px solid var(--sigma-navy);
   outline-offset: 2px;
 }

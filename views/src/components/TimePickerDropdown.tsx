@@ -11,6 +11,7 @@ function parseTimeValue(
   value: string,
   minHour: number,
   maxHour: number,
+  minTotalMinutes?: number,
   maxTotalMinutes?: number,
 ): { hours: number; minutes: number } {
   const [rawHour = '0', rawMinute = '0'] = (value || '00:00').split(':');
@@ -19,8 +20,10 @@ function parseTimeValue(
   const clampedHour = Math.max(minHour, Math.min(maxHour, Number.isFinite(parsedHour) ? parsedHour : minHour));
   const clampedMinute = Math.max(0, Math.min(59, Number.isFinite(parsedMinute) ? parsedMinute : 0));
 
-  if (maxTotalMinutes !== undefined) {
-    const total = Math.max(0, Math.min(maxTotalMinutes, clampedHour * 60 + clampedMinute));
+  if (minTotalMinutes !== undefined || maxTotalMinutes !== undefined) {
+    const floorTotal = minTotalMinutes ?? 0;
+    const ceilTotal = maxTotalMinutes ?? Number.POSITIVE_INFINITY;
+    const total = Math.max(floorTotal, Math.min(ceilTotal, clampedHour * 60 + clampedMinute));
     return {
       hours: Math.floor(total / 60),
       minutes: total % 60,
@@ -39,6 +42,7 @@ export type TimePickerDropdownProps = {
   onChange: (value: string) => void;
   minHour?: number;
   maxHour?: number;
+  minTotalMinutes?: number;
   maxTotalMinutes?: number;
   valueHint?: string;
   placement?: 'down' | 'up';
@@ -56,6 +60,7 @@ export default function TimePickerDropdown({
   onChange,
   minHour = 0,
   maxHour = 23,
+  minTotalMinutes,
   maxTotalMinutes,
   valueHint,
   placement = 'down',
@@ -74,7 +79,7 @@ export default function TimePickerDropdown({
     [safeMinHour, safeMaxHour],
   );
 
-  const { hours, minutes } = parseTimeValue(value, safeMinHour, safeMaxHour, maxTotalMinutes);
+  const { hours, minutes } = parseTimeValue(value, safeMinHour, safeMaxHour, minTotalMinutes, maxTotalMinutes);
   const formattedValue = `${padTwoDigits(hours)}:${padTwoDigits(minutes)}`;
 
   const [open, setOpen] = useState(false);
@@ -128,14 +133,19 @@ export default function TimePickerDropdown({
   }, [open]);
 
   function isMinuteDisabled(minuteOption: number): boolean {
-    if (maxTotalMinutes === undefined) return false;
-    return hours * 60 + minuteOption > maxTotalMinutes;
+    const total = hours * 60 + minuteOption;
+    if (minTotalMinutes !== undefined && total < minTotalMinutes) return true;
+    if (maxTotalMinutes !== undefined && total > maxTotalMinutes) return true;
+    return false;
   }
 
   function selectHour(nextHour: number) {
     setActiveColumn('hour');
     const clampedHour = Math.max(safeMinHour, Math.min(safeMaxHour, nextHour));
     let nextMinute = minutes;
+    if (minTotalMinutes !== undefined && clampedHour * 60 + nextMinute < minTotalMinutes) {
+      nextMinute = Math.min(59, Math.max(0, minTotalMinutes - clampedHour * 60));
+    }
     if (maxTotalMinutes !== undefined && clampedHour * 60 + nextMinute > maxTotalMinutes) {
       nextMinute = Math.max(0, maxTotalMinutes - clampedHour * 60);
     }

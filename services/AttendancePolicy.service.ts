@@ -233,12 +233,23 @@ export function evaluateVerificationLocation(input: {
   };
 }
 
+export type CheckInWindowResult =
+  | { allowed: true; openTimeLabel: string; closeTimeLabel: string | null }
+  | {
+      allowed: false;
+      code: 'CHECKIN_WINDOW_NOT_OPEN' | 'CHECKIN_WINDOW_CLOSED';
+      openTimeLabel: string;
+      closeTimeLabel: string | null;
+      message: string;
+    };
+
 export function evaluateCheckInWindow(input: {
   checkInAt: Date | string;
   workDate: string;
   checkInOpenTime?: string | null;
   startShift: string;
-}): { allowed: true; openTimeLabel: string } | { allowed: false; code: 'CHECKIN_WINDOW_NOT_OPEN'; openTimeLabel: string; message: string } {
+  endShift?: string | null;
+}): CheckInWindowResult {
   const rawOpen = input.checkInOpenTime && input.checkInOpenTime.trim().length >= 5
     ? input.checkInOpenTime.trim()
     : input.startShift;
@@ -247,7 +258,16 @@ export function evaluateCheckInWindow(input: {
   const checkInDate = input.checkInAt instanceof Date ? input.checkInAt : new Date(input.checkInAt);
   const openTimeLabel = normalizedOpen.slice(0, 5);
 
-  if (Number.isNaN(openAt.getTime()) || Number.isNaN(checkInDate.getTime())) {
+  const rawEnd = input.endShift && input.endShift.trim().length >= 5 ? input.endShift.trim() : null;
+  const normalizedEnd = rawEnd ? (rawEnd.length === 5 ? `${rawEnd}:00` : rawEnd.slice(0, 8)) : null;
+  const closeAt = normalizedEnd ? new Date(`${input.workDate}T${normalizedEnd}+07:00`) : null;
+  const closeTimeLabel = normalizedEnd ? normalizedEnd.slice(0, 5) : null;
+
+  if (
+    Number.isNaN(openAt.getTime())
+    || Number.isNaN(checkInDate.getTime())
+    || (closeAt !== null && Number.isNaN(closeAt.getTime()))
+  ) {
     throw new Error('INVALID_CHECKIN_TIMESTAMP');
   }
 
@@ -256,11 +276,22 @@ export function evaluateCheckInWindow(input: {
       allowed: false,
       code: 'CHECKIN_WINDOW_NOT_OPEN',
       openTimeLabel,
+      closeTimeLabel,
       message: `Presensi masuk belum dibuka. Jadwal presensi masuk dibuka pukul ${openTimeLabel} WIB.`,
     };
   }
 
-  return { allowed: true, openTimeLabel };
+  if (closeAt !== null && closeTimeLabel !== null && checkInDate.getTime() > closeAt.getTime()) {
+    return {
+      allowed: false,
+      code: 'CHECKIN_WINDOW_CLOSED',
+      openTimeLabel,
+      closeTimeLabel,
+      message: `Presensi masuk sudah ditutup. Batas presensi masuk hingga pukul ${closeTimeLabel} WIB.`,
+    };
+  }
+
+  return { allowed: true, openTimeLabel, closeTimeLabel };
 }
 
 export function evaluateCheckOutWindow(input: {

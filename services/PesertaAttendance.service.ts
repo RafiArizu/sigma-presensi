@@ -236,6 +236,7 @@ export async function submitParticipantAttendance(
       workDate: today,
       checkInOpenTime: activeShift.check_in_open_time,
       startShift: activeShift.start_shift,
+      endShift: activeShift.end_shift,
     });
     if (!checkInWindow.allowed) {
       throw Object.assign(new Error(checkInWindow.code), {
