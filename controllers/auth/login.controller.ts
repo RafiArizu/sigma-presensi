@@ -33,9 +33,9 @@ const login: RequestHandler = async (request, response, next) => {
     }
 
     if (user.role === 'peserta') {
-      const participant = await PesertaModel.findByUserId(user.id);
-      if (!participant || participant.selesai_prakerin < jakartaToday()) {
-        response.status(403).json({ code: 'PARTICIPANT_PERIOD_ENDED', message: 'Masa prakerin peserta telah selesai' });
+      const peserta = await PesertaModel.findByUserId(user.id);
+      if (!peserta || peserta.selesai_prakerin < jakartaToday()) {
+        response.status(403).json({ code: 'peserta_PERIOD_ENDED', message: 'Masa prakerin peserta telah selesai' });
         return;
       }
     }

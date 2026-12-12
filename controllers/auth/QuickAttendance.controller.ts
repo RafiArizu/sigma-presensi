@@ -1,10 +1,7 @@
 import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { attachLateDurationLabels } from '../peserta/PesertaAttendance.controller.js';
-import {
-  issueQuickAttendanceChallenge,
-  submitQuickAttendance,
-} from '../../services/QuickAttendance.service.js';
+import { issueQuickAttendanceChallenge, submitQuickAttendance } from '../../services/QuickAttendance.service.js';
 
 const quickChallengeSchema = z.object({
   identifier: z.string().trim().min(1, 'Email atau username wajib diisi.').max(254),
@@ -24,7 +21,7 @@ const quickSubmitSchema = z.object({
   latitude: z.number().finite().min(-90).max(90),
   longitude: z.number().finite().min(-180).max(180),
   accuracyMeters: z.number().finite().min(0),
-  lateReason: z.string().trim().max(300, 'Keterangan keterlambatan maksimal 300 karakter.').optional(),
+  lateReason: z.string().trim().max(300, 'Keterangan keterlambatan maksimal 300 karakter.'),
   idempotencyKey: z.string().trim().min(8).max(120).optional(),
 });
 
@@ -60,8 +57,11 @@ function handleDomainError(
   response: Parameters<RequestHandler>[1],
   next: Parameters<RequestHandler>[2],
 ): void {
+
   if (typeof error === 'object' && error !== null && 'code' in error) {
+
     const domainError = error as { code?: string; message?: string; isLate?: boolean; lateMinutes?: number };
+
     if (domainError.code && domainError.code in QUICK_ATTENDANCE_ERROR_STATUS) {
       response.status(QUICK_ATTENDANCE_ERROR_STATUS[domainError.code]!).json({
         code: domainError.code,
@@ -69,7 +69,9 @@ function handleDomainError(
         isLate: domainError.isLate,
         lateMinutes: domainError.lateMinutes,
       });
+
       return;
+
     }
   }
   next(error);

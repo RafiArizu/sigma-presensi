@@ -2,11 +2,11 @@ import { useEffect } from 'react';
 
 type AuthMessageProps = {
   message: string;
-  tone?: 'error' | 'success';
+  status?: 'error' | 'success';
   onClose: () => void;
 };
 
-export default function AuthMessage({ message, tone = 'error', onClose }: AuthMessageProps) {
+export default function AuthMessage({ message, status = 'error', onClose }: AuthMessageProps) {
   useEffect(() => {
     if (!message) return undefined;
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -20,8 +20,8 @@ export default function AuthMessage({ message, tone = 'error', onClose }: AuthMe
 
   return (
     <div className="auth-message-layer" role="presentation">
-      <div className={`auth-message auth-message-${tone}`} role={tone === 'error' ? 'alert' : 'status'} aria-live={tone === 'error' ? 'assertive' : 'polite'}>
-        <span className="auth-message-mark" aria-hidden="true">{tone === 'error' ? '!' : 'OK'}</span>
+      <div className={`auth-message auth-message-${status}`} role={status === 'error' ? 'alert' : 'status'} aria-live={status === 'error' ? 'assertive' : 'polite'}>
+        <span className="auth-message-mark" aria-hidden="true">{status === 'error' ? '!' : 'OK'}</span>
         <p>{message}</p>
         <button type="button" className="auth-message-close" onClick={onClose} aria-label="Tutup pesan">x</button>
       </div>

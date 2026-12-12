@@ -20,6 +20,25 @@ type LoginResponse = {
   };
 };
 
+function PasswordEyeIcon({ visible }: { visible: boolean }) {
+  if (visible) {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-6.2 0-9.6-5.2-10.5-8 .4-1.3 1.4-3 3-4.6" />
+        <path d="M9.9 4.24A10.6 10.6 0 0 1 12 4c6.2 0 9.6 5.2 10.5 8a11.3 11.3 0 0 1-2.46 4" />
+        <path d="M14.12 14.12a3 3 0 0 1-4.24-4.24" />
+        <line x1="2" y1="2" x2="22" y2="22" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M1.5 12S5 5 12 5s10.5 7 10.5 7-3.5 7-10.5 7S1.5 12 1.5 12z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
 type AuthTab = 'login' | 'quick_attendance';
 type QuickAction = 'check_in' | 'check_out';
 
@@ -220,7 +239,6 @@ export default function Login() {
               actionMode={quickChallenge.action}
               workDate={quickChallenge.work_date}
               shift={quickChallenge.shift}
-              headerNotice="Mode presensi cepat tanpa membuka dashboard. Foto dan lokasi tetap diverifikasi server."
               cancelLabel="Batalkan Presensi Cepat"
               onSubmit={handleQuickSubmit}
               onCancel={() => {
@@ -236,11 +254,6 @@ export default function Login() {
               <h1 id="login-title">
                 {activeTab === 'login' ? 'Masuk ke akun' : 'Presensi cepat'}
               </h1>
-              <p>
-                {activeTab === 'login'
-                  ? 'Sistem Presensi PKL dan Magang'
-                  : 'Masuk atau pulang langsung tanpa membuka dashboard.'}
-              </p>
             </header>
 
             <div className="login-tabs" role="tablist" aria-label="Pilih mode akses">
@@ -300,8 +313,10 @@ export default function Login() {
                         className="login-password-toggle"
                         onClick={() => setShowPassword((current) => !current)}
                         aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                        title={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                        aria-pressed={showPassword}
                       >
-                        {showPassword ? 'Sembunyikan' : 'Lihat'}
+                        <PasswordEyeIcon visible={showPassword} />
                       </button>
                     </div>
                   </div>
@@ -326,7 +341,7 @@ export default function Login() {
                     <dd>{formatFullJakartaDate(quickReceipt.workDate)}</dd>
                   </div>
                   <div>
-                    <dt>Waktu Server</dt>
+                    <dt>Waktu</dt>
                     <dd>{quickReceipt.recordedClock}</dd>
                   </div>
                   <div>
@@ -398,15 +413,13 @@ export default function Login() {
                       className="login-password-toggle"
                       onClick={() => setShowPassword((current) => !current)}
                       aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                      title={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                      aria-pressed={showPassword}
                     >
-                      {showPassword ? 'Sembunyikan' : 'Lihat'}
+                      <PasswordEyeIcon visible={showPassword} />
                     </button>
                   </div>
                 </div>
-
-                <p className="quick-security-note">
-                  Khusus peserta aktif. Setelah kredensial diverifikasi, kamera &amp; deteksi lokasi dibuka untuk 1 transaksi saja.
-                </p>
 
                 <button className="login-submit" type="submit" disabled={quickLoading}>
                   {quickLoading ? 'Memverifikasi...' : 'Lanjut ke Kamera Presensi'}
