@@ -408,23 +408,26 @@
 }
 
 .tableWrap {
-  height: 360px;
-  margin-top: 2px;
-}
-
-.tableHScroll {
   width: 100%;
+  max-height: var(--schedule-table-max-height, 390px);
+  margin-top: 2px;
   overflow-x: auto;
+  overflow-y: auto;
+  border-radius: 8px;
 }
 
 .table {
   width: 100%;
   min-width: 560px;
-  border-collapse: collapse;
+  border-collapse: separate;
+  border-spacing: 0;
   table-layout: fixed;
 }
 
 .table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
   padding: 11px 12px;
   border-bottom: 1px solid #bfd2e8;
   background: #e4edf7;
@@ -435,6 +438,14 @@
   text-align: left;
   text-transform: uppercase;
   white-space: nowrap;
+}
+
+.table thead th:first-child {
+  border-top-left-radius: 8px;
+}
+
+.table thead th:last-child {
+  border-top-right-radius: 8px;
 }
 
 .table th:nth-child(1),
@@ -538,6 +549,27 @@
 
   .card {
     padding: 20px;
+  }
+
+  .intro {
+    padding: 0;
+  }
+
+  .introTitle {
+    margin-top: 0;
+    font-size: 1.25rem;
+    line-height: 1.25;
+  }
+
+  .kicker {
+    font-size: 0.62rem;
+    letter-spacing: 0.12em;
+  }
+
+  .cardHeading h2 {
+    margin-top: 4px;
+    font-size: 1rem;
+    line-height: 1.3;
   }
 
   .dayStrip {

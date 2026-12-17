@@ -1,6 +1,8 @@
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 18px;
+  width: 100%;
   min-width: 0;
   padding: 26px 28px;
   border: 1px solid var(--sigma-border-sub);
@@ -486,6 +488,9 @@
 }
 
 .calendarFrame {
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
   padding: 10px 10px 8px;
   border: 1px solid var(--sigma-border-sub);
   border-radius: 11px;
@@ -494,6 +499,7 @@
 
 .calendarScroll {
   width: 100%;
+  max-width: 100%;
   overflow-x: auto;
 }
 
@@ -787,6 +793,28 @@
   color: #475569;
 }
 
+.cellHoliday {
+  border-color: #d2d8e0;
+  border-left: 3px solid #94a3b8;
+  background: #eef1f5;
+}
+
+.cellHoliday:hover {
+  border-color: #94a3b8;
+  border-left-color: #94a3b8;
+  box-shadow: 0 4px 10px rgba(100, 116, 139, .14);
+}
+
+.cellHoliday .dayNumber {
+  background: #e2e6ed;
+  color: #4b5563;
+}
+
+.badgeHoliday {
+  background: #dde2ea;
+  color: #475569;
+}
+
 .inactiveNotice {
   display: flex;
   align-items: center;
@@ -1000,21 +1028,107 @@
     padding: 22px 18px;
   }
 
+  .headerInline,
+  .toolbarRow,
   .participantBanner,
   .controls,
   .controlField,
   .combobox {
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
     margin-left: 0;
   }
 
   .monthNavigator {
+    display: flex;
     width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .navButton {
+    flex: 0 0 38px;
+    min-width: 38px;
+    padding: 0;
   }
 
   .monthInput {
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    width: 0;
     min-width: 0;
+    padding: 6px;
+    font-size: .72rem;
+  }
+}
+
+@media (max-width: 560px) {
+  .card {
+    padding: 16px;
+    gap: 14px;
+  }
+
+  .kicker {
+    font-size: .62rem;
+    letter-spacing: .11em;
+  }
+
+  .title {
+    margin-top: 4px;
+    font-size: 1rem;
+    line-height: 1.3;
+  }
+
+  .overviewGrid {
+    gap: 8px;
+  }
+
+  .monthBadgeCard {
+    padding: 10px 12px;
+  }
+
+  .monthBadgeCard strong {
+    font-size: .88rem;
+    letter-spacing: .03em;
+  }
+
+  .statTile {
+    min-width: 0;
+    padding: 10px 11px;
+    gap: 6px;
+  }
+
+  .statLabel {
+    color: #475569;
+    font-size: .68rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .statCount {
+    flex-shrink: 0;
+    font-size: 1.05rem;
+  }
+
+  .detailBar {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .detailDateGroup strong {
+    font-size: .82rem;
+    letter-spacing: .02em;
+  }
+
+  .detailItem strong {
+    font-size: .76rem;
+    letter-spacing: .02em;
+  }
+
+  .detailMetrics {
+    width: 100%;
+    gap: 10px 16px;
   }
 }
 

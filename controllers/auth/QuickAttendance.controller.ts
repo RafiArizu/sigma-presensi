@@ -78,7 +78,9 @@ function handleDomainError(
 }
 
 export const quickAttendanceChallengeController: RequestHandler = async (request, response, next) => {
+
   const parsed = quickChallengeSchema.safeParse(request.body);
+
   if (!parsed.success) {
     const flattened = parsed.error.flatten().fieldErrors;
     const firstMsg = flattened.identifier?.[0] ?? flattened.password?.[0] ?? flattened.action?.[0] ?? 'Input presensi cepat tidak valid.';
@@ -92,6 +94,7 @@ export const quickAttendanceChallengeController: RequestHandler = async (request
   } catch (error) {
     handleDomainError(error, response, next);
   }
+  
 };
 
 export const quickAttendanceSubmitController: RequestHandler = async (request, response, next) => {

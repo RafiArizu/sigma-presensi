@@ -202,7 +202,7 @@ describe('Daily work session generator & expiry closer (single source of truth =
       const monthAfterCatchUp = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, '2099-01');
       expect(monthAfterCatchUp?.days.find((d) => d.date === '2099-01-08')?.status).toBe('Tidak Ada Jadwal');
       expect(monthAfterCatchUp?.days.find((d) => d.date === '2099-01-10')?.status).toBe('Tidak Hadir');
-      expect(monthAfterCatchUp?.days.find((d) => d.date === '2099-01-11')?.status).toBe('Tidak Ada Jadwal');
+      expect(monthAfterCatchUp?.days.find((d) => d.date === '2099-01-11')?.status).toBe('Libur');
     } finally {
       await cleanupParticipant(createdUserId, createdPlacementId);
     }
@@ -325,7 +325,7 @@ describe('Daily work session generator & expiry closer (single source of truth =
       });
       await ensureTodayWorkSessions(afterShortExpired, { participantUserIds: [createdUserId] });
       const nonOperatingRecap = await StaffAttendanceCalendarModel.getParticipantMonthRecap(createdUserId, '2099-01');
-      expect(nonOperatingRecap?.days.find((d) => d.date === '2099-01-05')?.status).toBe('Tidak Ada Jadwal');
+      expect(nonOperatingRecap?.days.find((d) => d.date === '2099-01-05')?.status).toBe('Libur');
     } finally {
       await cleanupParticipant(createdUserId, createdPlacementId);
       if (openShiftId) {

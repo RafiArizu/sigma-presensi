@@ -253,6 +253,7 @@ export default function PesertaHomePage() {
             : 'Anda sudah melakukan presensi masuk (telat)'
           : 'Anda sudah melakukan presensi masuk',
         description: `Masuk tercatat pukul ${formatClock(today.check_in_at)}. Selesaikan presensi pulang sesuai jadwal shift.`,
+        hideDescriptionOnMobile: true,
         ctaLabel: 'Presensi pulang',
         badgeLabel: `Tunggu presensi pulang pada ${checkoutTime}`,
       };
@@ -320,7 +321,9 @@ export default function PesertaHomePage() {
         <section className={`${styles.alertStrip} ${statusReminder.toneClass}`} role="status" aria-label="Status presensi hari ini">
           <div className={styles.alertText}>
             <strong>{statusReminder.title}</strong>
-            <span>{statusReminder.description}</span>
+            <span className={statusReminder.hideDescriptionOnMobile ? styles.alertDescriptionHideMobile : undefined}>
+              {statusReminder.description}
+            </span>
           </div>
           {statusReminder.badgeLabel ? (
             <span className={styles.alertBadgePresent}>{statusReminder.badgeLabel}</span>

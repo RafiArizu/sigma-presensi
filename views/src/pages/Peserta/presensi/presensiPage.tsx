@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
-import BlueScrollArea from '../../../components/BlueScrollArea';
+import BlueScrollArea, { useTableMaxRowsStyle } from '../../../components/BlueScrollArea';
 import PresensiFeedback, { consumePresensiFeedbackFlash, type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import styles from '../../../styles/PresensiPage.module.css';
 
@@ -343,6 +343,7 @@ export default function PesertaPresensiPage() {
   const [feedbackNotice, setFeedbackNotice] = useState<PresensiFeedbackNotice | null>(null);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<{ title: string; url: string } | null>(null);
   const monthInputRef = useRef<HTMLInputElement>(null);
+  const historyTableRef = useRef<HTMLTableElement>(null);
 
   useEffect(() => {
     const flash = consumePresensiFeedbackFlash();
@@ -389,6 +390,14 @@ export default function PesertaPresensiPage() {
     if (statusFilter === 'all') return rows;
     return rows.filter((item) => item.status === statusFilter);
   }, [data?.history, statusFilter]);
+
+  const historyScrollStyle = useTableMaxRowsStyle(
+    historyTableRef,
+    visibleHistory.length,
+    '--history-max-height',
+    5,
+    loading,
+  );
 
   const cameraStageConfig = useMemo(
     () => (data ? resolveCameraStageConfig(data) : null),
@@ -653,8 +662,8 @@ export default function PesertaPresensiPage() {
             </div>
           </div>
 
-          <BlueScrollArea className={styles.tableWrap}>
-            <table className={styles.table}>
+          <BlueScrollArea className={styles.tableWrap} style={historyScrollStyle}>
+            <table ref={historyTableRef} className={styles.table}>
               <thead>
                 <tr>
                   <th>Tanggal</th>

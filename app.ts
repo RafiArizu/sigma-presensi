@@ -46,6 +46,8 @@ app.use('/api/auth/login', loginRateLimiter);
 app.use('/api/auth/quick-attendance/challenge', loginRateLimiter);
 app.use('/api', healthRouter);
 app.use((_request, response) => response.status(404).json({ code: 'NOT_FOUND', message: 'Route tidak ditemukan' }));
+
+// global error handler
 app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
   const errObj = typeof error === 'object' && error !== null ? (error as { type?: string; status?: number }) : null;
   if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {

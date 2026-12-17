@@ -16,7 +16,7 @@ import {
   verificationInSigmaPresensi as verification,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
-import { staffAttendancePhotoController } from '../controllers/staff/StaffDashboard.controller.js';
+import { showAttendancePhotoController } from '../controllers/staff/StaffDashboard.controller.js';
 import { staffLeaveDocumentController } from '../controllers/staff/StaffLeave.controller.js';
 import { findActiveShiftWithCoords } from '../models/PesertaPortalModel.js';
 import { StaffDashboardModel } from '../models/StaffDashboardModel.js';
@@ -55,7 +55,7 @@ describe('Quick Attendance (FR-009) & Staff Evidence Access (FR-005/FR-012)', ()
 
   it('validates staff evidence controller params and rejects missing records cleanly', async () => {
     const runGet = async (
-      handler: typeof staffAttendancePhotoController,
+      handler: typeof showAttendancePhotoController,
       params: Record<string, string>,
     ) => {
       let statusCode = 200;
@@ -73,8 +73,8 @@ describe('Quick Attendance (FR-009) & Staff Evidence Access (FR-005/FR-012)', ()
       return { statusCode, payload };
     };
 
-    expect((await runGet(staffAttendancePhotoController, { photoId: 'abc' })).statusCode).toBe(400);
-    expect((await runGet(staffAttendancePhotoController, { photoId: '999999999' })).statusCode).toBe(404);
+    expect((await runGet(showAttendancePhotoController, { photoId: 'abc' })).statusCode).toBe(400);
+    expect((await runGet(showAttendancePhotoController, { photoId: '999999999' })).statusCode).toBe(404);
     expect((await runGet(staffLeaveDocumentController, { id: 'abc' })).statusCode).toBe(400);
     expect((await runGet(staffLeaveDocumentController, { id: '999999999' })).statusCode).toBe(404);
   });

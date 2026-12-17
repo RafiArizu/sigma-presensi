@@ -21,7 +21,7 @@ import { verifyPassword } from '../services/password.js';
 import { buildShiftPolicySnapshot, evaluateCheckInWindow, evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
 import { buildJakartaUtcTimestamp, ensureTodayWorkSessions } from '../services/DailyWorkSession.service.js';
 import { getParticipantEligibleMissedCheckout, type MissedCheckoutCandidate } from '../services/MissedCheckout.service.js';
-import { StaffScheduleModel, type ActiveShiftInfo, type StaffScheduleRow } from './StaffScheduleModel.js';
+import { isShiftOperatingOnDate, StaffScheduleModel, type ActiveShiftInfo, type StaffScheduleRow } from './StaffScheduleModel.js';
 import {
   buildParticipantActivityProfile,
   findMatchingInactiveInterval,
@@ -485,7 +485,7 @@ export const PesertaPortalModel = {
     const today = jakartaToday();
     const { startDate, endDate, daysInMonth } = getMonthDateRange(month);
 
-    const [sessionRows, leaveRows, statusMetaRows, auditRows] = await Promise.all([
+    const [sessionRows, leaveRows, statusMetaRows, auditRows, activeShift] = await Promise.all([
       db
         .select({
           workDate: workSessions.workDate,
@@ -560,6 +560,7 @@ export const PesertaPortalModel = {
           eq(auditEvents.entityType, 'participant_account'),
           eq(auditEvents.entityId, String(participantUserId)),
         )),
+      StaffScheduleModel.findActiveShift(),
     ]);
 
     const statusMeta = statusMetaRows[0];
@@ -597,6 +598,8 @@ export const PesertaPortalModel = {
         && date <= profile.selesai_prakerin,
       );
 
+      const isHoliday = Boolean(activeShift && !isShiftOperatingOnDate(activeShift.hari, date));
+
       const status = resolveCalendarDayStatus({
         hasCheckIn: Boolean(session?.checkInAt),
         hasCheckOut: Boolean(session?.checkOutAt),
@@ -606,6 +609,7 @@ export const PesertaPortalModel = {
         isAccountInactive,
         isDeactivationBoundaryDay,
         isBeforeStartDate: date < profile.mulai_prakerin,
+        isHoliday,
         isToday: date >= today,
       });
 
@@ -666,7 +670,7 @@ export const PesertaPortalModel = {
         can_late_checkout: canLateCheckout,
       });
 
-      if (status !== 'Tidak Ada Jadwal' && date <= today) {
+      if (status !== 'Tidak Ada Jadwal' && status !== 'Libur' && date <= today) {
         history.push({
           work_date: date,
           shift_name: session?.shiftName ?? '-',

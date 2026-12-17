@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
-import BlueScrollArea from '../../../components/BlueScrollArea';
+import BlueScrollArea, { useTableMaxRowsStyle } from '../../../components/BlueScrollArea';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import searchIcon from '../../../assets/icons/icons-search.svg';
@@ -141,6 +141,7 @@ export default function PesertaPengajuanIzinPage() {
   const [updatingEdit, setUpdatingEdit] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const editFileInputRef = useRef<HTMLInputElement>(null);
+  const requestsTableRef = useRef<HTMLTableElement>(null);
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
@@ -192,6 +193,14 @@ export default function PesertaPengajuanIzinPage() {
       return matchesStatus && matchesQuery;
     })
   ), [filterStatus, query, requests]);
+
+  const requestsScrollStyle = useTableMaxRowsStyle(
+    requestsTableRef,
+    visibleRequests.length,
+    '--leave-table-max-height',
+    5,
+    loading,
+  );
 
   function clearAttachment() {
     setAttachmentName('');
@@ -586,9 +595,8 @@ export default function PesertaPengajuanIzinPage() {
               </div>
             </div>
 
-            <BlueScrollArea className={styles.tableWrap}>
-              <div className={styles.tableHScroll}>
-                <table className={styles.table}>
+            <BlueScrollArea className={styles.tableWrap} style={requestsScrollStyle}>
+              <table ref={requestsTableRef} className={styles.table}>
                   <thead>
                     <tr>
                       <th>Jenis &amp; Tanggal</th>
@@ -665,7 +673,6 @@ export default function PesertaPengajuanIzinPage() {
                     )}
                   </tbody>
                 </table>
-              </div>
             </BlueScrollArea>
           </article>
         </section>

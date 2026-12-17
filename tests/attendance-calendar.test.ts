@@ -40,6 +40,10 @@ describe('Staff attendance monthly calendar model & controller', () => {
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'absent' })).toBe('Tidak Hadir');
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: true, recordStatus: 'not_started' })).toBe('Belum Presensi');
     expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: false, recordStatus: null })).toBe('Tidak Ada Jadwal');
+    expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: false, recordStatus: null, isHoliday: true })).toBe('Libur');
+    expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: false, recordStatus: null, isBeforeStartDate: true, isHoliday: true })).toBe('Libur');
+    expect(resolveCalendarDayStatus({ hasCheckIn: true, hasCheckOut: true, hasApprovedLeave: false, hasSession: true, recordStatus: 'completed', isHoliday: true })).toBe('Hadir');
+    expect(resolveCalendarDayStatus({ hasCheckIn: false, hasApprovedLeave: false, hasSession: false, recordStatus: null, isAccountInactive: true, isHoliday: true })).toBe('Non Aktif');
   });
 
   it('stops attendance history when participant is Non Aktif and excludes skipped days from Tidak Hadir after reactivation', () => {
