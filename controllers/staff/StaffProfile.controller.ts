@@ -21,7 +21,7 @@ const changePasswordSchema = z.object({
     .min(8, 'Password baru minimal 8 karakter.')
     .max(128, 'Password baru maksimal 128 karakter.')
     .refine((value) => /\d/.test(value) && /[^A-Za-z0-9\s]/.test(value), {
-      message: 'Password baru harus mengandung kombinasi angka dan simbol (mis. !, @, #, *).',
+      message: 'Password baru harus mengandung kombinasi angka dan simbol (contoh: !, @, #, *).',
     }),
   confirmPassword: z.string().min(1, 'Konfirmasi password wajib diisi.').max(128),
 }).refine((value) => value.newPassword === value.confirmPassword, {
@@ -52,47 +52,47 @@ function handleProfileError(
   next(error);
 }
 
-export const staffProfileGetController: RequestHandler = async (request, response, next) => {
+export const staffProfileGetController: RequestHandler = async (req, res, next) => {
   try {
-    const profile = await getStaffProfile(Number(request.session.userId));
+    const profile = await getStaffProfile(Number(req.session.userId));
     if (!profile) {
-      response.status(404).json({ code: 'STAFF_NOT_FOUND', message: 'Profil staff presensi tidak ditemukan.' });
+      res.status(404).json({ code: 'STAFF_NOT_FOUND', message: 'Profil staff presensi tidak ditemukan.' });
       return;
     }
-    response.json({ profile });
+    res.json({ profile });
   } catch (error) {
     next(error);
   }
 };
 
-export const staffProfileUpdateController: RequestHandler = async (request, response, next) => {
-  const parsed = updateStaffProfileSchema.safeParse(request.body);
+export const staffProfileUpdateController: RequestHandler = async (req, res, next) => {
+  const parsed = updateStaffProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     const fields = parsed.error.flatten().fieldErrors;
     const firstMessage = fields.accountName?.[0] ?? fields.email?.[0] ?? fields.phone?.[0] ?? 'Data profil staff tidak valid.';
-    response.status(400).json({ code: 'INVALID_STAFF_PROFILE_INPUT', message: firstMessage });
+    res.status(400).json({ code: 'INVALID_STAFF_PROFILE_INPUT', message: firstMessage });
     return;
   }
 
   try {
     const profile = await updateStaffProfile({
-      staffUserId: Number(request.session.userId),
+      staffUserId: Number(req.session.userId),
       ...(parsed.data.accountName !== undefined ? { accountName: parsed.data.accountName } : {}),
       ...(parsed.data.email !== undefined ? { email: parsed.data.email } : {}),
       ...(parsed.data.phone !== undefined ? { phone: parsed.data.phone } : {}),
     });
     if (!profile) {
-      response.status(404).json({ code: 'STAFF_NOT_FOUND', message: 'Profil staff presensi tidak ditemukan.' });
+      res.status(404).json({ code: 'STAFF_NOT_FOUND', message: 'Profil staff presensi tidak ditemukan.' });
       return;
     }
-    response.json({ profile });
+    res.json({ profile });
   } catch (error) {
-    handleProfileError(error, response, next);
+    handleProfileError(error, res, next);
   }
 };
 
-export const staffPasswordChangeController: RequestHandler = async (request, response, next) => {
-  const parsed = changePasswordSchema.safeParse(request.body);
+export const staffPasswordChangeController: RequestHandler = async (req, res, next) => {
+  const parsed = changePasswordSchema.safeParse(req.body);
   if (!parsed.success) {
     const fields = parsed.error.flatten().fieldErrors;
     const firstMessage =
@@ -100,23 +100,23 @@ export const staffPasswordChangeController: RequestHandler = async (request, res
       ?? fields.newPassword?.[0]
       ?? fields.confirmPassword?.[0]
       ?? 'Input password tidak valid.';
-    response.status(400).json({ code: 'INVALID_PASSWORD_INPUT', message: firstMessage });
+    res.status(400).json({ code: 'INVALID_PASSWORD_INPUT', message: firstMessage });
     return;
   }
 
   try {
     const result = await changeStaffPassword({
-      staffUserId: Number(request.session.userId),
+      staffUserId: Number(req.session.userId),
       currentPassword: parsed.data.currentPassword,
       newPassword: parsed.data.newPassword,
-      currentSessionId: request.sessionID,
+      currentSessionId: req.sessionID,
     });
     if (!result) {
-      response.status(404).json({ code: 'STAFF_NOT_FOUND', message: 'Akun staff presensi tidak ditemukan.' });
+      res.status(404).json({ code: 'STAFF_NOT_FOUND', message: 'Akun staff presensi tidak ditemukan.' });
       return;
     }
-    response.json(result);
+    res.json(result);
   } catch (error) {
-    handleProfileError(error, response, next);
+    handleProfileError(error, res, next);
   }
 };

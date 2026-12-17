@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
-import BlueScrollArea from '../../../components/BlueScrollArea';
+import BlueScrollArea, { useTableMaxRowsStyle } from '../../../components/BlueScrollArea';
 import styles from '../../../styles/JadwalPage.module.css';
 
 type ShiftStatus = 'Aktif' | 'Non Aktif';
@@ -104,6 +104,7 @@ export default function PesertaJadwalPage() {
   const [data, setData] = useState<ScheduleOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const schedulesTableRef = useRef<HTMLTableElement>(null);
 
   const loadSchedules = useCallback(async () => {
     setLoading(true);
@@ -130,6 +131,13 @@ export default function PesertaJadwalPage() {
   const schedules = data?.schedules ?? [];
   const summary = data?.summary ?? { total: 0, active: 0, inactive: 0 };
   const displayMonth = data?.currentMonth ?? currentJakartaMonth();
+  const schedulesScrollStyle = useTableMaxRowsStyle(
+    schedulesTableRef,
+    schedules.length,
+    '--schedule-table-max-height',
+    5,
+    loading,
+  );
 
   const statusPillClass = !activeShift
     ? styles.statusPillDanger
@@ -305,9 +313,8 @@ export default function PesertaJadwalPage() {
               </div>
             </div>
 
-            <BlueScrollArea className={styles.tableWrap}>
-              <div className={styles.tableHScroll}>
-                <table className={styles.table}>
+            <BlueScrollArea className={styles.tableWrap} style={schedulesScrollStyle}>
+              <table ref={schedulesTableRef} className={styles.table}>
                   <thead>
                     <tr>
                       <th>Nama Shift</th>
@@ -355,7 +362,6 @@ export default function PesertaJadwalPage() {
                     )}
                   </tbody>
                 </table>
-              </div>
             </BlueScrollArea>
           </article>
         </section>

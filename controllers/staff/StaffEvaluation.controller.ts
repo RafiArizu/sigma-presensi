@@ -44,7 +44,7 @@ const createEvaluationSchema = z.object({
     (value) => (typeof value === 'string' && value.trim() === '' ? null : typeof value === 'string' ? value.trim() : value),
     z.enum(PESERTA_DIVISI_VALUES, { message: 'Pilihan posisi yang sesuai tidak valid' }).nullish(),
   ),
-  catatan: z.string().trim().max(2000, 'Catatan maksimal 2000 karakter').nullish(),
+  catatan: z.string().trim().max(1000, 'Catatan maksimal 1000 karakter').nullish(),
 });
 
 const updateEvaluationSchema = createEvaluationSchema.omit({ placementId: true });

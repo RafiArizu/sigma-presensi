@@ -18,13 +18,14 @@ const currentUser: RequestHandler = async (request, response, next) => {
     }
 
     const user = await UserModel.findById(request.session.userId);
-    const participant = user?.role === 'peserta' ? await PesertaModel.findByUserId(user.id) : null;
-    if (!user || user.status !== 'active' || (user.role !== 'peserta' && user.role !== 'staff_presensi') || (user.role === 'peserta' && (!participant || participant.selesai_prakerin < jakartaToday()))) {
+    const peserta = user?.role === 'peserta' ? await PesertaModel.findByUserId(user.id) : null;
+    if (!user || user.status !== 'active' || (user.role !== 'peserta' && user.role !== 'staff_presensi') || (user.role === 'peserta' && (!peserta || peserta.selesai_prakerin < jakartaToday()))) {
       request.session.destroy(() => undefined);
       response.status(401).json({ code: 'SESSION_INVALID', message: 'Sesi tidak valid' });
       return;
     }
 
+    // reminder pop up ganti password
     const passwordChanged = user.role === 'peserta'
       ? (user.password_hash ? !(await verifyPassword(user.password_hash, DEFAULT_ACCOUNT_PASSWORD)) : false)
       : true;

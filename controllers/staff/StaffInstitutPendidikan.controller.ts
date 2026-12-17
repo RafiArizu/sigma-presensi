@@ -9,7 +9,7 @@ const inputSchema = z.object({
   status: z.enum(['Aktif', 'Non Aktif']),
 });
 
-const publicInstitution = (institution: Awaited<ReturnType<typeof InstitutPendidikanModel.findForStaff>>[number]) => ({
+const InstitutPendidikan = (institution: Awaited<ReturnType<typeof InstitutPendidikanModel.findForStaff>>[number]) => ({
   id: institution.id,
   name: institution.name,
   type: institution.type,
@@ -26,7 +26,7 @@ function isDuplicateError(error: unknown): boolean {
 const list: RequestHandler = async (request, response, next) => {
   try {
     const records = await InstitutPendidikanModel.findForStaff(request.session.userId!);
-    response.json({ institutions: records.map(publicInstitution) });
+    response.json({ institutions: records.map(InstitutPendidikan) });
   } catch (error) {
     next(error);
   }
@@ -40,7 +40,7 @@ const create: RequestHandler = async (request, response, next) => {
       return;
     }
     const institution = await InstitutPendidikanModel.create({ ...input.data, ownerId: request.session.userId! });
-    response.status(201).json({ institution: publicInstitution(institution) });
+    response.status(201).json({ institution: InstitutPendidikan(institution) });
   } catch (error) {
     if (isDuplicateError(error)) {
       response.status(409).json({ code: 'INSTITUTION_ALREADY_EXISTS', message: 'Institut aktif dengan nama dan jenis yang sama sudah ada' });
@@ -67,7 +67,7 @@ const update: RequestHandler = async (request, response, next) => {
       response.status(404).json({ code: 'INSTITUTION_NOT_FOUND', message: 'Institut tidak ditemukan' });
       return;
     }
-    response.json({ institution: publicInstitution(institution) });
+    response.json({ institution: InstitutPendidikan(institution) });
   } catch (error) {
     if (isDuplicateError(error)) {
       response.status(409).json({ code: 'INSTITUTION_ALREADY_EXISTS', message: 'Institut aktif dengan nama dan jenis yang sama sudah ada' });

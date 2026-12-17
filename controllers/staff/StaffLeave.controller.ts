@@ -26,54 +26,54 @@ function firstValidationError(error: z.ZodError): string {
   return flattened.status?.[0] ?? flattened.rejectionReason?.[0] ?? 'Data pembaruan pengajuan izin tidak valid.';
 }
 
-export const staffLeaveListController: RequestHandler = async (_request, response, next) => {
+export const staffLeaveListController: RequestHandler = async (_req, res, next) => {
   try {
     const requests = await listStaffLeaveRequests();
-    response.json({ requests });
+    res.json({ requests });
   } catch (error) {
     next(error);
   }
 };
 
-export const staffLeaveDocumentController: RequestHandler = async (request, response, next) => {
-  const idParsed = leaveIdSchema.safeParse(request.params.id);
+export const staffLeaveDocumentController: RequestHandler = async (req, res, next) => {
+  const idParsed = leaveIdSchema.safeParse(req.params.id);
   if (!idParsed.success) {
-    response.status(400).json({ code: 'INVALID_LEAVE_ID', message: 'ID pengajuan izin tidak valid.' });
+    res.status(400).json({ code: 'INVALID_LEAVE_ID', message: 'ID pengajuan izin tidak valid.' });
     return;
   }
 
   try {
     const doc = await StaffLeaveModel.findManagedLeaveDocument(Number(idParsed.data));
     if (!doc) {
-      response.status(404).json({ code: 'DOCUMENT_NOT_FOUND', message: 'Bukti lampiran izin tidak ditemukan.' });
+      res.status(404).json({ code: 'DOCUMENT_NOT_FOUND', message: 'Bukti lampiran izin tidak ditemukan.' });
       return;
     }
 
-    const buffer = await readPrivateDocument(doc.private_storage_key);
-    if (!buffer) {
-      response.status(404).json({ code: 'DOCUMENT_FILE_MISSING', message: 'Berkas lampiran izin tidak tersedia.' });
+    const file_doc = await readPrivateDocument(doc.private_storage_key);
+    if (!file_doc) {
+      res.status(404).json({ code: 'DOCUMENT_FILE_MISSING', message: 'Berkas lampiran izin tidak tersedia.' });
       return;
     }
 
-    response.setHeader('Content-Type', doc.mime_type);
-    response.setHeader('Cache-Control', 'private, no-store');
-    response.setHeader('X-Content-Type-Options', 'nosniff');
-    response.send(buffer);
+    res.setHeader('Content-Type', doc.mime_type);
+    res.setHeader('Cache-Control', 'private, no-store');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.send(file_doc);
   } catch (error) {
     next(error);
   }
 };
 
-export const staffLeaveUpdateController: RequestHandler = async (request, response, next) => {
-  const idParsed = leaveIdSchema.safeParse(request.params.id);
+export const staffLeaveUpdateController: RequestHandler = async (req, res, next) => {
+  const idParsed = leaveIdSchema.safeParse(req.params.id);
   if (!idParsed.success) {
-    response.status(400).json({ code: 'INVALID_LEAVE_ID', message: 'ID pengajuan izin tidak valid.' });
+    res.status(400).json({ code: 'INVALID_LEAVE_ID', message: 'ID pengajuan izin tidak valid.' });
     return;
   }
 
-  const parsed = updateStaffLeaveSchema.safeParse(request.body);
+  const parsed = updateStaffLeaveSchema.safeParse(req.body);
   if (!parsed.success) {
-    response.status(400).json({
+    res.status(400).json({
       code: 'INVALID_LEAVE_UPDATE',
       message: firstValidationError(parsed.error),
       details: parsed.error.flatten().fieldErrors,
@@ -83,31 +83,31 @@ export const staffLeaveUpdateController: RequestHandler = async (request, respon
 
   try {
     const updated = await updateStaffLeaveRequest({
-      staffUserId: Number(request.session.userId),
+      staffUserId: Number(req.session.userId),
       leaveId: Number(idParsed.data),
       status: parsed.data.status,
       rejectionReason: parsed.data.rejectionReason,
     });
 
     if (!updated) {
-      response.status(404).json({ code: 'LEAVE_REQUEST_NOT_FOUND', message: 'Pengajuan izin tidak ditemukan.' });
+      res.status(404).json({ code: 'LEAVE_REQUEST_NOT_FOUND', message: 'Pengajuan izin tidak ditemukan.' });
       return;
     }
 
-    response.json({ request: updated });
+    res.json({ request: updated });
   } catch (error) {
     const code = typeof error === 'object' && error !== null && 'code' in error
       ? (error as { code?: string }).code
       : undefined;
     if (code === 'REJECTION_REASON_REQUIRED') {
-      response.status(400).json({
+      res.status(400).json({
         code,
         message: 'Alasan penolakan wajib diisi saat menolak pengajuan izin.',
       });
       return;
     }
     if (code === 'LEAVE_VERSION_CONFLICT') {
-      response.status(409).json({
+      res.status(409).json({
         code,
         message: 'Pengajuan izin baru saja berubah. Muat ulang halaman.',
       });

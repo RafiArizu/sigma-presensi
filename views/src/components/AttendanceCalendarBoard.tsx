@@ -1,4 +1,5 @@
 import { useMemo, type ReactNode } from 'react';
+import BlueScrollArea from './BlueScrollArea';
 import styles from '../styles/components-styles/AttendanceCalendarCard.module.css';
 
 export type SharedCalendarDayStatus =
@@ -8,6 +9,7 @@ export type SharedCalendarDayStatus =
   | 'Belum Presensi'
   | 'Belum Presensi Pulang'
   | 'Non Aktif'
+  | 'Libur'
   | 'Tidak Ada Jadwal';
 
 export type SharedCalendarDayRecord = {
@@ -54,6 +56,7 @@ export const CALENDAR_STATUS_STYLE_MAP: Record<SharedCalendarDayStatus, StatusMe
   'Belum Presensi': { cellClass: styles.cellPending, badgeClass: styles.badgePending, label: 'Belum' },
   'Belum Presensi Pulang': { cellClass: styles.cellPendingCheckout, badgeClass: styles.badgePendingCheckout, label: 'Belum Pulang' },
   'Non Aktif': { cellClass: styles.cellInactive, badgeClass: styles.badgeInactive, label: 'Non Aktif' },
+  'Libur': { cellClass: styles.cellHoliday, badgeClass: styles.badgeHoliday, label: 'Libur' },
   'Tidak Ada Jadwal': { cellClass: styles.cellEmpty, badgeClass: '', label: '' },
 };
 
@@ -223,7 +226,7 @@ export default function AttendanceCalendarBoard({
       {inactiveNotice}
 
       <div className={styles.calendarFrame}>
-        <div className={styles.calendarScroll}>
+        <BlueScrollArea className={styles.calendarScroll}>
           <div className={styles.calendarGrid} role="grid" aria-label={`Kalender presensi ${formatCalendarMonthTitle(month)}`}>
             <div className={styles.weekdayRow} role="row">
               {WEEKDAY_LABELS.map((weekday, idx) => (
@@ -276,7 +279,7 @@ export default function AttendanceCalendarBoard({
               })}
             </div>
           </div>
-        </div>
+        </BlueScrollArea>
       </div>
 
       {activeDay && (
@@ -334,6 +337,12 @@ export default function AttendanceCalendarBoard({
               <div className={styles.detailItem}>
                 <span>Keterangan</span>
                 <strong>Akun Non Aktif (tidak terhitung Tidak Hadir)</strong>
+              </div>
+            )}
+            {activeDay.status === 'Libur' && (
+              <div className={styles.detailItem}>
+                <span>Keterangan</span>
+                <strong>Hari libur sesuai jadwal shift aktif</strong>
               </div>
             )}
             {renderExtraDetailItems?.(activeDay)}

@@ -497,4 +497,13 @@
   .card {
     padding: 20px;
   }
+
+  .intro {
+    padding: 0;
+  }
+
+  .introTitle {
+    font-size: 1.25rem;
+    line-height: 1.25;
+  }
 }

@@ -2543,7 +2543,7 @@
 
 @media(max-width: 560px) {
   .admin-main>.admin-content {
-    padding: 30px 20px 36px;
+    padding: 20px 20px 36px;
   }
 }
 
@@ -5879,6 +5879,13 @@ body::-webkit-scrollbar {
   .staff-dashboard-intro {
     align-items: flex-start;
     flex-direction: column;
+    padding: 0;
+  }
+
+  .staff-dashboard-intro h1 {
+    margin-top: 0;
+    font-size: 1.25rem;
+    line-height: 1.25;
   }
 
   .staff-dashboard-primary {
@@ -9989,5 +9996,16 @@ body::-webkit-scrollbar {
 @media (max-width: 700px) {
   .user-detail-standalone .staff-participant-detail-grid {
     grid-template-columns: 1fr;
+  }
+}
+
+/* Reserve bottom space on mobile Peserta pages for the fixed floating bottom nav. */
+@media (max-width: 800px) {
+  .admin-main.admin-main-peserta>.admin-content {
+    padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+
+  .admin-shell.admin-shell-immersive-mobile .admin-main.admin-main-peserta>.admin-content {
+    padding-bottom: 28px !important;
   }
 }

@@ -13,6 +13,7 @@ import {
 } from '../db/schema/schema.js';
 
 import { evaluateLateCheckoutEligibility } from '../services/AttendancePolicy.service.js';
+import { isShiftOperatingOnDate, StaffScheduleModel } from './StaffScheduleModel.js';
 
 export type CalendarDayStatus =
   | 'Hadir'
@@ -21,6 +22,7 @@ export type CalendarDayStatus =
   | 'Belum Presensi'
   | 'Belum Presensi Pulang'
   | 'Non Aktif'
+  | 'Libur'
   | 'Tidak Ada Jadwal';
 
 export type ParticipantAccountStatus = 'Aktif' | 'Non Aktif';
@@ -260,6 +262,7 @@ export function resolveCalendarDayStatus(input: {
   isAccountInactive?: boolean;
   isDeactivationBoundaryDay?: boolean;
   isBeforeStartDate?: boolean;
+  isHoliday?: boolean;
   isToday?: boolean;
 }): CalendarDayStatus {
   const hasCompleteAttendance =
@@ -276,12 +279,15 @@ export function resolveCalendarDayStatus(input: {
     }
     return 'Non Aktif';
   }
-  if (input.isBeforeStartDate) return 'Tidak Ada Jadwal';
+  if (input.isBeforeStartDate) {
+    return input.isHoliday ? 'Libur' : 'Tidak Ada Jadwal';
+  }
   if (input.recordStatus === 'absent') return 'Tidak Hadir';
   if (hasPartialCheckIn) {
     return 'Belum Presensi Pulang';
   }
   if (input.hasSession) return 'Belum Presensi';
+  if (input.isHoliday) return 'Libur';
   return 'Tidak Ada Jadwal';
 }
 
@@ -400,7 +406,7 @@ export const StaffAttendanceCalendarModel = {
 
     const targetUserId = Number(baseParticipant.participant_user_id);
 
-    const [sessionRows, leaveRows, statusMetaRows, auditRows] = await Promise.all([
+    const [sessionRows, leaveRows, statusMetaRows, auditRows, activeShift] = await Promise.all([
       db
         .select({
           workDate: workSessions.workDate,
@@ -476,6 +482,7 @@ export const StaffAttendanceCalendarModel = {
           eq(auditEvents.entityId, String(targetUserId)),
         ))
         .orderBy(asc(auditEvents.occurredAt), asc(auditEvents.id)),
+      StaffScheduleModel.findActiveShift(),
     ]);
 
     const statusMeta = statusMetaRows[0];
@@ -545,6 +552,8 @@ export const StaffAttendanceCalendarModel = {
         && date <= selectedParticipant.end_date,
       );
 
+      const isHoliday = Boolean(activeShift && !isShiftOperatingOnDate(activeShift.hari, date));
+
       const status = resolveCalendarDayStatus({
         hasCheckIn: Boolean(session?.checkInAt),
         hasCheckOut: Boolean(session?.checkOutAt),
@@ -554,6 +563,7 @@ export const StaffAttendanceCalendarModel = {
         isAccountInactive,
         isDeactivationBoundaryDay,
         isBeforeStartDate: date < selectedParticipant.start_date,
+        isHoliday,
         isToday: date >= today,
       });
 
