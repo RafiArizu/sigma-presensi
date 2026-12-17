@@ -2466,12 +2466,21 @@
 
 @media(max-width: 560px) {
   .dashboard-header {
-    min-height: 70px;
-    padding: 0 20px;
+    gap: 10px;
+    min-height: 66px;
+    padding: 0 16px;
   }
 
   .header-date-live {
-    font-size: .78rem;
+    font-size: .74rem;
+    letter-spacing: .02em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .header-account {
+    gap: 8px;
   }
 
   .header-divider {
@@ -2543,7 +2552,7 @@
 
 @media(max-width: 560px) {
   .admin-main>.admin-content {
-    padding: 20px 20px 36px;
+    padding: 18px 16px 36px;
   }
 }
 
@@ -5421,6 +5430,7 @@ body::-webkit-scrollbar {
 
   .user-create-modal {
     max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
     border-radius: 14px 14px 0 0;
   }
 
@@ -9300,6 +9310,7 @@ body::-webkit-scrollbar {
   .staff-participant-modal-scroll {
     width: 100%;
     max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
     border-radius: 14px 14px 0 0;
   }
 }
@@ -10001,6 +10012,10 @@ body::-webkit-scrollbar {
 
 /* Reserve bottom space on mobile Peserta pages for the fixed floating bottom nav. */
 @media (max-width: 800px) {
+  .admin-main-peserta .menu-button {
+    display: none !important;
+  }
+
   .admin-main.admin-main-peserta>.admin-content {
     padding-bottom: calc(112px + env(safe-area-inset-bottom, 0px)) !important;
   }
@@ -10008,4 +10023,128 @@ body::-webkit-scrollbar {
   .admin-shell.admin-shell-immersive-mobile .admin-main.admin-main-peserta>.admin-content {
     padding-bottom: 28px !important;
   }
+}
+
+/* Header profile dropdown menu (Settings & Logout). */
+.account-menu-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.account-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+@media (max-width: 560px) {
+  .account-trigger {
+    padding: 4px;
+  }
+}
+
+.account-trigger:hover,
+.account-trigger-open {
+  background: rgba(36, 78, 150, 0.08);
+}
+
+.account-trigger:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.account-dropdown {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 35;
+  display: grid;
+  gap: 4px;
+  min-width: 204px;
+  padding: 8px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 14px 32px rgba(36, 78, 150, 0.16);
+}
+
+.account-dropdown-header {
+  display: none;
+  gap: 2px;
+  padding: 6px 10px 8px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid #e4edf7;
+}
+
+@media (max-width: 560px) {
+  .account-dropdown-header {
+    display: grid;
+  }
+}
+
+.account-dropdown-header strong {
+  color: var(--sigma-navy);
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.account-dropdown-header span {
+  color: #5b6b84;
+  font-size: 0.68rem;
+  font-weight: 500;
+}
+
+.account-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sigma-navy);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.account-dropdown-item svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+
+.account-dropdown-item:hover,
+.account-dropdown-item-active {
+  background: #e7eef8;
+  color: var(--sigma-navy);
+}
+
+.account-dropdown-item:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: -2px;
+}
+
+.account-dropdown-logout {
+  color: #b44747;
+}
+
+.account-dropdown-logout:hover {
+  background: #fdf2f3;
+  color: #9e2431;
 }

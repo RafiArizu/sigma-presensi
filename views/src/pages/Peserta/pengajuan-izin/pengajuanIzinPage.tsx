@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea, { useTableMaxRowsStyle } from '../../../components/BlueScrollArea';
+import LocationFeedback from '../../../components/LocationFeedback';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import searchIcon from '../../../assets/icons/icons-search.svg';
@@ -117,7 +118,11 @@ export default function PesertaPengajuanIzinPage() {
   const [period, setPeriod] = useState<PlacementPeriod | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
+  const [feedbackPopup, setFeedbackPopup] = useState<{
+    message: string;
+    subtitle?: string;
+    variant?: 'success' | 'danger';
+  } | null>(null);
 
   const [type, setType] = useState<LeaveType>('Izin');
   const [reason, setReason] = useState('');
@@ -215,8 +220,6 @@ export default function PesertaPengajuanIzinPage() {
     setType('Izin');
     setReason('');
     clearAttachment();
-    setError('');
-    setFeedback('');
   }
 
   async function readValidatedAttachment(file: File): Promise<{ name: string; size: number; dataUrl: string }> {
@@ -233,7 +236,6 @@ export default function PesertaPengajuanIzinPage() {
   async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
-    setError('');
 
     try {
       const next = await readValidatedAttachment(file);
@@ -242,7 +244,11 @@ export default function PesertaPengajuanIzinPage() {
       setAttachmentDataUrl(next.dataUrl);
     } catch (readErr) {
       clearAttachment();
-      setError(readErr instanceof Error ? readErr.message : 'Gagal membaca berkas bukti.');
+      setFeedbackPopup({
+        message: 'Berkas bukti tidak valid',
+        subtitle: readErr instanceof Error ? readErr.message : 'Gagal membaca berkas bukti.',
+        variant: 'danger',
+      });
     }
   }
 
@@ -286,7 +292,6 @@ export default function PesertaPengajuanIzinPage() {
     if (!editItem) return;
     setEditError('');
     setError('');
-    setFeedback('');
 
     if (editReason.trim().length < 5) {
       setEditError('Alasan pengajuan minimal 5 karakter.');
@@ -311,7 +316,11 @@ export default function PesertaPengajuanIzinPage() {
         throw new Error(typeof json.message === 'string' ? json.message : 'Pengajuan izin gagal diperbarui.');
       }
       setEditItem(null);
-      setFeedback('Pengajuan izin berhasil diperbarui.');
+      setFeedbackPopup({
+        message: 'Pengajuan izin berhasil diperbarui',
+        subtitle: 'Perubahan data pengajuan izin Anda sudah disimpan pada sistem SIGMA.',
+        variant: 'success',
+      });
       await loadRequests();
     } catch (updateErr) {
       setEditError(updateErr instanceof Error ? updateErr.message : 'Pengajuan izin gagal diperbarui.');
@@ -322,11 +331,13 @@ export default function PesertaPengajuanIzinPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
-    setFeedback('');
 
     if (reason.trim().length < 5) {
-      setError('Alasan pengajuan minimal 5 karakter.');
+      setFeedbackPopup({
+        message: 'Pengajuan izin belum lengkap',
+        subtitle: 'Alasan pengajuan minimal 5 karakter.',
+        variant: 'danger',
+      });
       return;
     }
 
@@ -351,18 +362,24 @@ export default function PesertaPengajuanIzinPage() {
       }
       setReason('');
       clearAttachment();
-      setFeedback('Pengajuan izin berhasil dikirim dan menunggu peninjauan Staff Presensi.');
+      setFeedbackPopup({
+        message: 'Pengajuan izin berhasil dikirim',
+        subtitle: 'Pengajuan Anda sudah tercatat dan menunggu peninjauan Staff Presensi.',
+        variant: 'success',
+      });
       await loadRequests();
     } catch (reasonErr) {
-      setError(reasonErr instanceof Error ? reasonErr.message : 'Pengajuan izin gagal dikirim.');
+      setFeedbackPopup({
+        message: 'Pengajuan izin tidak dapat dikirim',
+        subtitle: reasonErr instanceof Error ? reasonErr.message : 'Pengajuan izin gagal dikirim.',
+        variant: 'danger',
+      });
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handleCancel(item: LeaveRequestItem) {
-    setError('');
-    setFeedback('');
     setCancellingId(item.id);
     try {
       const response = await fetch(`/api/peserta/leave-requests/${item.id}/cancel`, {
@@ -373,10 +390,18 @@ export default function PesertaPengajuanIzinPage() {
       if (!response.ok) {
         throw new Error(typeof json.message === 'string' ? json.message : 'Pengajuan gagal dibatalkan.');
       }
-      setFeedback('Pengajuan izin berstatus Menunggu berhasil dibatalkan.');
+      setFeedbackPopup({
+        message: 'Pengajuan izin dibatalkan',
+        subtitle: 'Pengajuan izin berstatus Menunggu telah berhasil dibatalkan.',
+        variant: 'success',
+      });
       await loadRequests();
     } catch (reasonErr) {
-      setError(reasonErr instanceof Error ? reasonErr.message : 'Pengajuan gagal dibatalkan.');
+      setFeedbackPopup({
+        message: 'Pengajuan izin gagal dibatalkan',
+        subtitle: reasonErr instanceof Error ? reasonErr.message : 'Pengajuan gagal dibatalkan.',
+        variant: 'danger',
+      });
     } finally {
       setCancellingId(null);
     }
@@ -453,7 +478,6 @@ export default function PesertaPengajuanIzinPage() {
           </article>
         </section>
 
-        {feedback && <p className={styles.feedbackSuccess} role="status">{feedback}</p>}
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
         <section className={styles.mainGrid}>
@@ -949,6 +973,15 @@ export default function PesertaPengajuanIzinPage() {
             </div>
           </section>
         </div>
+      )}
+      {feedbackPopup && (
+        <LocationFeedback
+          message={feedbackPopup.message}
+          subtitle={feedbackPopup.subtitle}
+          variant={feedbackPopup.variant}
+          resource="leave"
+          onClose={() => setFeedbackPopup(null)}
+        />
       )}
     </UsersPageShell>
   );

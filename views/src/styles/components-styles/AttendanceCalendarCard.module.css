@@ -1084,6 +1084,9 @@
   }
 
   .monthBadgeCard {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
     padding: 10px 12px;
   }
 
@@ -1112,8 +1115,14 @@
   }
 
   .detailBar {
-    padding: 12px;
-    gap: 10px;
+    padding: 14px;
+    gap: 12px;
+  }
+
+  .detailDateBox {
+    width: 100%;
+    padding-bottom: 10px;
+    border-bottom: 1px solid #e4edf7;
   }
 
   .detailDateGroup strong {
@@ -1121,14 +1130,50 @@
     letter-spacing: .02em;
   }
 
-  .detailItem strong {
-    font-size: .76rem;
+  .detailMetrics {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .detailItem {
+    min-width: 0;
+    align-content: start;
+    gap: 4px;
+    padding: 9px 11px;
+    border: 1px solid #e4edf7;
+    border-radius: 8px;
+    background: #f8fbff;
+  }
+
+  .detailItem:first-child {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 8px 11px;
+  }
+
+  .detailItem:nth-child(n + 4) {
+    grid-column: 1 / -1;
+  }
+
+  .detailItem span {
+    color: #5b6b84;
+    font-size: .66rem;
+    font-weight: 600;
     letter-spacing: .02em;
   }
 
-  .detailMetrics {
-    width: 100%;
-    gap: 10px 16px;
+  .detailItem strong {
+    font-size: .78rem;
+    line-height: 1.4;
+    letter-spacing: .01em;
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
   }
 }
 

@@ -5,6 +5,7 @@ import StaffParticipantsPage from './pages/Staff/peserta/pesertaPenempatanPage';
 import StaffScheduleLocationPage from './pages/Staff/jadwal-lokasi/jadwalLokasiPage';
 import StaffEvaluationPage from './pages/Staff/penilaian/penilaianPage';
 import StaffNotifikasiPage from './pages/Staff/notifikasi/notifikasiPage';
+import StaffNotifikasiDetailPage from './pages/Staff/notifikasi/notifikasiDetailPage';
 import StaffSettingPage from './pages/Staff/settings/staffSettingPage';
 import Login from './pages/Auth/loginPage';
 import ForgetPasswordPage from './pages/Auth/forget-password';
@@ -16,8 +17,9 @@ import PesertaPengajuanIzinPage from './pages/Peserta/pengajuan-izin/pengajuanIz
 import PesertaProfilePage from './pages/Peserta/profile/profilePage';
 import PesertaJadwalPage from './pages/Peserta/jadwal/jadwalPage';
 import PesertaNotifikasiPage from './pages/Peserta/notifikasi/notifikasiPage';
+import PesertaNotifikasiDetailPage from './pages/Peserta/notifikasi/notifikasiDetailPage';
 
-type Page = 'forgot-password' | 'reset-password' | 'login' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-penilaian' | 'staff-notifications' | 'staff-settings' | 'peserta-home' | 'peserta-presensi' | 'peserta-kamera-presensi' | 'peserta-leave' | 'peserta-profile' | 'peserta-jadwal' | 'peserta-notifications' | 'not-found';
+type Page = 'forgot-password' | 'reset-password' | 'login' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-penilaian' | 'staff-notifications' | 'staff-notification-detail' | 'staff-settings' | 'peserta-home' | 'peserta-presensi' | 'peserta-kamera-presensi' | 'peserta-leave' | 'peserta-profile' | 'peserta-jadwal' | 'peserta-notifications' | 'peserta-notification-detail' | 'not-found';
 
 function getPage(pathname: string): Page {
   const path = pathname.toLowerCase();
@@ -32,6 +34,7 @@ function getPage(pathname: string): Page {
   if (path === '/staff/jadwal-lokasi' || path === '/staff/jadwal-lokasi/') return 'staff-schedule-location';
   if (path === '/staff/penilaian' || path === '/staff/penilaian/') return 'staff-penilaian';
   if (path === '/staff/notifikasi' || path === '/staff/notifikasi/') return 'staff-notifications';
+  if (path === '/staff/notifikasi/detail' || path === '/staff/notifikasi/detail/') return 'staff-notification-detail';
   if (path === '/staff/settings' || path === '/staff/settings/') return 'staff-settings';
   if (path === '/peserta/dashboard' || path === '/peserta/dashboard/' || path === '/peserta/home' || path === '/peserta/home/') return 'peserta-home';
   if (path === '/peserta/presensi' || path === '/peserta/presensi/' || path === '/peserta/riwayat' || path === '/peserta/riwayat/') return 'peserta-presensi';
@@ -39,6 +42,7 @@ function getPage(pathname: string): Page {
   if (path === '/peserta/pengajuan-izin' || path === '/peserta/pengajuan-izin/' || path === '/peserta/izin' || path === '/peserta/izin/') return 'peserta-leave';
   if (path === '/peserta/jadwal' || path === '/peserta/jadwal/') return 'peserta-jadwal';
   if (path === '/peserta/notifikasi' || path === '/peserta/notifikasi/') return 'peserta-notifications';
+  if (path === '/peserta/notifikasi/detail' || path === '/peserta/notifikasi/detail/') return 'peserta-notification-detail';
   if (path === '/peserta/profile' || path === '/peserta/profile/' || path === '/peserta/profil' || path === '/peserta/profil/' || path === '/peserta/settings') return 'peserta-profile';
   return 'not-found';
 }
@@ -47,7 +51,12 @@ const PREVIOUS_PAGE_STORAGE_KEY = 'sigma.previousPagePath';
 
 function isNotificationPath(pathname: string): boolean {
   const clean = pathname.toLowerCase().replace(/\/+$/, '');
-  return clean === '/peserta/notifikasi' || clean === '/staff/notifikasi';
+  return (
+    clean === '/peserta/notifikasi'
+    || clean.startsWith('/peserta/notifikasi/')
+    || clean === '/staff/notifikasi'
+    || clean.startsWith('/staff/notifikasi/')
+  );
 }
 
 function savePreviousAppLocation(locationPath: string): void {
@@ -110,6 +119,7 @@ export function App() {
   if (page === 'staff-schedule-location') return <StaffScheduleLocationPage />;
   if (page === 'staff-penilaian') return <StaffEvaluationPage />;
   if (page === 'staff-notifications') return <StaffNotifikasiPage />;
+  if (page === 'staff-notification-detail') return <StaffNotifikasiDetailPage />;
   if (page === 'staff-settings') return <StaffSettingPage />;
   if (page === 'peserta-home') return <PesertaHomePage />;
   if (page === 'peserta-presensi') return <PesertaPresensiPage />;
@@ -117,6 +127,7 @@ export function App() {
   if (page === 'peserta-leave') return <PesertaPengajuanIzinPage />;
   if (page === 'peserta-jadwal') return <PesertaJadwalPage />;
   if (page === 'peserta-notifications') return <PesertaNotifikasiPage />;
+  if (page === 'peserta-notification-detail') return <PesertaNotifikasiDetailPage />;
   if (page === 'peserta-profile') return <PesertaProfilePage />;
   return (
     <main className="not-found-page">

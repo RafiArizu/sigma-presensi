@@ -60,13 +60,13 @@ export default function PesertaProfilePage() {
   const [data, setData] = useState<ProfilePayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
   const [feedbackPopup, setFeedbackPopup] = useState<{
     message: string;
     subtitle?: string;
-    resource: 'password' | 'user';
+    resource: 'password' | 'user' | 'profile';
   } | null>(null);
 
+  const [accountName, setAccountName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [contactModalOpen, setContactModalOpen] = useState(false);
@@ -93,6 +93,7 @@ export default function PesertaProfilePage() {
       }
       const payload = json as ProfilePayload;
       setData(payload);
+      setAccountName(payload.profile.nama_lengkap);
       setEmail(payload.profile.email);
       setPhone(payload.profile.no_telp);
     } catch (reasonErr) {
@@ -137,6 +138,7 @@ export default function PesertaProfilePage() {
 
   function openContactModal() {
     if (!data?.profile) return;
+    setAccountName(data.profile.nama_lengkap);
     setEmail(data.profile.email);
     setPhone(data.profile.no_telp);
     setModalError('');
@@ -159,28 +161,49 @@ export default function PesertaProfilePage() {
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setModalError('');
-    setFeedback('');
+
+    const trimmedAccountName = accountName.trim();
+    if (trimmedAccountName.length < 2) {
+      setModalError('Nama akun minimal 2 karakter.');
+      return;
+    }
+
     setSavingProfile(true);
     try {
       const response = await fetch('/api/peserta/profile', {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, phone }),
+        body: JSON.stringify({ accountName: trimmedAccountName, email, phone }),
       });
       const json = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(typeof json.message === 'string' ? json.message : 'Email dan nomor telepon gagal diperbarui.');
+        throw new Error(typeof json.message === 'string' ? json.message : 'Profil peserta gagal diperbarui.');
       }
-      const cached = getCachedUser();
-      if (cached && typeof json.email === 'string') {
-        cacheUser({ ...cached, email: json.email });
+      const cached = getCachedUser<{
+        id: string;
+        name: string;
+        email: string | null;
+        role: 'peserta' | 'staff_presensi';
+        password_changed?: boolean;
+      }>();
+      if (cached) {
+        cacheUser({
+          ...cached,
+          name: typeof json.nama_lengkap === 'string' ? json.nama_lengkap : cached.name,
+          email: typeof json.email === 'string' ? json.email : cached.email,
+        });
+        window.dispatchEvent(new CustomEvent('sigma:current-user-updated'));
       }
       setContactModalOpen(false);
-      setFeedback('Email dan nomor telepon berhasil diperbarui.');
+      setFeedbackPopup({
+        message: 'Profil berhasil diperbarui',
+        subtitle: 'Perubahan nama akun, email, dan nomor telepon aktif telah disimpan pada sistem SIGMA.',
+        resource: 'profile',
+      });
       await loadProfile();
     } catch (reasonErr) {
-      setModalError(reasonErr instanceof Error ? reasonErr.message : 'Email dan nomor telepon gagal diperbarui.');
+      setModalError(reasonErr instanceof Error ? reasonErr.message : 'Profil peserta gagal diperbarui.');
     } finally {
       setSavingProfile(false);
     }
@@ -189,7 +212,6 @@ export default function PesertaProfilePage() {
   async function savePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setModalError('');
-    setFeedback('');
 
     if (newPassword.length < 8) {
       setModalError('Password baru minimal 8 karakter.');
@@ -229,7 +251,6 @@ export default function PesertaProfilePage() {
       if (window.location.hash === '#ganti-password') {
         window.history.replaceState(null, '', window.location.pathname + window.location.search);
       }
-      setFeedback('Password akun Anda berhasil diperbarui.');
       setFeedbackPopup({
         message: 'Password berhasil diperbarui',
         subtitle: 'Password baru akun Anda telah disimpan. Sesi perangkat lain juga telah diamankan.',
@@ -337,7 +358,6 @@ export default function PesertaProfilePage() {
           </article>
         </section>
 
-        {feedback && <p className={styles.feedbackSuccess} role="status">{feedback}</p>}
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
         <section className={styles.contentGrid}>
@@ -355,7 +375,7 @@ export default function PesertaProfilePage() {
                 </span>
                 <div className={styles.cardTitleGroup}>
                   <h2 className={styles.cardTitle}>Detail &amp; kontak</h2>
-                  <p className={styles.cardSubtitle}>Informasi akun dan kontak aktif yang terhubung ke sistem.</p>
+                  <p className={`${styles.cardSubtitle} ${styles.hideOnMobile}`}>Informasi akun dan kontak aktif yang terhubung ke sistem.</p>
                 </div>
               </div>
 
@@ -366,7 +386,7 @@ export default function PesertaProfilePage() {
                       <path d="M12 20h9" />
                       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
                     </svg>
-                    Edit kontak
+                    Ubah profile
                   </button>
                   <button type="button" className={styles.secondaryButton} onClick={openPasswordModal}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -490,8 +510,8 @@ export default function PesertaProfilePage() {
             >
               <div className="staff-participant-modal-heading">
                 <div>
-                  <span className="admin-kicker">EDIT KONTAK</span>
-                  <h2 id="participant-contact-modal-title">Edit kontak peserta</h2>
+                  <span className="admin-kicker">UBAH PROFILE</span>
+                  <h2 id="participant-contact-modal-title">Ubah profile peserta</h2>
                 </div>
                 <button
                   type="button"
@@ -508,8 +528,23 @@ export default function PesertaProfilePage() {
                 <div>
                   <aside className="staff-participant-note" role="note">
                     <span className="staff-participant-note-mark" aria-hidden="true">i</span>
-                    <p>Pastikan email dan nomor telepon aktif sesuai kontak yang bisa dihubungi.</p>
+                    <p>Pastikan nama akun, email, dan nomor telepon aktif sesuai data yang digunakan.</p>
                   </aside>
+
+                  <label>
+                    <span className="staff-form-label-row">
+                      Nama akun<span className="staff-required-mark" aria-hidden="true">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={150}
+                      value={accountName}
+                      onChange={(event) => setAccountName(event.target.value)}
+                      placeholder="Masukkan nama akun"
+                    />
+                  </label>
 
                   <label>
                     <span className="staff-form-label-row">

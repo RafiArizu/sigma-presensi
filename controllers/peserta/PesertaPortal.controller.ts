@@ -31,6 +31,12 @@ const updateLeaveSchema = z.object({
 const leaveIdSchema = z.string().regex(/^\d+$/, 'ID pengajuan izin tidak valid.');
 
 const updateProfileSchema = z.object({
+  accountName: z
+    .string()
+    .trim()
+    .min(2, 'Nama akun minimal 2 karakter.')
+    .max(150, 'Nama akun maksimal 150 karakter.')
+    .optional(),
   phone: z.string().trim().min(8, 'Nomor telepon minimal 8 digit.').max(32, 'Nomor telepon maksimal 32 karakter.'),
   email: z.string().trim().email('Format email tidak valid.').max(254, 'Email maksimal 254 karakter.').optional(),
 });
@@ -65,6 +71,7 @@ const KNOWN_ERROR_STATUS: Record<string, number> = {
   INVALID_PHONE: 400,
   INVALID_EMAIL: 400,
   EMAIL_ALREADY_USED: 409,
+  INVALID_ACCOUNT_NAME: 400,
   INVALID_CURRENT_PASSWORD: 400,
   WEAK_PASSWORD: 400,
   SAME_PASSWORD: 400,
@@ -285,6 +292,13 @@ export const pesertaProfileUpdateController: RequestHandler = async (request, re
   const parsed = updateProfileSchema.safeParse(request.body);
   if (!parsed.success) {
     const fieldErrors = parsed.error.flatten().fieldErrors;
+    if (fieldErrors.accountName?.[0]) {
+      response.status(400).json({
+        code: 'INVALID_ACCOUNT_NAME',
+        message: fieldErrors.accountName[0],
+      });
+      return;
+    }
     if (fieldErrors.phone?.[0]) {
       response.status(400).json({
         code: 'INVALID_PHONE_INPUT',
@@ -294,7 +308,7 @@ export const pesertaProfileUpdateController: RequestHandler = async (request, re
     }
     response.status(400).json({
       code: 'INVALID_EMAIL_INPUT',
-      message: fieldErrors.email?.[0] ?? 'Email atau nomor telepon tidak valid.',
+      message: fieldErrors.email?.[0] ?? 'Data profil tidak valid.',
     });
     return;
   }
@@ -302,6 +316,7 @@ export const pesertaProfileUpdateController: RequestHandler = async (request, re
   try {
     const result = await updateParticipantProfile({
       participantUserId: Number(request.session.userId),
+      ...(parsed.data.accountName !== undefined ? { accountName: parsed.data.accountName } : {}),
       phone: parsed.data.phone,
       email: parsed.data.email,
     });

@@ -55,3 +55,9 @@ export function clearPasswordReminderDismissed(): void {
   } catch {
   }
 }
+
+export async function logoutAndRedirect(): Promise<void> {
+  await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' });
+  clearCachedUser();
+  window.location.assign('/login');
+}

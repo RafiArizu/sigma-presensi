@@ -44,6 +44,15 @@ export default function UsersPageShell({ children, eyebrow, title, description, 
   });
 
   useEffect(() => {
+    const syncCachedUser = () => {
+      const nextUser = getCachedUser<CurrentUser>();
+      if (nextUser) setUser(nextUser);
+    };
+    window.addEventListener('sigma:current-user-updated', syncCachedUser);
+    return () => window.removeEventListener('sigma:current-user-updated', syncCachedUser);
+  }, []);
+
+  useEffect(() => {
     fetch('/api/auth/currentUser', { credentials: 'include' })
       .then(async (response) => {
         if (!response.ok) throw new Error('Sesi tidak valid');

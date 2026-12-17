@@ -5,7 +5,7 @@ import {
   auditEventsInSigmaPresensi as auditEvents,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
-import { jakartaToday } from './accountCredentials.js';
+import { jakartaToday, validateAccountName } from './accountCredentials.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { normalizeIndonesianMobilePhone } from './phone.js';
 import { revokeUserExpressSessions } from './StaffAccountAdmin.service.js';
@@ -61,7 +61,9 @@ export async function updateStaffProfile(input: {
   email?: string;
   phone?: string | null;
 }): Promise<StaffProfileDetail | null> {
-  const trimmedName = input.accountName !== undefined ? input.accountName.trim() : undefined;
+  const trimmedName = input.accountName !== undefined
+    ? validateAccountName(input.accountName)
+    : undefined;
   const normalizedEmail = input.email !== undefined ? input.email.trim().toLowerCase() : undefined;
   let normalizedPhone: string | null | undefined = input.phone === undefined ? undefined : null;
   if (input.phone && input.phone.trim().length > 0) {

@@ -6,6 +6,17 @@ export const DEFAULT_ACCOUNT_PASSWORD = 'prakerin@vt.net';
 
 export type AccountQueryDb = Pick<typeof db, 'select'>;
 
+export function validateAccountName(raw: string): string {
+  const trimmed = raw.trim();
+  if (trimmed.length < 2 || trimmed.length > 150) {
+    throw Object.assign(new Error('INVALID_ACCOUNT_NAME'), {
+      code: 'INVALID_ACCOUNT_NAME',
+      message: 'Nama akun minimal 2 karakter dan maksimal 150 karakter.',
+    });
+  }
+  return trimmed;
+}
+
 export function jakartaToday(date: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date);
 }

@@ -1,5 +1,8 @@
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
   gap: 22px;
 }
 
@@ -354,7 +357,8 @@
 
 .emptyPanel {
   display: grid;
-  place-items: center;
+  place-content: center;
+  justify-items: center;
   gap: 6px;
   min-height: 220px;
   padding: 20px;
@@ -531,7 +535,7 @@
   }
 
   .mainGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -543,16 +547,119 @@
 }
 
 @media (max-width: 560px) {
-  .metrics {
-    grid-template-columns: 1fr;
-  }
-
-  .card {
-    padding: 20px;
+  .page {
+    gap: 16px;
   }
 
   .intro {
+    gap: 10px;
     padding: 0;
+  }
+
+  .statusPill {
+    max-width: 100%;
+    min-height: 30px;
+    padding: 4px 11px;
+    font-size: 0.7rem;
+    white-space: normal;
+    line-height: 1.3;
+  }
+
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .metric {
+    display: grid;
+    grid-template-columns: 28px minmax(0, 1fr);
+    grid-template-areas:
+      'icon label'
+      'value value';
+    align-items: center;
+    align-content: space-between;
+    min-height: 78px;
+    gap: 8px 8px;
+    padding: 12px 11px;
+  }
+
+  .metricIcon {
+    grid-area: icon;
+    width: 28px;
+    height: 28px;
+    flex-basis: auto;
+    border-radius: 8px;
+  }
+
+  .metricIcon svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .metricBody {
+    display: contents;
+  }
+
+  .metricLabel {
+    grid-area: label;
+    color: #5b6b84;
+    font-size: 0.67rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
+  }
+
+  .metricValue {
+    grid-area: value;
+    margin-top: 0;
+    font-size: 0.94rem;
+    font-weight: 700;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric:last-child {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 54px;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .metric:last-child .metricIcon {
+    order: 1;
+    width: 32px;
+    height: 32px;
+    border-radius: 9px;
+  }
+
+  .metric:last-child .metricIcon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .metric:last-child .metricLabel {
+    order: 2;
+    min-width: 0;
+  }
+
+  .metric:last-child .metricValue {
+    order: 3;
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  .card {
+    padding: 18px 16px;
+    gap: 14px;
+  }
+
+  .cardHeading {
+    align-items: center;
+    gap: 10px;
   }
 
   .introTitle {
@@ -572,7 +679,53 @@
     line-height: 1.3;
   }
 
+  .detailBody {
+    gap: 14px;
+  }
+
+  .shiftBanner {
+    padding: 11px 12px;
+    gap: 10px;
+  }
+
   .dayStrip {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    gap: 5px;
+  }
+
+  .dayChip {
+    min-height: 32px;
+    padding: 4px 2px;
+    font-size: 0.68rem;
+    letter-spacing: 0.01em;
+  }
+
+  .specItem {
+    padding: 9px 0;
+  }
+
+  .specItem dd {
+    font-size: 0.8rem;
+    overflow-wrap: anywhere;
+  }
+
+  .emptyPanel {
+    min-height: 130px;
+    padding: 18px 14px;
+  }
+
+  .tableMeta {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .table {
+    min-width: 500px;
+  }
+
+  .table th,
+  .table td {
+    padding: 10px 8px;
+    font-size: 0.72rem;
   }
 }

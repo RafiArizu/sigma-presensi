@@ -38,13 +38,13 @@ export default function StaffSettingPage() {
   const [profile, setProfile] = useState<StaffProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [feedback, setFeedback] = useState('');
   const [feedbackPopup, setFeedbackPopup] = useState<{
     message: string;
     subtitle?: string;
-    resource: 'password' | 'user';
+    resource: 'password' | 'user' | 'profile';
   } | null>(null);
 
+  const [accountName, setAccountName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [contactModalOpen, setContactModalOpen] = useState(false);
@@ -71,6 +71,7 @@ export default function StaffSettingPage() {
       }
       const nextProfile = (json as { profile: StaffProfile }).profile;
       setProfile(nextProfile);
+      setAccountName(nextProfile.account_name);
       setEmail(nextProfile.email);
       setPhone(nextProfile.no_telp ?? '');
     } catch (reasonErr) {
@@ -101,6 +102,7 @@ export default function StaffSettingPage() {
 
   function openContactModal() {
     if (!profile) return;
+    setAccountName(profile.account_name);
     setEmail(profile.email);
     setPhone(profile.no_telp ?? '');
     setModalError('');
@@ -123,7 +125,12 @@ export default function StaffSettingPage() {
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setModalError('');
-    setFeedback('');
+
+    const trimmedAccountName = accountName.trim();
+    if (trimmedAccountName.length < 2) {
+      setModalError('Nama akun minimal 2 karakter.');
+      return;
+    }
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -137,21 +144,36 @@ export default function StaffSettingPage() {
         method: 'PATCH',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email: trimmedEmail, phone: phone.trim() }),
+        body: JSON.stringify({ accountName: trimmedAccountName, email: trimmedEmail, phone: phone.trim() }),
       });
       const json = await response.json().catch(() => ({})) as { profile?: StaffProfile; message?: string };
       if (!response.ok) {
-        throw new Error(typeof json.message === 'string' ? json.message : 'Email dan nomor telepon gagal diperbarui.');
+        throw new Error(typeof json.message === 'string' ? json.message : 'Profil staff gagal diperbarui.');
       }
-      const cached = getCachedUser();
-      if (cached && json.profile?.email) {
-        cacheUser({ ...cached, email: json.profile.email });
+      const cached = getCachedUser<{
+        id: string;
+        name: string;
+        email: string | null;
+        role: 'peserta' | 'staff_presensi';
+        password_changed?: boolean;
+      }>();
+      if (cached && json.profile) {
+        cacheUser({
+          ...cached,
+          name: json.profile.account_name,
+          email: json.profile.email,
+        });
+        window.dispatchEvent(new CustomEvent('sigma:current-user-updated'));
       }
       setContactModalOpen(false);
-      setFeedback('Email dan nomor telepon berhasil diperbarui.');
+      setFeedbackPopup({
+        message: 'Profil berhasil diperbarui',
+        subtitle: 'Perubahan nama akun, email, dan nomor telepon aktif telah disimpan pada sistem SIGMA.',
+        resource: 'profile',
+      });
       await loadProfile();
     } catch (reasonErr) {
-      setModalError(reasonErr instanceof Error ? reasonErr.message : 'Email dan nomor telepon gagal diperbarui.');
+      setModalError(reasonErr instanceof Error ? reasonErr.message : 'Profil staff gagal diperbarui.');
     } finally {
       setSavingProfile(false);
     }
@@ -160,7 +182,6 @@ export default function StaffSettingPage() {
   async function savePassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setModalError('');
-    setFeedback('');
 
     if (newPassword.length < 8) {
       setModalError('Password baru minimal 8 karakter.');
@@ -191,7 +212,6 @@ export default function StaffSettingPage() {
       setNewPassword('');
       setConfirmPassword('');
       setPasswordModalOpen(false);
-      setFeedback('Password akun Anda berhasil diperbarui.');
       setFeedbackPopup({
         message: 'Password berhasil diperbarui',
         subtitle: 'Password baru akun Anda telah disimpan. Sesi perangkat lain juga telah diamankan.',
@@ -227,14 +247,14 @@ export default function StaffSettingPage() {
   return (
     <UsersPageShell
       role="staff_presensi"
-      eyebrow="STAFF PRESENSI / SETTINGS"
-      title="Pengaturan Akun"
+      eyebrow="STAFF PRESENSI / PROFIL"
+      title="Profil Staff Presensi"
       description="Informasi akun, kontak, dan penggantian password Staff Presensi."
     >
       <div className={styles.page}>
         <section className={styles.intro}>
           <div className={styles.introCopy}>
-            <h1 className={styles.introTitle}>Pengaturan akun</h1>
+            <h1 className={styles.introTitle}>Profil &amp; akun</h1>
           </div>
           {profile && (
             <span className={`${styles.statusPill} ${profile.status === 'active' ? styles.statusActive : styles.statusMuted}`}>
@@ -247,7 +267,6 @@ export default function StaffSettingPage() {
           )}
         </section>
 
-        {feedback && <p className={styles.feedbackSuccess} role="status">{feedback}</p>}
         {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
         <section className={styles.contentGrid}>
@@ -276,7 +295,7 @@ export default function StaffSettingPage() {
                       <path d="M12 20h9" />
                       <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
                     </svg>
-                    Edit kontak
+                    Ubah profile
                   </button>
                   <button type="button" className={styles.secondaryButton} onClick={openPasswordModal}>
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -383,8 +402,8 @@ export default function StaffSettingPage() {
             >
               <div className="staff-participant-modal-heading">
                 <div>
-                  <span className="admin-kicker">EDIT KONTAK</span>
-                  <h2 id="staff-contact-modal-title">Edit kontak staff</h2>
+                  <span className="admin-kicker">UBAH PROFILE</span>
+                  <h2 id="staff-contact-modal-title">Ubah profile staff</h2>
                 </div>
                 <button
                   type="button"
@@ -401,8 +420,23 @@ export default function StaffSettingPage() {
                 <div>
                   <aside className="staff-participant-note" role="note">
                     <span className="staff-participant-note-mark" aria-hidden="true">i</span>
-                    <p>Pastikan email dan nomor telepon aktif sesuai kontak yang bisa dihubungi.</p>
+                    <p>Pastikan nama akun, email, dan nomor telepon aktif sesuai data yang digunakan.</p>
                   </aside>
+
+                  <label>
+                    <span className="staff-form-label-row">
+                      Nama akun<span className="staff-required-mark" aria-hidden="true">*</span>
+                    </span>
+                    <input
+                      type="text"
+                      required
+                      minLength={2}
+                      maxLength={150}
+                      value={accountName}
+                      onChange={(event) => setAccountName(event.target.value)}
+                      placeholder="Masukkan nama akun"
+                    />
+                  </label>
 
                   <label>
                     <span className="staff-form-label-row">

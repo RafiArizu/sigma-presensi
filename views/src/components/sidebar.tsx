@@ -2,7 +2,7 @@ import folderIcon from '../assets/icons/folder-sidebar.svg';
 import homeIcon from '../assets/icons/home-sidebar.svg';
 import logoutIcon from '../assets/icons/logout-sidebar.svg';
 import logoIcon from '../assets/icons/logo-sementara.svg';
-import { clearCachedUser } from '../api/authSession';
+import { logoutAndRedirect } from '../api/authSession';
 import settingsIcon from '../assets/icons/settings-sidebar.svg';
 import userIcon from '../assets/icons/user-sidebar.svg';
 import staffJadwal from '../assets/icons/STAFF-jadwal-dan-lokasi-sidebar.svg';
@@ -18,8 +18,8 @@ import styles from '../styles/components-styles/Sidebar.module.css';
 
 export type UserRole = 'peserta' | 'staff_presensi';
 
-type IconName = 'Dashboard' | 'users' | 'institutPendidikan' | 'data' | 'settings' | 'logout' | 'clock' | 'history' | 'request' | 'jadwal' | 'pesertaPresensi' | 'pesertaJadwal' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan' | 'staffPenilaian';
-type NavigationItem = { label: string; href: string; icon: IconName; aliases?: string[] };
+type IconName = 'Dashboard' | 'users' | 'institutPendidikan' | 'data' | 'settings' | 'profile' | 'logout' | 'clock' | 'history' | 'request' | 'jadwal' | 'pesertaPresensi' | 'pesertaJadwal' | 'staffPantau' | 'staffPeserta' | 'staffJadwal' | 'staffPengajuan' | 'staffPenilaian';
+type NavigationItem = { label: string; mobileLabel?: string; href: string; icon: IconName; aliases?: string[] };
 type SidebarProps = { currentPath: string; isOpen: boolean; onClose: () => void; role: UserRole; hideMobileBottomNav?: boolean };
 
 
@@ -64,6 +64,7 @@ function SidebarIcon({ name }: { name: IconName }) {
     users: 'M15.5 19.5v-1.25A3.25 3.25 0 0 0 12.25 15H6.75a3.25 3.25 0 0 0-3.25 3.25v1.25M9.5 11.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5ZM16 5.25a3.25 3.25 0 0 1 0 6.32M16.75 15a3.25 3.25 0 0 1 3.75 3.25v1.25',
     data: 'M4 5.5h16M4 12h16M4 18.5h16',
     settings: 'M12 8.75a3.25 3.25 0 1 0 0 6.5 3.25 3.25 0 0 0 0-6.5ZM19.25 12a7.3 7.3 0 0 0-.1-1.15l1.6-1.25-1.75-3.02-1.9.8a7.3 7.3 0 0 0-1.98-1.15L14.85 4h-3.5l-.3 2.23a7.3 7.3 0 0 0-1.98 1.15l-1.9-.8-1.75 3.02 1.6 1.25a7.3 7.3 0 0 0 0 2.3l-1.6 1.25 1.75 3.02 1.9-.8a7.3 7.3 0 0 0 1.98 1.15l.3 2.23h3.5l.3-2.23a7.3 7.3 0 0 0 1.98-1.15l1.9.8 1.75-3.02-1.6-1.25c.07-.37.1-.76.1-1.15Z',
+    profile: 'M12 11.25a3.75 3.75 0 1 0 0-7.5 3.75 3.75 0 0 0 0 7.5ZM4.75 19.75a7.25 7.25 0 0 1 14.5 0',
     logout: 'M13 5h6v14h-6M10 16l4-4-4-4M14 12H3',
     clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Zm0 4v5l3.5 2',
     history: 'M4 12a8 8 0 1 0 2.35-5.65L4 8.7M4 4v4.7h4.7',
@@ -97,7 +98,7 @@ const navigationByRole: Record<UserRole, NavigationItem[]> = {
   peserta: [
     { label: 'Home', href: '/peserta/dashboard', icon: 'Dashboard', aliases: ['/peserta/home'] },
     { label: 'Presensi', href: '/peserta/presensi', icon: 'pesertaPresensi', aliases: ['/peserta/riwayat', '/peserta/kamera-presensi'] },
-    { label: 'Pengajuan Izin', href: '/peserta/pengajuan-izin', icon: 'staffPengajuan', aliases: ['/peserta/izin'] },
+    { label: 'Pengajuan Izin', mobileLabel: 'Izin', href: '/peserta/pengajuan-izin', icon: 'staffPengajuan', aliases: ['/peserta/izin'] },
     { label: 'Jadwal', href: '/peserta/jadwal', icon: 'pesertaJadwal' },
   ],
   staff_presensi: [
@@ -117,10 +118,12 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
   const roleLabel = roleLabels[role];
   const linkClass = (active: boolean) => `${styles.navLink} ${active ? styles.navLinkActive : ''}`;
 
+  const mobileHiddenClass = role === 'peserta' ? styles.hideOnMobile : '';
+
   return (
     <>
-      <button className={`${styles.backdrop} ${isOpen ? styles.backdropVisible : ''}`} type="button" aria-label="Tutup navigasi" onClick={onClose} />
-      <aside className={`${styles.sidebar} ${isOpen ? styles.sidebarOpen : ''}`} aria-label={`Navigasi ${roleLabel}`}>
+      <button className={`${styles.backdrop} ${isOpen ? styles.backdropVisible : ''} ${mobileHiddenClass}`.trim()} type="button" aria-label="Tutup navigasi" onClick={onClose} />
+      <aside className={`${styles.sidebar} ${isOpen ? styles.sidebarOpen : ''} ${mobileHiddenClass}`.trim()} aria-label={`Navigasi ${roleLabel}`}>
         <div className={styles.brand}>
           <div className={styles.brandContent}><img className={styles.brandLogo} src={logoIcon} alt="" aria-hidden="true" /><p className={styles.brandName}>SIGMA</p></div>
           <button className={styles.closeButton} type="button" aria-label="Tutup navigasi" onClick={onClose}>×</button>
@@ -134,8 +137,8 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
         </nav>
         <div className={styles.note} />
         <div className={styles.accountActions}>
-          <a className={`${styles.accountLink} ${currentPath === settingsPaths[role] ? styles.accountLinkActive : ''}`} href={settingsPaths[role]} onClick={onClose}><span className={styles.navIcon}><SidebarIcon name="settings" /></span><span>Settings</span></a>
-          <button className={`${styles.accountLink} ${styles.logoutButton}`} type="button" onClick={async () => { await fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }); clearCachedUser(); window.location.assign('/login'); }}><span className={styles.navIcon}><SidebarIcon name="logout" /></span><span>Keluar</span></button>
+          <a className={`${styles.accountLink} ${currentPath === settingsPaths[role] ? styles.accountLinkActive : ''}`} href={settingsPaths[role]} onClick={onClose}><span className={styles.navIcon}><SidebarIcon name="profile" /></span><span>Profil</span></a>
+          <button className={`${styles.accountLink} ${styles.logoutButton}`} type="button" onClick={() => { void logoutAndRedirect(); }}><span className={styles.navIcon}><SidebarIcon name="logout" /></span><span>Keluar</span></button>
         </div>
       </aside>
       {role === 'peserta' && !hideMobileBottomNav && (
@@ -151,7 +154,7 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
                 aria-current={isActive ? 'page' : undefined}
               >
                 <MobileBottomNavIcon name={item.icon} />
-                <span>{item.label}</span>
+                <span>{item.mobileLabel ?? item.label}</span>
               </a>
             );
           })}

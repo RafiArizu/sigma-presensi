@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { logoutAndRedirect } from '../api/authSession';
 import type { UserRole } from './sidebar';
 
 type HeaderProps = {
@@ -12,12 +13,42 @@ const roleLabels: Record<UserRole, string> = {
   staff_presensi: 'Staff Presensi',
 };
 
+const settingsPaths: Record<UserRole, string> = {
+  peserta: '/peserta/profile',
+  staff_presensi: '/staff/settings',
+};
+
 export default function Header({ userName, role, onMenuToggle }: HeaderProps) {
   const [now, setNow] = useState(() => new Date());
   const [unreadCount, setUnreadCount] = useState(0);
+  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const accountMenuRef = useRef<HTMLDivElement>(null);
 
   const notificationHref = role === 'staff_presensi' ? '/staff/notifikasi' : '/peserta/notifikasi';
-  const isNotificationPage = typeof window !== 'undefined' && window.location.pathname.toLowerCase().startsWith(notificationHref);
+  const settingsHref = settingsPaths[role];
+  const currentPathname = typeof window !== 'undefined' ? window.location.pathname.toLowerCase().replace(/\/+$/, '') : '';
+  const isNotificationPage = currentPathname.startsWith(notificationHref);
+  const isSettingsPage = role === 'peserta'
+    ? currentPathname === '/peserta/profile' || currentPathname === '/peserta/profil' || currentPathname === '/peserta/settings'
+    : currentPathname === '/staff/settings';
+
+  useEffect(() => {
+    if (!accountMenuOpen) return undefined;
+    const handlePointerDown = (event: MouseEvent) => {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(event.target as Node)) {
+        setAccountMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setAccountMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [accountMenuOpen]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -122,10 +153,61 @@ export default function Header({ userName, role, onMenuToggle }: HeaderProps) {
           )}
         </a>
         <span className="header-divider" aria-hidden="true" />
-        <span className="account-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0H5Z" /></svg></span>
-        <div className="account-copy">
-          <span className="account-name">{userName}</span>
-          <span className="account-role">{roleLabels[role]}</span>
+        <div className="account-menu-anchor" ref={accountMenuRef}>
+          <button
+            type="button"
+            className={`account-trigger ${accountMenuOpen ? 'account-trigger-open' : ''}`}
+            aria-haspopup="menu"
+            aria-expanded={accountMenuOpen}
+            aria-label="Menu akun: Profil dan Keluar"
+            onClick={() => setAccountMenuOpen((open) => !open)}
+          >
+            <span className="account-avatar" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0H5Z" /></svg>
+            </span>
+            <div className="account-copy">
+              <span className="account-name">{userName}</span>
+              <span className="account-role">{roleLabels[role]}</span>
+            </div>
+          </button>
+
+          {accountMenuOpen && (
+            <div className="account-dropdown" role="menu" aria-label="Menu profil">
+              <div className="account-dropdown-header">
+                <strong>{userName}</strong>
+                <span>{roleLabels[role]}</span>
+              </div>
+              <a
+                className={`account-dropdown-item ${isSettingsPage ? 'account-dropdown-item-active' : ''}`}
+                href={settingsHref}
+                role="menuitem"
+                aria-current={isSettingsPage ? 'page' : undefined}
+                onClick={() => setAccountMenuOpen(false)}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
+                </svg>
+                <span>Profil</span>
+              </a>
+              <button
+                type="button"
+                className="account-dropdown-item account-dropdown-logout"
+                role="menuitem"
+                onClick={() => {
+                  setAccountMenuOpen(false);
+                  void logoutAndRedirect();
+                }}
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M13 5h6v14h-6" />
+                  <path d="m10 16 4-4-4-4" />
+                  <path d="M14 12H3" />
+                </svg>
+                <span>Keluar</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
     </header>
