@@ -36,6 +36,10 @@ export function useTableMaxRowsStyle(
       const wrap = table.parentElement;
       const hScrollGap = wrap ? Math.max(0, wrap.offsetHeight - wrap.clientHeight) : 0;
       const nextHeight = Math.ceil(theadHeight + rowsHeight + hScrollGap);
+      if (nextHeight <= 0) {
+        setMaxHeight(null);
+        return;
+      }
       setMaxHeight((current) => (current === nextHeight ? current : nextHeight));
     };
 

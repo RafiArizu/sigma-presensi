@@ -292,6 +292,198 @@
   grid-row: 1;
 }
 
+.calendarControls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: flex-end;
+  gap: 12px 16px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.viewSwitchField {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sigma-navy);
+  font-size: 0.64rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+}
+
+.viewSwitchLabel {
+  text-transform: uppercase;
+}
+
+.viewSwitchGroup {
+  display: inline-flex;
+  align-items: stretch;
+  min-height: 44px;
+  padding: 3px;
+  gap: 4px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: var(--sigma-background);
+}
+
+.viewSwitchButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sigma-navy);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.viewSwitchButton:hover:not(:disabled) {
+  background: rgba(36, 78, 150, 0.1);
+}
+
+.viewSwitchButton:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.viewSwitchButtonActive,
+.viewSwitchButtonActive:hover:not(:disabled) {
+  background: var(--sigma-navy);
+  color: #ffffff;
+}
+
+.recapMetaRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 9px;
+  background: #ffffff;
+  color: var(--sigma-text-card);
+  font-size: 0.74rem;
+  letter-spacing: 0.02em;
+}
+
+.recapMetaRow strong {
+  color: var(--sigma-navy);
+  font-weight: 600;
+}
+
+.recapRatePill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e4edf7;
+  color: var(--sigma-navy);
+  font-size: 0.7rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.recapTableWrap {
+  width: 100%;
+  max-height: var(--recap-table-max-height, 360px);
+  overflow: auto;
+  border-radius: 8px;
+}
+
+.recapTable {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.recapTable th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 11px 14px;
+  border-bottom: 1px solid #bfd2e8;
+  background: #dce8f8;
+  color: var(--sigma-navy);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.recapTable thead th:first-child {
+  border-top-left-radius: 8px;
+}
+
+.recapTable thead th:last-child {
+  border-top-right-radius: 8px;
+}
+
+.recapTable td {
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--sigma-border-sub);
+  background: #ffffff;
+  color: var(--sigma-text-card);
+  font-size: 0.76rem;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
+.recapTable tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.recapTable tbody tr:hover td {
+  background: #f4f8fe;
+}
+
+.recapTable td strong {
+  display: block;
+  color: var(--sigma-navy);
+  font-weight: 600;
+}
+
+.recapTable td small {
+  display: block;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 0.68rem;
+  line-height: 1.35;
+}
+
+.recapDateCell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.recapTodayBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: #e4edf7;
+  color: var(--sigma-navy);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
 .leaveCard {
   grid-column: 1;
   grid-row: 2;
@@ -550,6 +742,21 @@
     align-items: flex-start;
     flex-direction: column;
   }
+
+  .calendarControls,
+  .viewSwitchField {
+    width: 100%;
+    margin-left: 0;
+    justify-content: stretch;
+  }
+
+  .viewSwitchGroup {
+    width: 100%;
+  }
+
+  .viewSwitchButton {
+    flex: 1 1 0;
+  }
 }
 
 @media (max-width: 560px) {
@@ -750,5 +957,46 @@
     flex-shrink: 0;
     font-size: 0.66rem;
     padding: 3px 8px;
+  }
+
+  .calendarControls,
+  .viewSwitchField {
+    width: 100%;
+    margin-left: 0;
+    justify-content: stretch;
+  }
+
+  .viewSwitchGroup {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+
+  .viewSwitchButton {
+    padding: 7px 8px;
+    font-size: 0.68rem;
+    line-height: 1.25;
+    text-align: center;
+    white-space: normal;
+  }
+
+  .recapMetaRow {
+    padding: 9px 11px;
+    font-size: 0.69rem;
+    gap: 6px 10px;
+  }
+
+  .recapRatePill {
+    font-size: 0.66rem;
+  }
+
+  .recapTable {
+    min-width: 520px;
+  }
+
+  .recapTable th,
+  .recapTable td {
+    padding: 9px 10px;
+    font-size: 0.71rem;
   }
 }

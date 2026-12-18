@@ -361,6 +361,11 @@
   outline: none;
 }
 
+.monthInput:disabled {
+  opacity: .55;
+  cursor: not-allowed;
+}
+
 .navButton {
   display: inline-flex;
   align-items: center;
@@ -795,13 +800,11 @@
 
 .cellHoliday {
   border-color: #d2d8e0;
-  border-left: 3px solid #94a3b8;
   background: #eef1f5;
 }
 
 .cellHoliday:hover {
   border-color: #94a3b8;
-  border-left-color: #94a3b8;
   box-shadow: 0 4px 10px rgba(100, 116, 139, .14);
 }
 
