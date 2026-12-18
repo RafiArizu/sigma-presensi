@@ -10,6 +10,7 @@ import {
 } from '../controllers/peserta/PesertaPortal.controller.js';
 import {
   formatLateDuration,
+  formatLateDurationSeconds,
   pesertaCheckInController,
 } from '../controllers/peserta/PesertaAttendance.controller.js';
 import { PesertaPortalModel } from '../models/PesertaPortalModel.js';
@@ -300,12 +301,15 @@ describe('Peserta private photo adapter & controller validation', () => {
     });
   });
 
-  it('formats late durations under 60 minutes in minutes and >= 60 minutes as HH:MM', () => {
-    expect(formatLateDuration(0)).toBe('0 menit');
-    expect(formatLateDuration(45)).toBe('45 menit');
-    expect(formatLateDuration(45, true)).toBe('45 mnt');
-    expect(formatLateDuration(60)).toBe('01:00 jam');
-    expect(formatLateDuration(75, true)).toBe('01:15 jam');
-    expect(formatLateDuration(125)).toBe('02:05 jam');
+  it('formats late durations consistently as HH:MM:SS', () => {
+    expect(formatLateDuration(0)).toBe('00:00:00');
+    expect(formatLateDuration(45)).toBe('00:45:00');
+    expect(formatLateDuration(45, true)).toBe('00:45:00');
+    expect(formatLateDuration(60)).toBe('01:00:00');
+    expect(formatLateDuration(75, true)).toBe('01:15:00');
+    expect(formatLateDuration(125)).toBe('02:05:00');
+    expect(formatLateDurationSeconds(0)).toBe('00:00:00');
+    expect(formatLateDurationSeconds(365)).toBe('00:06:05');
+    expect(formatLateDurationSeconds(22357)).toBe('06:12:37');
   });
 });

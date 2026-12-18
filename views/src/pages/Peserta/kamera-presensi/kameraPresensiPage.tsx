@@ -8,6 +8,7 @@ import AttendanceCameraCapture, {
 import { savePresensiFeedbackFlash } from '../../../components/PresensiFeedback';
 import logoIcon from '../../../assets/icons/logo-sementara.svg';
 import styles from '../../../styles/KameraPresensiPage.module.css';
+import { formatLateDurationHms } from '../../../utils/lateDuration';
 
 type ShiftInfo = {
   shift_id: string;
@@ -161,6 +162,7 @@ export default function PesertaKameraPresensiPage() {
       work_date?: string;
       is_late?: boolean;
       late_minutes?: number;
+      late_seconds?: number;
       late_duration_label?: string;
       checkout_outside_radius?: boolean;
     } | undefined;
@@ -171,7 +173,7 @@ export default function PesertaKameraPresensiPage() {
         : formatWibClock(new Date());
     const statusDetail = actionMode === 'check_in'
       ? attendance?.is_late
-        ? `${recordedClock} · Hadir (Telat ${attendance.late_duration_label ?? `${attendance.late_minutes ?? 0} menit`})`
+        ? `${recordedClock} · Hadir (Telat ${attendance.late_duration_label ?? formatLateDurationHms(attendance.late_seconds, attendance.late_minutes)})`
         : `${recordedClock} · Dalam Area Presensi`
       : attendance?.checkout_outside_radius
         ? `${recordedClock} · Pulang Di Luar Area`

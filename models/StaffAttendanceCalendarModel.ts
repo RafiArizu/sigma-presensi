@@ -66,6 +66,7 @@ export type CalendarDayRecord = {
   check_out_by_staff?: boolean;
   is_late: boolean;
   late_minutes: number;
+  late_seconds: number;
   late_reason: string | null;
   checkout_outside_radius: boolean;
   leave_type: string | null;
@@ -413,6 +414,7 @@ export const StaffAttendanceCalendarModel = {
           recordStatus: attendanceRecords.status,
           isLate: attendanceRecords.isLate,
           lateMinutes: attendanceRecords.lateMinutes,
+          lateSeconds: attendanceRecords.lateSeconds,
           lateReason: attendanceRecords.lateReason,
           checkoutOutsideRadius: attendanceRecords.checkoutOutsideRadius,
           checkInAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in'), ${attendanceRecords.effectiveCheckInAt})`,
@@ -440,6 +442,7 @@ export const StaffAttendanceCalendarModel = {
           attendanceRecords.status,
           attendanceRecords.isLate,
           attendanceRecords.lateMinutes,
+          attendanceRecords.lateSeconds,
           attendanceRecords.lateReason,
           attendanceRecords.checkoutOutsideRadius,
           attendanceRecords.effectiveCheckInAt,
@@ -507,6 +510,7 @@ export const StaffAttendanceCalendarModel = {
       recordStatus: string | null;
       isLate: boolean;
       lateMinutes: number;
+      lateSeconds: number;
       lateReason: string | null;
       checkoutOutsideRadius: boolean;
       checkInAt: string | null;
@@ -524,6 +528,7 @@ export const StaffAttendanceCalendarModel = {
           recordStatus: row.recordStatus,
           isLate: Boolean(row.isLate),
           lateMinutes: Number(row.lateMinutes ?? 0),
+          lateSeconds: Number(row.lateSeconds ?? 0),
           lateReason: row.lateReason ?? null,
           checkoutOutsideRadius: Boolean(row.checkoutOutsideRadius),
           checkInAt: row.checkInAt,
@@ -620,6 +625,7 @@ export const StaffAttendanceCalendarModel = {
         check_out_by_staff: preserveAttendanceTrail ? Boolean(session?.checkOutAt) && !Boolean(session?.hasCheckOutEvent) : false,
         is_late: preserveAttendanceTrail ? Boolean(session?.isLate) : false,
         late_minutes: preserveAttendanceTrail ? Number(session?.lateMinutes ?? 0) : 0,
+        late_seconds: preserveAttendanceTrail ? Number(session?.lateSeconds ?? 0) : 0,
         late_reason: preserveAttendanceTrail ? session?.lateReason ?? null : null,
         checkout_outside_radius: status === 'Hadir' ? Boolean(session?.checkoutOutsideRadius) : false,
         leave_type: status === 'Izin' ? leave?.type ?? null : null,

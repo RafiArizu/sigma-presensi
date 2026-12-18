@@ -2,30 +2,30 @@ import type { RequestHandler } from 'express';
 import { z } from 'zod';
 import { readPrivatePhoto } from '../../adapters/privatePhotoStorage.js';
 import { PesertaPortalModel } from '../../models/PesertaPortalModel.js';
+import { formatLateDurationSeconds, resolveLateSeconds } from '../../services/AttendancePolicy.service.js';
 import { getParticipantEligibleMissedCheckout } from '../../services/MissedCheckout.service.js';
 import { submitParticipantAttendance } from '../../services/PesertaAttendance.service.js';
 
-export function formatLateDuration(totalMinutes: number, compact = false): string {
-  const safeMinutes = Math.max(0, Math.floor(totalMinutes));
-  if (safeMinutes >= 60) {
-    const hours = Math.floor(safeMinutes / 60);
-    const minutes = safeMinutes % 60;
-    const hh = String(hours).padStart(2, '0');
-    const mm = String(minutes).padStart(2, '0');
-    return `${hh}:${mm} jam`;
-  }
-  return `${safeMinutes} ${compact ? 'mnt' : 'menit'}`;
+export { formatLateDurationSeconds, resolveLateSeconds };
+
+export function formatLateDuration(totalMinutes: number, _compact = false, totalSeconds?: number | null): string {
+  return formatLateDurationSeconds(resolveLateSeconds(totalSeconds, totalMinutes));
 }
 
-export function attachLateDurationLabels<T extends { late_minutes?: number | null }>(item: T): T & {
+export function attachLateDurationLabels<
+  T extends { late_minutes?: number | null; late_seconds?: number | null },
+>(item: T): T & {
+  late_seconds: number;
   late_duration_label: string;
   late_duration_compact_label: string;
 } {
-  const minutes = Number(item.late_minutes ?? 0);
+  const lateSeconds = resolveLateSeconds(item.late_seconds, item.late_minutes);
+  const formatted = formatLateDurationSeconds(lateSeconds);
   return {
     ...item,
-    late_duration_label: formatLateDuration(minutes),
-    late_duration_compact_label: formatLateDuration(minutes, true),
+    late_seconds: lateSeconds,
+    late_duration_label: formatted,
+    late_duration_compact_label: formatted,
   };
 }
 
@@ -97,13 +97,14 @@ function handleAttendanceSubmission(action: 'check_in' | 'check_out'): RequestHa
       });
     } catch (error) {
       if (typeof error === 'object' && error !== null && 'code' in error) {
-        const domainError = error as { code?: string; message?: string; isLate?: boolean; lateMinutes?: number };
+        const domainError = error as { code?: string; message?: string; isLate?: boolean; lateMinutes?: number; lateSeconds?: number };
         if (domainError.code && domainError.code in ATTENDANCE_ERROR_STATUS) {
           response.status(ATTENDANCE_ERROR_STATUS[domainError.code]!).json({
             code: domainError.code,
             message: domainError.message ?? 'Presensi gagal diproses.',
             isLate: domainError.isLate,
             lateMinutes: domainError.lateMinutes,
+            lateSeconds: domainError.lateSeconds,
           });
           return;
         }

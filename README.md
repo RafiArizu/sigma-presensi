@@ -20,12 +20,12 @@ Status proyek: **Draft / MVP**. Sistem dioperasikan dengan **2 role aktif**: `pe
 
 Root project mengikuti konsep MVC. `views/` adalah aplikasi React/Vite; Model, Service, dan Controller berjalan pada server Express.
 
-- `models/`: query dan repository Drizzle ORM (`UserModel`, `PesertaModel`, `PesertaPortalModel`, `StaffDashboardModel`, `StaffLeaveModel`, `StaffScheduleModel`, `StaffAttendanceCalendarModel`, `InstitutPendidikanModel`, `LocationModel`); tidak mengimpor View atau Controller.
+- `models/`: query dan repository Drizzle ORM (`UserModel`, `PesertaModel`, `PesertaPortalModel`, `StaffDashboardModel`, `StaffLeaveModel`, `StaffScheduleModel`, `StaffAttendanceCalendarModel`, `StaffEvaluationModel`, `InstitutPendidikanModel`, `LocationModel`); tidak mengimpor View atau Controller.
 - `controllers/`: parsing HTTP request, validasi input Zod, pemanggilan service/model, dan DTO response (`auth/`, `staff/`, `peserta/`, `Health.controller.ts`).
 - `views/`: root React + Vite (`src/pages/Auth`, `src/pages/Peserta`, `src/pages/Staff`, `src/components`, `src/api`, `src/styles`).
 - `routes/`: pemetaan endpoint `/api/*` dan middleware RBAC (`routes/health.routes.ts`).
 - `middlewares/`: autentikasi sesi, otorisasi role `peserta` dan `staff_presensi` (`auth.middleware.ts`), serta proteksi same-origin (`security.middleware.ts`).
-- `services/`: aturan bisnis, transaksi lintas model, idempotency presensi, kebijakan shift/radius, penjadwalan harian, retensi foto, profil staff, dan manajemen akun CLI.
+- `services/`: aturan bisnis, transaksi lintas model, idempotency presensi, presensi cepat, pulang susulan H+1, kebijakan shift/radius, penjadwalan harian, retensi foto, notifikasi, penilaian peserta, profil staff, dan manajemen akun CLI.
 - `adapters/`: penyimpanan berkas privat (`privatePhotoStorage.ts`, `privateDocumentStorage.ts`).
 - `config/`: konfigurasi pool PostgreSQL (`database.ts`) dan sesi (`session.ts`).
 - `db/`: client Drizzle (`client.ts`) dan definisi schema (`schema/`).
@@ -124,7 +124,7 @@ Tugas administrasi sistem dijalankan langsung melalui Back-End untuk mendukung 2
 
 3. **Pengaturan Profil & Ganti Password Mandiri**:
    - **Staff Presensi** mengelola nama akun, nomor telepon, dan password sendiri pada `/staff/settings` (`/api/staff/profile`, `/api/staff/profile/password`). Penggantian password otomatis mencabut sesi di perangkat lain.
-   - **Peserta** mengelola nomor telepon dan password sendiri pada `/peserta/profile` (`/api/peserta/profile`, `/api/peserta/profile/password`).
+   - **Peserta** mengelola nama akun, email, nomor telepon aktif, dan password sendiri pada `/peserta/profile` (`/api/peserta/profile`, `/api/peserta/profile/password`).
 
 ## Bukti Foto & Lokasi Presensi
 
@@ -136,8 +136,8 @@ Tugas administrasi sistem dijalankan langsung melalui Back-End untuk mendukung 2
 
 | Role | Tanggung Jawab |
 | --- | --- |
-| `peserta` (Peserta) | Login, lihat jadwal shift aktif, presensi masuk/pulang/pulang susulan H+1 dengan foto & GPS, ajukan/ubah/batalkan izin/sakit beserta lampiran, pantau kalender & riwayat kehadiran pribadi, serta kelola profil & password sendiri (`/peserta/profile`). |
-| `staff_presensi` (Staff Presensi) | Dashboard ringkasan harian, pantau & kelola presensi peserta hari ini/H+1, kelola peserta & penempatan, kelola data institut pendidikan, kelola jadwal shift & lokasi geofence (SSOT), putuskan pengajuan izin/sakit (Setujui/Tolak + alasan), serta kelola profil & password sendiri (`/staff/settings`). |
+| `peserta` (Peserta) | Login, presensi cepat dari halaman login, lihat jadwal shift aktif, presensi masuk/pulang/pulang susulan H+1 dengan foto & GPS, ajukan/ubah/batalkan izin/sakit beserta lampiran, pantau kalender bulanan, rekap seluruh presensi masa penempatan aktif, & riwayat kehadiran pribadi, baca notifikasi (`/peserta/notifikasi`), serta kelola profil & password sendiri (`/peserta/profile`). |
+| `staff_presensi` (Staff Presensi) | Dashboard ringkasan harian, pantau & kelola presensi peserta hari ini/H+1 beserta tab pengajuan izin (`/staff/pantau-presensi`), kelola peserta & penempatan beserta tab institut pendidikan (`/staff/peserta`), kelola jadwal shift & lokasi geofence SSOT (`/staff/jadwal-lokasi`), penilaian berkala & akhir peserta (`/staff/penilaian`), baca notifikasi (`/staff/notifikasi`), serta kelola profil & password sendiri (`/staff/settings`). |
 
 Tidak ada pendaftaran publik bebas, SSO, ataupun role tambahan di luar `peserta` dan `staff_presensi`.
 

@@ -72,6 +72,7 @@ export type ParticipantTodayState = {
   check_out_at: string | null;
   is_late: boolean;
   late_minutes: number;
+  late_seconds: number;
   late_reason: string | null;
   checkout_outside_radius: boolean;
   leave_type: string | null;
@@ -105,6 +106,7 @@ export type ParticipantHistoryItem = {
   check_out_at: string | null;
   is_late: boolean;
   late_minutes: number;
+  late_seconds: number;
   late_reason: string | null;
   checkout_outside_radius: boolean;
   leave_type: string | null;
@@ -331,6 +333,7 @@ export const PesertaPortalModel = {
           recordStatus: attendanceRecords.status,
           isLate: attendanceRecords.isLate,
           lateMinutes: attendanceRecords.lateMinutes,
+          lateSeconds: attendanceRecords.lateSeconds,
           lateReason: attendanceRecords.lateReason,
           checkoutOutsideRadius: attendanceRecords.checkoutOutsideRadius,
           checkInAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in'), ${attendanceRecords.effectiveCheckInAt})`,
@@ -349,6 +352,7 @@ export const PesertaPortalModel = {
           attendanceRecords.status,
           attendanceRecords.isLate,
           attendanceRecords.lateMinutes,
+          attendanceRecords.lateSeconds,
           attendanceRecords.lateReason,
           attendanceRecords.checkoutOutsideRadius,
           attendanceRecords.effectiveCheckInAt,
@@ -462,6 +466,7 @@ export const PesertaPortalModel = {
       check_out_at: hasTrail ? session?.checkOutAt ?? null : null,
       is_late: hasTrail ? Boolean(session?.isLate) : false,
       late_minutes: hasTrail ? Number(session?.lateMinutes ?? 0) : 0,
+      late_seconds: hasTrail ? Number(session?.lateSeconds ?? 0) : 0,
       late_reason: hasTrail ? session?.lateReason ?? null : null,
       checkout_outside_radius: isPresent ? Boolean(session?.checkoutOutsideRadius) : false,
       leave_type: status === 'Izin' ? leave?.type ?? null : null,
@@ -494,6 +499,7 @@ export const PesertaPortalModel = {
           recordStatus: attendanceRecords.status,
           isLate: attendanceRecords.isLate,
           lateMinutes: attendanceRecords.lateMinutes,
+          lateSeconds: attendanceRecords.lateSeconds,
           lateReason: attendanceRecords.lateReason,
           checkoutOutsideRadius: attendanceRecords.checkoutOutsideRadius,
           checkInAt: sql<string | null>`COALESCE(max(${attendance.occurredAtServer}) filter (where ${attendance.type} = 'check_in'), ${attendanceRecords.effectiveCheckInAt})`,
@@ -519,6 +525,7 @@ export const PesertaPortalModel = {
           attendanceRecords.status,
           attendanceRecords.isLate,
           attendanceRecords.lateMinutes,
+          attendanceRecords.lateSeconds,
           attendanceRecords.lateReason,
           attendanceRecords.checkoutOutsideRadius,
           attendanceRecords.effectiveCheckInAt,
@@ -662,6 +669,7 @@ export const PesertaPortalModel = {
         check_out_at: preserveAttendanceTrail ? session?.checkOutAt ?? null : null,
         is_late: preserveAttendanceTrail ? Boolean(session?.isLate) : false,
         late_minutes: preserveAttendanceTrail ? Number(session?.lateMinutes ?? 0) : 0,
+        late_seconds: preserveAttendanceTrail ? Number(session?.lateSeconds ?? 0) : 0,
         late_reason: preserveAttendanceTrail ? session?.lateReason ?? null : null,
         checkout_outside_radius: status === 'Hadir' ? Boolean(session?.checkoutOutsideRadius) : false,
         leave_type: status === 'Izin' ? leave?.type ?? null : null,
@@ -680,6 +688,7 @@ export const PesertaPortalModel = {
           check_out_at: preserveAttendanceTrail ? session?.checkOutAt ?? null : null,
           is_late: preserveAttendanceTrail ? Boolean(session?.isLate) : false,
           late_minutes: preserveAttendanceTrail ? Number(session?.lateMinutes ?? 0) : 0,
+          late_seconds: preserveAttendanceTrail ? Number(session?.lateSeconds ?? 0) : 0,
           late_reason: preserveAttendanceTrail ? session?.lateReason ?? null : null,
           checkout_outside_radius: status === 'Hadir' ? Boolean(session?.checkoutOutsideRadius) : false,
           leave_type: status === 'Izin' ? leave?.type ?? null : null,

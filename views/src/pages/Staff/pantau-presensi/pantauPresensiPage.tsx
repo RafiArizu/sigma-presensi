@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { formatLateDurationHms } from '../../../utils/lateDuration';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import PresensiFeedback, { type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
@@ -41,6 +42,9 @@ type TodayParticipant = {
   status: TodayParticipantStatus;
   is_late: boolean;
   late_minutes: number;
+  late_seconds?: number;
+  late_duration_label?: string;
+  late_duration_compact_label?: string;
   late_reason: string | null;
   leave_type: string | null;
   leave_reason: string | null;
@@ -118,11 +122,7 @@ const MAX_LATE_DURATION_MINUTES = 720;
 
 function formatLateDurationLabel(totalMinutes: number): string {
   const safeMinutes = Math.max(1, Math.min(MAX_LATE_DURATION_MINUTES, Math.floor(Number.isFinite(totalMinutes) ? totalMinutes : 1)));
-  const hours = Math.floor(safeMinutes / 60);
-  const minutes = safeMinutes % 60;
-  if (hours === 0) return `${minutes} mnt`;
-  if (minutes === 0) return `${hours} jam`;
-  return `${hours} jam ${minutes} mnt`;
+  return formatLateDurationHms(null, safeMinutes);
 }
 
 function formatClock(value: string | null): string {
@@ -147,7 +147,8 @@ function statusClass(status: TodayParticipantStatus): string {
 
 function formatStatusLabel(participant: TodayParticipant): string {
   if (participant.status === 'Hadir (Telat)') {
-    return `Hadir (Telat ${participant.late_minutes} mnt)`;
+    const duration = participant.late_duration_label ?? formatLateDurationHms(participant.late_seconds, participant.late_minutes);
+    return `Hadir (Telat ${duration})`;
   }
   if (participant.status === 'Izin' && participant.leave_type) {
     return participant.leave_type;
@@ -407,7 +408,7 @@ export default function StaffAttendanceMonitorPage({
       const statusDetail = isCheckout
         ? (form.checkoutLocation === 'outside_office' ? 'Pulang Di Luar Kantor' : 'Pulang Di Kantor')
         : form.status === 'hadir_telat'
-          ? `Hadir (Telat ${form.lateMinutes} menit)`
+          ? `Hadir (Telat ${formatLateDurationLabel(form.lateMinutes)})`
           : form.status === 'izin'
             ? form.leaveType
             : form.status === 'tidak_hadir'
@@ -630,7 +631,7 @@ export default function StaffAttendanceMonitorPage({
                               {formatStatusLabel(participant)}
                             </span>
                             {participant.status === 'Belum Presensi Pulang' && participant.is_late && (
-                              <small>Telat {participant.late_minutes} mnt</small>
+                              <small>Telat {participant.late_duration_compact_label ?? formatLateDurationHms(participant.late_seconds, participant.late_minutes)}</small>
                             )}
                             {participant.status === 'Tidak Hadir' && participant.check_in_at && (
                               <small>Masuk tercatat · Tidak pulang</small>
@@ -777,7 +778,9 @@ export default function StaffAttendanceMonitorPage({
                   <div>
                     <small>Keterlambatan</small>
                     <strong>
-                      {viewParticipant.is_late ? `${viewParticipant.late_minutes} menit` : 'Tidak telat'}
+                      {viewParticipant.is_late
+                        ? (viewParticipant.late_duration_label ?? formatLateDurationHms(viewParticipant.late_seconds, viewParticipant.late_minutes))
+                        : 'Tidak telat'}
                     </strong>
                   </div>
                 </span>

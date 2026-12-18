@@ -22,15 +22,6 @@
   font-family: Poppins, 'Plus Jakarta Sans', sans-serif;
 }
 
-.sidebar::before {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 58px;
-  background: var(--sub-navy);
-  content: '';
-  pointer-events: none;
-}
-
 .sidebar > * {
   position: relative;
   z-index: 1;
@@ -39,9 +30,9 @@
 .brand {
   position: relative;
   display: flex;
-  min-height: 118px;
-  margin-left: 58px;
-  padding: 20px 14px;
+  min-height: 104px;
+  margin-left: 0;
+  padding: 20px 24px;
   align-items: center;
   justify-content: center;
   border-radius: 0;
@@ -54,7 +45,6 @@
   width: auto;
   align-items: center;
   gap: 10px;
-  transform: translateX(-8px);
 }
 
 
@@ -97,10 +87,10 @@
   position: relative;
   display: flex;
   min-height: 48px;
-  margin-left: 60px;
+  margin-left: 16px;
   align-items: center;
-  gap: 0;
-  padding: 0 16px 0 22px;
+  gap: 14px;
+  padding: 0 16px 0 18px;
   border: 0;
   border-radius: 999px 0 0 999px;
   background: transparent;
@@ -204,29 +194,23 @@
 }
 
 .navIcon {
-  position: absolute;
-  left: -60px;
-  display: grid;
-  width: 58px;
-  height: 48px;
+  position: relative;
+  display: inline-grid;
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
   place-items: center;
-  color: var(--sidebar-text);
+  color: currentColor;
 }
 
-.navIcon::before {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: 4px;
-  background: transparent;
-  content: '';
-  transition: background-color 160ms ease;
+.navLinkActive .navIcon,
+.accountLinkActive .navIcon {
+  color: var(--sigma-navy);
 }
 
-.navLinkActive .navIcon::before,
-.accountLinkActive .navIcon::before {
-  background: var(--sidebar-text);
+.navLinkActive .navIconImage,
+.accountLinkActive .navIconImage {
+  filter: brightness(0) saturate(100%) invert(24%) sepia(56%) saturate(1589%) hue-rotate(199deg) brightness(92%) contrast(95%);
 }
 
 .navIconSvg {
@@ -276,10 +260,10 @@
 
 .accountActions::before {
   display: block;
-  width: calc(100% - 60px);
+  width: calc(100% - 32px);
   height: 1px;
-  margin: 0 0 20px 60px;
-  background: var(--sigma-background);
+  margin: 0 16px 16px;
+  background: rgba(216, 226, 240, 0.35);
   content: '';
 }
 
@@ -292,7 +276,7 @@
 }
 
 .logoutButton {
-  width: calc(100% - 60px);
+  width: calc(100% - 16px);
 }
 
 .backdrop {
@@ -425,7 +409,7 @@
 }
 
 .accountActions { display: flex; flex-direction: column; gap: 12px; }
-.accountActions .accountLink { min-height: 48px; padding: 0 16px 0 22px; }
+.accountActions .accountLink { min-height: 48px; padding: 0 16px 0 18px; }
 
 .mobileBottomNav {
   display: none;

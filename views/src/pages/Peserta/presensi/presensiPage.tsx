@@ -3,6 +3,7 @@ import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea, { useTableMaxRowsStyle } from '../../../components/BlueScrollArea';
 import PresensiFeedback, { consumePresensiFeedbackFlash, type PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
 import styles from '../../../styles/PresensiPage.module.css';
+import { formatLateDurationHms } from '../../../utils/lateDuration';
 
 type ShiftInfo = {
   shift_id: string;
@@ -28,6 +29,7 @@ type HistoryItem = {
   check_out_at: string | null;
   is_late: boolean;
   late_minutes: number;
+  late_seconds?: number;
   late_duration_label?: string;
   late_duration_compact_label?: string;
   late_reason: string | null;
@@ -65,6 +67,7 @@ type PresensiOverview = {
     check_out_at: string | null;
     is_late: boolean;
     late_minutes: number;
+    late_seconds?: number;
     late_duration_label?: string;
     late_duration_compact_label?: string;
     late_reason: string | null;
@@ -164,8 +167,8 @@ function resolveCameraStageConfig(data: PresensiOverview): CameraStageConfig {
 
   const status = data.today.status;
   const checkedInTitle = data.today.is_late || status === 'Hadir (Telat)'
-    ? data.today.late_minutes > 0
-      ? `Anda sudah melakukan presensi masuk (telat ${data.today.late_duration_label ?? `${data.today.late_minutes} menit`})`
+    ? (Number(data.today.late_seconds ?? 0) > 0 || data.today.late_minutes > 0)
+      ? `Anda sudah melakukan presensi masuk (telat ${data.today.late_duration_label ?? formatLateDurationHms(data.today.late_seconds, data.today.late_minutes)})`
       : 'Anda sudah melakukan presensi masuk (telat)'
     : 'Anda sudah melakukan presensi masuk';
 
@@ -540,7 +543,7 @@ export default function PesertaPresensiPage() {
                   <strong>Masuk {formatClock(data.today.check_in_at)} · Pulang {formatClock(data.today.check_out_at)}</strong>
                   <span>
                     {data.today.is_late
-                      ? `Terlambat ${data.today.late_duration_label ?? `${data.today.late_minutes} menit`} (${data.today.late_reason ?? '-'})`
+                      ? `Terlambat ${data.today.late_duration_label ?? formatLateDurationHms(data.today.late_seconds, data.today.late_minutes)} (${data.today.late_reason ?? '-'})`
                       : data.today.leave_reason
                         ? `${data.today.leave_type ?? 'Izin'}: ${data.today.leave_reason}`
                         : data.today.checkout_outside_radius
@@ -701,7 +704,7 @@ export default function PesertaPresensiPage() {
                       </td>
                       <td>
                         <strong>{formatTableTime(item.check_in_at)}</strong>
-                        {item.is_late && <small>Telat {item.late_duration_compact_label ?? `${item.late_minutes} mnt`}</small>}
+                        {item.is_late && <small>Telat {item.late_duration_compact_label ?? formatLateDurationHms(item.late_seconds, item.late_minutes)}</small>}
                       </td>
                       <td>
                         <strong>{formatTableTime(item.check_out_at)}</strong>

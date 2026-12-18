@@ -2,6 +2,7 @@ import { useCallback, useState, type FormEvent } from 'react';
 import '../../styles/Login.css';
 import { cacheUser, clearPasswordReminderDismissed } from '../../api/authSession';
 import AuthMessage from '../../components/AuthMessage';
+import { formatLateDurationHms } from '../../utils/lateDuration';
 import AttendanceCameraCapture, {
   formatFullJakartaDate,
   formatWibClock,
@@ -188,6 +189,7 @@ export default function Login() {
       work_date?: string;
       is_late?: boolean;
       late_minutes?: number;
+      late_seconds?: number;
       late_duration_label?: string;
       checkout_outside_radius?: boolean;
     } | undefined;
@@ -196,7 +198,7 @@ export default function Login() {
       : formatWibClock(new Date());
     const statusDetail = quickChallenge.action === 'check_in'
       ? attendance?.is_late
-        ? `Hadir (Telat ${attendance.late_duration_label ?? `${attendance.late_minutes ?? 0} menit`})`
+        ? `Hadir (Telat ${attendance.late_duration_label ?? formatLateDurationHms(attendance.late_seconds, attendance.late_minutes)})`
         : 'Tepat Waktu · Dalam Area Kantor'
       : attendance?.checkout_outside_radius
         ? 'Pulang Di Luar Area Kantor'

@@ -338,8 +338,9 @@
 }
 
 .monthNavigator {
-  display: inline-flex;
+  display: flex;
   align-items: stretch;
+  width: 100%;
   min-height: 44px;
   border: 1px solid var(--sigma-border-sub);
   border-radius: 8px;
@@ -347,23 +348,76 @@
   overflow: hidden;
 }
 
-.monthInput {
-  min-height: 42px;
-  padding: 6px 10px;
-  border: 0;
+.monthNavigatorComfortable {
+  min-height: 48px;
+  border-radius: 10px;
+}
+
+.monthNavigatorComfortable .monthDisplayButton {
+  min-height: 46px;
+  padding: 10px 14px;
+}
+
+.monthNavigatorComfortable .navButton {
+  min-height: 46px;
+  padding: 8px 12px;
+}
+
+.monthPickerWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex: 1 1 auto;
+  min-width: 0;
   border-inline: 1px solid var(--sigma-border-sub);
+}
+
+.monthDisplayButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-width: 154px;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 0;
   background: transparent;
   color: var(--sigma-navy);
   font: inherit;
   font-size: .76rem;
   font-weight: 600;
-  letter-spacing: .06em;
-  outline: none;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.monthInput:disabled {
+.monthDisplayButton:hover:not(:disabled) {
+  background: rgba(36, 78, 150, .08);
+}
+
+.monthDisplayButton:disabled {
   opacity: .55;
   cursor: not-allowed;
+}
+
+.monthDisplayIcon {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 15px;
+  color: var(--sigma-sub-navy);
+}
+
+.hiddenMonthInput {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .navButton {
@@ -400,6 +454,9 @@
 .toggleButton:focus-visible,
 .dropdownOption:focus-visible,
 .dayCell:focus-visible,
+.cleanDayCell:focus-visible,
+.monthDisplayButton:focus-visible,
+.navButton:focus-visible,
 .retryButton:focus-visible {
   outline: 2px solid var(--sigma-navy);
   outline-offset: 2px;
@@ -490,6 +547,178 @@
 
 .dotPending {
   background: var(--sigma-navy);
+}
+
+.dotHoliday {
+  background: #94a3b8;
+}
+
+.cleanCalendarWrap {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.cleanGrid {
+  display: grid;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.cleanWeekdayRow {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.cleanWeekdayCell {
+  padding: 4px 0 8px;
+  color: #4b5c78;
+  font-size: .68rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-align: center;
+}
+
+.cleanDaysGrid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px 4px;
+}
+
+.cleanEmptySlot {
+  min-height: 56px;
+}
+
+.cleanDayCell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 4px;
+  min-width: 0;
+  min-height: 56px;
+  padding: 6px 2px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--sigma-navy);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+}
+
+.cleanDayCell:hover {
+  background: rgba(255, 255, 255, .55);
+  border-color: transparent;
+}
+
+.cleanDayCellSelected,
+.cleanDayCellSelected:hover {
+  background: rgba(255, 255, 255, .9);
+  border-color: transparent;
+  box-shadow: none;
+}
+
+.cleanDayCircle {
+  display: inline-grid;
+  width: 34px;
+  height: 34px;
+  place-items: center;
+  border: 1.5px solid transparent;
+  border-radius: 999px;
+  color: var(--sigma-navy);
+  font-size: .8rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cleanCirclePresent {
+  border-color: #39b98c;
+  background: #f1fbf6;
+  color: #166847;
+}
+
+.cleanCircleWarn {
+  border-color: #d7a156;
+  background: #fff9eb;
+  color: #875208;
+}
+
+.cleanCircleAbsent {
+  border-color: #d9535f;
+  background: #fff5f6;
+  color: #9e2431;
+}
+
+.cleanCirclePending {
+  border-color: #244e96;
+  background: #eff5ff;
+  color: var(--sigma-navy);
+}
+
+.cleanCircleMuted {
+  border-color: transparent;
+  background: #e3e9f2;
+  color: #475569;
+}
+
+.cleanDayCircleToday {
+  border-color: var(--sigma-navy);
+  background: var(--sigma-navy);
+  color: #ffffff;
+  font-weight: 700;
+}
+
+.cleanDayCaption {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: .6rem;
+  font-weight: 600;
+  letter-spacing: .01em;
+  line-height: 1.1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cleanCaptionPresent {
+  color: #166847;
+}
+
+.cleanCaptionWarn {
+  color: #875208;
+}
+
+.cleanCaptionAbsent {
+  color: #9e2431;
+}
+
+.cleanCaptionPending {
+  color: var(--sigma-navy);
+}
+
+.cleanCaptionMuted {
+  color: #475569;
+}
+
+.cleanLegend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 12px;
+  border-top: 1px solid #d6e2f2;
+}
+
+.cleanLegendItem {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: #4b5c78;
+  font-size: .7rem;
+  font-weight: 500;
 }
 
 .calendarFrame {
@@ -891,8 +1120,8 @@
 }
 
 .detailDateGroup small {
-  color: #71809a;
-  font-size: .62rem;
+  color: #4b5c78;
+  font-size: .64rem;
   font-weight: 700;
   letter-spacing: .06em;
   text-transform: uppercase;
@@ -918,8 +1147,8 @@
 }
 
 .detailItem span {
-  color: #71809a;
-  font-size: .64rem;
+  color: #4b5c78;
+  font-size: .66rem;
   letter-spacing: .04em;
 }
 
@@ -994,7 +1223,7 @@
 }
 
 .stateBox span {
-  color: #71809a;
+  color: #4b5c78;
   font-size: .74rem;
 }
 
@@ -1056,12 +1285,11 @@
     padding: 0;
   }
 
-  .monthInput {
+  .monthDisplayButton {
     flex: 1 1 0;
-    width: 0;
     min-width: 0;
-    padding: 6px;
-    font-size: .72rem;
+    padding: 6px 8px;
+    font-size: .74rem;
   }
 }
 
@@ -1178,10 +1406,34 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
+  .cleanDaysGrid {
+    gap: 4px 2px;
+  }
+
+  .cleanEmptySlot,
+  .cleanDayCell {
+    min-height: 48px;
+    padding: 4px 1px;
+  }
+
+  .cleanDayCircle {
+    width: 30px;
+    height: 30px;
+    font-size: .76rem;
+  }
+
+  .cleanDayCaption {
+    font-size: .56rem;
+  }
+
+  .cleanLegend {
+    gap: 6px 12px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .dayCell,
+  .cleanDayCell,
   .toggleGlyph {
     transition: none;
   }

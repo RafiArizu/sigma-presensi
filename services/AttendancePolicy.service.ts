@@ -6,8 +6,28 @@ export type VerificationLocationPolicy = 'strict_radius' | 'outside_allowed';
 export type CheckInLatenessResult = {
   isLate: boolean;
   lateMinutes: number;
+  lateSeconds: number;
   deadlineAtIso: string;
 };
+
+export function resolveLateSeconds(
+  lateSeconds?: number | null,
+  lateMinutes?: number | null,
+): number {
+  const sec = Number(lateSeconds ?? 0);
+  if (Number.isFinite(sec) && sec > 0) return Math.floor(sec);
+  const min = Number(lateMinutes ?? 0);
+  if (Number.isFinite(min) && min > 0) return Math.floor(min) * 60;
+  return 0;
+}
+
+export function formatLateDurationSeconds(totalSeconds: number): string {
+  const safeSeconds = Math.max(0, Math.floor(Number.isFinite(totalSeconds) ? totalSeconds : 0));
+  const hours = Math.floor(safeSeconds / 3600);
+  const minutes = Math.floor((safeSeconds % 3600) / 60);
+  const seconds = safeSeconds % 60;
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
 
 export type VerificationLocationEvaluation = {
   allowed: boolean;
@@ -119,13 +139,18 @@ export function evaluateCheckInLateness(input: {
   }
 
   const isLate = checkInMs > deadlineMs;
+  const elapsedMs = Math.max(0, checkInMs - shiftStart.getTime());
+  const lateSeconds = isLate
+    ? Math.max(1, Math.floor(elapsedMs / 1000))
+    : 0;
   const lateMinutes = isLate
-    ? Math.max(1, Math.floor((checkInMs - shiftStart.getTime()) / 60_000))
+    ? Math.max(1, Math.floor(elapsedMs / 60_000))
     : 0;
 
   return {
     isLate,
     lateMinutes,
+    lateSeconds,
     deadlineAtIso: new Date(deadlineMs).toISOString(),
   };
 }

@@ -60,7 +60,7 @@ function handleDomainError(
 
   if (typeof error === 'object' && error !== null && 'code' in error) {
 
-    const domainError = error as { code?: string; message?: string; isLate?: boolean; lateMinutes?: number };
+    const domainError = error as { code?: string; message?: string; isLate?: boolean; lateMinutes?: number; lateSeconds?: number };
 
     if (domainError.code && domainError.code in QUICK_ATTENDANCE_ERROR_STATUS) {
       response.status(QUICK_ATTENDANCE_ERROR_STATUS[domainError.code]!).json({
@@ -68,6 +68,7 @@ function handleDomainError(
         message: domainError.message ?? 'Presensi cepat gagal diproses.',
         isLate: domainError.isLate,
         lateMinutes: domainError.lateMinutes,
+        lateSeconds: domainError.lateSeconds,
       });
 
       return;

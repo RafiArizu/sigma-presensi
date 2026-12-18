@@ -1,6 +1,7 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import BlueScrollArea from './BlueScrollArea';
 import styles from '../styles/components-styles/AttendanceCalendarCard.module.css';
+import { formatLateDurationHms } from '../utils/lateDuration';
 
 export type SharedCalendarDayStatus =
   | 'Hadir'
@@ -24,6 +25,7 @@ export type SharedCalendarDayRecord = {
   check_out_by_staff?: boolean;
   is_late?: boolean;
   late_minutes?: number;
+  late_seconds?: number;
   late_duration_compact_label?: string;
   late_reason?: string | null;
   checkout_outside_radius?: boolean;
@@ -113,15 +115,33 @@ export function MonthNavigatorField({
   month,
   disabled,
   onChange,
+  showLabel = true,
+  comfortable = false,
 }: {
   month: string;
   disabled: boolean;
   onChange: (nextMonth: string) => void;
+  showLabel?: boolean;
+  comfortable?: boolean;
 }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function openMonthPicker() {
+    const input = inputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
+    if (!input || disabled) return;
+    try {
+      if (typeof input.showPicker === 'function') input.showPicker();
+      else input.click();
+    } catch {
+      input.focus();
+      input.click();
+    }
+  }
+
   return (
     <div className={styles.controlField}>
-      <span>Bulan</span>
-      <div className={styles.monthNavigator}>
+      {showLabel && <span>Bulan</span>}
+      <div className={`${styles.monthNavigator} ${comfortable ? styles.monthNavigatorComfortable : ''}`}>
         <button
           type="button"
           className={styles.navButton}
@@ -131,16 +151,44 @@ export function MonthNavigatorField({
         >
           ‹
         </button>
-        <input
-          aria-label="Pilih bulan rekap"
-          className={styles.monthInput}
-          type="month"
-          value={month}
-          disabled={disabled}
-          onChange={(event) => {
-            if (event.target.value) onChange(event.target.value);
-          }}
-        />
+        <div className={styles.monthPickerWrap}>
+          <button
+            type="button"
+            className={styles.monthDisplayButton}
+            aria-label={`Pilih bulan rekap, saat ini ${formatCalendarMonthTitle(month)}`}
+            disabled={disabled}
+            onClick={openMonthPicker}
+          >
+            <span>{formatCalendarMonthTitle(month)}</span>
+            <svg
+              className={styles.monthDisplayIcon}
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="1.9"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="3" y="5" width="18" height="16" rx="2" />
+              <line x1="16" y1="3" x2="16" y2="7" />
+              <line x1="8" y1="3" x2="8" y2="7" />
+              <line x1="3" y1="10" x2="21" y2="10" />
+            </svg>
+          </button>
+          <input
+            ref={inputRef}
+            aria-hidden="true"
+            tabIndex={-1}
+            className={styles.hiddenMonthInput}
+            type="month"
+            value={month}
+            disabled={disabled}
+            onChange={(event) => {
+              if (event.target.value) onChange(event.target.value);
+            }}
+          />
+        </div>
         <button
           type="button"
           className={styles.navButton}
@@ -155,14 +203,45 @@ export function MonthNavigatorField({
   );
 }
 
-function resolveCalendarDisplayStatus(
-  record: Pick<SharedCalendarDayRecord, 'status' | 'leave_type'>,
+export function resolveCalendarDisplayStatus(
+  record: Pick<SharedCalendarDayRecord, 'status' | 'leave_type' | 'is_late'>,
   fallbackLabel: string,
 ): string {
   if (record.status === 'Izin' && record.leave_type) {
     return record.leave_type;
   }
+  if (record.status === 'Hadir' && record.is_late) {
+    return 'Hadir (Telat)';
+  }
   return fallbackLabel;
+}
+
+function resolveCleanCellCue(record: SharedCalendarDayRecord): { circleClass: string; caption: string; captionClass: string } {
+  if (record.status === 'Hadir' && record.is_late) {
+    return { circleClass: styles.cleanCircleWarn, caption: 'Telat', captionClass: styles.cleanCaptionWarn };
+  }
+  if (record.status === 'Hadir') {
+    return { circleClass: styles.cleanCirclePresent, caption: 'Hadir', captionClass: styles.cleanCaptionPresent };
+  }
+  if (record.status === 'Izin') {
+    return { circleClass: styles.cleanCircleWarn, caption: record.leave_type ?? 'Izin', captionClass: styles.cleanCaptionWarn };
+  }
+  if (record.status === 'Tidak Hadir') {
+    return { circleClass: styles.cleanCircleAbsent, caption: 'Alpa', captionClass: styles.cleanCaptionAbsent };
+  }
+  if (record.status === 'Belum Presensi Pulang') {
+    return { circleClass: styles.cleanCirclePending, caption: 'Pulang', captionClass: styles.cleanCaptionPending };
+  }
+  if (record.status === 'Belum Presensi') {
+    return { circleClass: styles.cleanCirclePending, caption: 'Belum', captionClass: styles.cleanCaptionPending };
+  }
+  if (record.status === 'Libur') {
+    return { circleClass: styles.cleanCircleMuted, caption: 'Libur', captionClass: styles.cleanCaptionMuted };
+  }
+  if (record.status === 'Non Aktif') {
+    return { circleClass: styles.cleanCircleMuted, caption: 'Nonaktif', captionClass: styles.cleanCaptionMuted };
+  }
+  return { circleClass: '', caption: '', captionClass: '' };
 }
 
 export default function AttendanceCalendarBoard({
@@ -175,6 +254,8 @@ export default function AttendanceCalendarBoard({
   inactiveNotice,
   renderExtraDetailItems,
   showOverview = true,
+  showDetailBar = true,
+  variant = 'default',
 }: {
   month: string;
   today: string;
@@ -185,6 +266,8 @@ export default function AttendanceCalendarBoard({
   inactiveNotice?: ReactNode;
   renderExtraDetailItems?: (activeDay: SharedCalendarDayRecord) => ReactNode;
   showOverview?: boolean;
+  showDetailBar?: boolean;
+  variant?: 'default' | 'clean';
 }) {
   const calendarSlots = useMemo(
     () => buildCalendarSlots(month, days),
@@ -225,14 +308,14 @@ export default function AttendanceCalendarBoard({
 
       {inactiveNotice}
 
-      <div className={styles.calendarFrame}>
-        <BlueScrollArea className={styles.calendarScroll}>
-          <div className={styles.calendarGrid} role="grid" aria-label={`Kalender presensi ${formatCalendarMonthTitle(month)}`}>
-            <div className={styles.weekdayRow} role="row">
+      {variant === 'clean' ? (
+        <div className={styles.cleanCalendarWrap}>
+          <div className={styles.cleanGrid} role="grid" aria-label={`Kalender kehadiran ${formatCalendarMonthTitle(month)}`}>
+            <div className={styles.cleanWeekdayRow} role="row">
               {WEEKDAY_LABELS.map((weekday, idx) => (
                 <div
                   key={weekday}
-                  className={`${styles.weekdayCell} ${idx >= 5 ? styles.weekdayWeekend : ''}`}
+                  className={`${styles.cleanWeekdayCell} ${idx >= 5 ? styles.weekdayWeekend : ''}`}
                   role="columnheader"
                 >
                   {weekday}
@@ -240,49 +323,122 @@ export default function AttendanceCalendarBoard({
               ))}
             </div>
 
-            <div className={styles.daysGrid}>
+            <div className={styles.cleanDaysGrid}>
               {calendarSlots.map((slot, index) => {
                 if (!slot) {
-                  return <div key={`empty-${index}`} className={styles.emptySlot} aria-hidden="true" />;
+                  return <div key={`empty-${index}`} className={styles.cleanEmptySlot} aria-hidden="true" />;
                 }
                 const meta = CALENDAR_STATUS_STYLE_MAP[slot.status] ?? CALENDAR_STATUS_STYLE_MAP['Tidak Ada Jadwal'];
                 const statusLabel = resolveCalendarDisplayStatus(slot, meta.label);
+                const cue = resolveCleanCellCue(slot);
                 const isToday = slot.date === today;
                 const isSelected = activeDay?.date === slot.date;
                 return (
                   <button
                     key={slot.date}
                     type="button"
-                    className={`${styles.dayCell} ${meta.cellClass} ${isSelected ? styles.dayCellSelected : ''}`}
+                    className={`${styles.cleanDayCell} ${isSelected ? styles.cleanDayCellSelected : ''}`}
                     aria-pressed={isSelected}
                     aria-label={`${formatCalendarFullDate(slot.date)}, status ${statusLabel || slot.status}`}
                     onClick={() => onSelectDate(slot.date)}
                   >
-                    <div className={styles.dayTop}>
-                      <span className={`${styles.dayNumber} ${isToday ? styles.dayNumberToday : ''}`}>
-                        {slot.day}
-                      </span>
-                      {isToday && <span className={styles.todayDot}>Hari ini</span>}
-                    </div>
-                    <div className={styles.dayBody}>
-                      {statusLabel ? (
-                        <span className={`${styles.statusPill} ${meta.badgeClass}`}>{statusLabel}</span>
-                      ) : (
-                        <span className={styles.dayRestMark} aria-hidden="true">·</span>
-                      )}
-                      {slot.check_in_at && (
-                        <span className={styles.dayTime}>{formatCalendarTime(slot.check_in_at)}</span>
-                      )}
-                    </div>
+                    <span
+                      className={`${styles.cleanDayCircle} ${cue.circleClass} ${isToday ? styles.cleanDayCircleToday : ''}`}
+                    >
+                      {slot.day}
+                    </span>
+                    {cue.caption && (
+                      <span className={`${styles.cleanDayCaption} ${cue.captionClass}`}>{cue.caption}</span>
+                    )}
                   </button>
                 );
               })}
             </div>
           </div>
-        </BlueScrollArea>
-      </div>
 
-      {activeDay && (
+          <div className={styles.cleanLegend} aria-label="Keterangan warna status kalender">
+            <span className={styles.cleanLegendItem}>
+              <span className={`${styles.statDot} ${styles.dotPresent}`} aria-hidden="true" />
+              Hadir
+            </span>
+            <span className={styles.cleanLegendItem}>
+              <span className={`${styles.statDot} ${styles.dotLeave}`} aria-hidden="true" />
+              Telat / Izin
+            </span>
+            <span className={styles.cleanLegendItem}>
+              <span className={`${styles.statDot} ${styles.dotAbsent}`} aria-hidden="true" />
+              Tidak Hadir
+            </span>
+            <span className={styles.cleanLegendItem}>
+              <span className={`${styles.statDot} ${styles.dotPending}`} aria-hidden="true" />
+              Belum Selesai
+            </span>
+            <span className={styles.cleanLegendItem}>
+              <span className={`${styles.statDot} ${styles.dotHoliday}`} aria-hidden="true" />
+              Libur
+            </span>
+          </div>
+        </div>
+      ) : (
+        <div className={styles.calendarFrame}>
+          <BlueScrollArea className={styles.calendarScroll}>
+            <div className={styles.calendarGrid} role="grid" aria-label={`Kalender presensi ${formatCalendarMonthTitle(month)}`}>
+              <div className={styles.weekdayRow} role="row">
+                {WEEKDAY_LABELS.map((weekday, idx) => (
+                  <div
+                    key={weekday}
+                    className={`${styles.weekdayCell} ${idx >= 5 ? styles.weekdayWeekend : ''}`}
+                    role="columnheader"
+                  >
+                    {weekday}
+                  </div>
+                ))}
+              </div>
+
+              <div className={styles.daysGrid}>
+                {calendarSlots.map((slot, index) => {
+                  if (!slot) {
+                    return <div key={`empty-${index}`} className={styles.emptySlot} aria-hidden="true" />;
+                  }
+                  const meta = CALENDAR_STATUS_STYLE_MAP[slot.status] ?? CALENDAR_STATUS_STYLE_MAP['Tidak Ada Jadwal'];
+                  const statusLabel = resolveCalendarDisplayStatus(slot, meta.label);
+                  const isToday = slot.date === today;
+                  const isSelected = activeDay?.date === slot.date;
+                  return (
+                    <button
+                      key={slot.date}
+                      type="button"
+                      className={`${styles.dayCell} ${meta.cellClass} ${isSelected ? styles.dayCellSelected : ''}`}
+                      aria-pressed={isSelected}
+                      aria-label={`${formatCalendarFullDate(slot.date)}, status ${statusLabel || slot.status}`}
+                      onClick={() => onSelectDate(slot.date)}
+                    >
+                      <div className={styles.dayTop}>
+                        <span className={`${styles.dayNumber} ${isToday ? styles.dayNumberToday : ''}`}>
+                          {slot.day}
+                        </span>
+                        {isToday && <span className={styles.todayDot}>Hari ini</span>}
+                      </div>
+                      <div className={styles.dayBody}>
+                        {statusLabel ? (
+                          <span className={`${styles.statusPill} ${meta.badgeClass}`}>{statusLabel}</span>
+                        ) : (
+                          <span className={styles.dayRestMark} aria-hidden="true">·</span>
+                        )}
+                        {slot.check_in_at && (
+                          <span className={styles.dayTime}>{formatCalendarTime(slot.check_in_at)}</span>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </BlueScrollArea>
+        </div>
+      )}
+
+      {showDetailBar && activeDay && (
         <div className={styles.detailBar} aria-live="polite">
           <div className={styles.detailDateBox}>
             <span className={styles.detailDayNum} aria-hidden="true">{activeDay.day}</span>
@@ -308,7 +464,7 @@ export default function AttendanceCalendarBoard({
             </div>
             {activeDay.is_late && (
               <div className={styles.detailItem}>
-                <span>Keterangan telat ({activeDay.late_duration_compact_label ?? `${activeDay.late_minutes ?? 0} mnt`})</span>
+                <span>Keterangan telat ({activeDay.late_duration_compact_label ?? formatLateDurationHms(activeDay.late_seconds, activeDay.late_minutes)})</span>
                 <strong>{activeDay.late_reason || '-'}</strong>
               </div>
             )}

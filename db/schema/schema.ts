@@ -68,6 +68,7 @@ export const attendanceRecordsInSigmaPresensi = sigmaPresensi.table("attendance_
 	status: varchar({ length: 32 }).default('not_started').notNull(),
 	isLate: boolean("is_late").default(false).notNull(),
 	lateMinutes: integer("late_minutes").default(0).notNull(),
+	lateSeconds: integer("late_seconds").default(0).notNull(),
 	lateReason: text("late_reason").default(sql`NULL`),
 	checkoutOutsideRadius: boolean("checkout_outside_radius").default(false).notNull(),
 	version: integer().default(1).notNull(),
@@ -82,6 +83,7 @@ export const attendanceRecordsInSigmaPresensi = sigmaPresensi.table("attendance_
 	unique("uq_attendance_work_session").on(table.workSessionId),
 	check("attendance_records_status_check", sql`(status)::text = ANY ((ARRAY['not_started'::character varying, 'in_progress'::character varying, 'completed'::character varying, 'absent'::character varying])::text[])`),
 	check("attendance_records_late_minutes_check", sql`late_minutes >= 0`),
+	check("attendance_records_late_seconds_check", sql`late_seconds >= 0`),
 	check("attendance_records_late_reason_required_check", sql`(NOT is_late) OR (length(btrim(COALESCE(late_reason, ''::text))) > 0)`),
 ]);
 
