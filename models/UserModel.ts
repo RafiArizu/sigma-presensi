@@ -32,6 +32,7 @@ export interface UserRow {
 const userSelection = {
   id: users.id,
   user_name: users.userName,
+  account_name: sql<string>`COALESCE(NULLIF(${users.namaAkun}, ''), ${users.userName})`,
   email: users.email,
   password_hash: users.passwordHash,
   role: users.role,

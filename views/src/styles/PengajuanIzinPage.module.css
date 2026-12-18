@@ -1,5 +1,8 @@
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
   gap: 22px;
 }
 
@@ -928,7 +931,7 @@
   }
 
   .mainGrid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
@@ -940,17 +943,85 @@
 }
 
 @media (max-width: 560px) {
-  .metrics,
-  .detailGrid {
-    grid-template-columns: 1fr;
-  }
-
-  .card {
-    padding: 20px;
+  .page {
+    gap: 16px;
   }
 
   .intro {
+    gap: 10px;
     padding: 0;
+  }
+
+  .periodPill {
+    max-width: 100%;
+    min-height: 30px;
+    padding: 4px 11px;
+    font-size: 0.7rem;
+    white-space: normal;
+    line-height: 1.3;
+  }
+
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .metric {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+      'icon value'
+      'label label';
+    align-items: center;
+    align-content: space-between;
+    min-height: 82px;
+    gap: 8px 12px;
+    padding: 12px;
+  }
+
+  .metricIcon {
+    grid-area: icon;
+    width: 32px;
+    height: 32px;
+    flex-basis: auto;
+    border-radius: 9px;
+  }
+
+  .metricIcon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .metricBody {
+    display: contents;
+  }
+
+  .metricLabel {
+    grid-area: label;
+    color: #5b6b84;
+    font-size: 0.68rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.25;
+  }
+
+  .metricValue {
+    grid-area: value;
+    justify-self: start;
+    margin-top: 0;
+    font-size: 1.32rem;
+    font-weight: 700;
+    line-height: 1.1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .card {
+    padding: 18px 16px;
+    gap: 14px;
+  }
+
+  .cardHeading {
+    gap: 12px;
   }
 
   .introTitle {
@@ -970,7 +1041,101 @@
     line-height: 1.3;
   }
 
-  .filterInput {
+  .uploadTrigger {
+    padding: 0 12px;
+    font-size: 0.74rem;
+  }
+
+  .uploadNameButton {
+    padding: 0 10px;
+  }
+
+  .primaryButton,
+  .secondaryButton {
+    min-height: 44px;
+    font-size: 0.84rem;
+  }
+
+  .resetButton {
+    width: 52px;
+    min-height: 44px;
+  }
+
+  .filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
+    align-items: end;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .filterGroup {
+    min-width: 0;
+    width: 100%;
+  }
+
+  .filterInput,
+  .filterSelect {
+    width: 100%;
+    min-width: 0;
+    min-height: 38px;
+  }
+
+  .table {
+    min-width: 480px;
+  }
+
+  .table th,
+  .table td {
+    padding: 10px 8px;
+    font-size: 0.72rem;
+  }
+
+  .actionIconButton {
+    width: 34px;
+    min-width: 34px;
+    min-height: 34px;
+  }
+
+  .modalBackdrop {
+    padding: 12px;
+  }
+
+  .modalCard {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    padding: 18px 16px;
+    gap: 14px;
+  }
+
+  .detailSummaryCard {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .detailGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .detailBox {
+    padding: 10px 12px;
+  }
+
+  .attachmentButton {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .modalActions {
+    flex-direction: column-reverse;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .modalActions .primaryButton,
+  .modalActions .secondaryButton,
+  .detailDoneButton {
     width: 100%;
   }
 }

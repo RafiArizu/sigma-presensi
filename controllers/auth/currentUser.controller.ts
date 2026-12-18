@@ -30,10 +30,12 @@ const currentUser: RequestHandler = async (request, response, next) => {
       ? (user.password_hash ? !(await verifyPassword(user.password_hash, DEFAULT_ACCOUNT_PASSWORD)) : false)
       : true;
 
+    const displayName = peserta?.nama_lengkap || user.account_name || user.user_name;
+
     response.json({
       user: {
         id: user.id,
-        name: user.user_name,
+        name: displayName,
         user_name: user.user_name,
         email: user.email,
         role: user.role,

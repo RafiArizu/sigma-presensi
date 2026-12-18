@@ -11,7 +11,6 @@ export type PresensiFeedbackNotice = {
 };
 
 type PresensiFeedbackProps = PresensiFeedbackNotice & {
-  autoCloseMs?: number;
   onClose: () => void;
 };
 
@@ -48,23 +47,20 @@ export default function PresensiFeedback({
   kicker = 'PRESENSI SELESAI',
   message,
   detail,
-  autoCloseMs = 4200,
   onClose,
 }: PresensiFeedbackProps) {
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => onCloseRef.current(), autoCloseMs);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener('keydown', onKeyDown);
     };
-  }, [autoCloseMs]);
+  }, []);
 
   return (
     <div

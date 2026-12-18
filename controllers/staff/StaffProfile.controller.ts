@@ -10,7 +10,11 @@ const updateStaffProfileSchema = z.object({
   accountName: z.string().trim().min(2, 'Nama akun minimal 2 karakter.').max(150, 'Nama akun maksimal 150 karakter.').optional(),
   email: z.string().trim().min(1, 'Email wajib diisi.').email('Format email tidak valid.').max(254, 'Email maksimal 254 karakter.').optional(),
   phone: z.string().trim().max(32, 'Nomor telepon maksimal 32 karakter.').optional().nullable().or(z.literal('')),
-}).refine((value) => value.accountName !== undefined || value.email !== undefined || value.phone !== undefined, {
+}).refine((value) => (
+  value.accountName !== undefined
+  || value.email !== undefined
+  || value.phone !== undefined
+), {
   message: 'Minimal satu field profil harus diisi.',
 });
 
@@ -32,6 +36,7 @@ const changePasswordSchema = z.object({
 const KNOWN_ERROR_STATUS: Record<string, number> = {
   INVALID_PHONE: 400,
   INVALID_EMAIL: 400,
+  INVALID_ACCOUNT_NAME: 400,
   STAFF_EMAIL_EXISTS: 409,
   INVALID_CURRENT_PASSWORD: 400,
   SAME_PASSWORD: 400,
@@ -69,7 +74,11 @@ export const staffProfileUpdateController: RequestHandler = async (req, res, nex
   const parsed = updateStaffProfileSchema.safeParse(req.body);
   if (!parsed.success) {
     const fields = parsed.error.flatten().fieldErrors;
-    const firstMessage = fields.accountName?.[0] ?? fields.email?.[0] ?? fields.phone?.[0] ?? 'Data profil staff tidak valid.';
+    const firstMessage =
+      fields.accountName?.[0]
+      ?? fields.email?.[0]
+      ?? fields.phone?.[0]
+      ?? 'Data profil staff tidak valid.';
     res.status(400).json({ code: 'INVALID_STAFF_PROFILE_INPUT', message: firstMessage });
     return;
   }

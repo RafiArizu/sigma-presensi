@@ -1,11 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import AttendanceCalendarBoard, {
+  CALENDAR_STATUS_STYLE_MAP,
   MonthNavigatorField,
+  formatCalendarFullDate,
   formatCalendarMonthTitle,
+  formatCalendarTime,
   getCurrentJakartaMonth,
   type SharedCalendarDayRecord,
   type SharedCalendarSummary,
 } from '../../../components/AttendanceCalendarBoard';
+import BlueScrollArea, { useTableMaxRowsStyle } from '../../../components/BlueScrollArea';
 import UsersPageShell from '../../../components/usersPageShell';
 import calendarStyles from '../../../styles/components-styles/AttendanceCalendarCard.module.css';
 import styles from '../../../styles/HomePage.module.css';
@@ -46,6 +50,7 @@ type DashboardResponse = {
     is_late: boolean;
     late_minutes: number;
     late_duration_label?: string;
+    late_duration_compact_label?: string;
     current_late_minutes?: number;
     current_late_duration_label?: string;
     late_reason: string | null;
@@ -74,10 +79,128 @@ type DashboardResponse = {
   recentLeaves: LeaveItem[];
 };
 
+type CalendarCardMode = 'calendar' | 'all';
+
+type AttendanceRecapMetrics = SharedCalendarSummary & {
+  attendanceRate: number;
+};
+
+const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
 function formatDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00+07:00`);
   if (Number.isNaN(date.getTime())) return isoDate;
   return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
+}
+
+function enumeratePlacementMonths(startDate: string, endDate: string): string[] {
+  if (!ISO_DATE_PATTERN.test(startDate) || !ISO_DATE_PATTERN.test(endDate) || startDate > endDate) {
+    return [];
+  }
+  const [startYear, startMonth] = startDate.slice(0, 7).split('-').map(Number);
+  const [endYear, endMonth] = endDate.slice(0, 7).split('-').map(Number);
+  const months: string[] = [];
+  let year = startYear;
+  let month = startMonth;
+
+  for (let i = 0; i < 60 && (year < endYear || (year === endYear && month <= endMonth)); i += 1) {
+    months.push(`${year}-${String(month).padStart(2, '0')}`);
+    month += 1;
+    if (month > 12) {
+      month = 1;
+      year += 1;
+    }
+  }
+  return months;
+}
+
+function reconcileDayWithToday(
+  day: SharedCalendarDayRecord,
+  today: DashboardResponse['today'],
+): SharedCalendarDayRecord {
+  if (day.date !== today.work_date) return day;
+
+  let status = day.status;
+  if (today.status === 'Hadir' || today.status === 'Hadir (Telat)') {
+    status = 'Hadir';
+  } else if (today.status === 'Izin') {
+    status = 'Izin';
+  } else if (today.status === 'Tidak Hadir') {
+    status = 'Tidak Hadir';
+  } else if (today.status === 'Belum Presensi Pulang') {
+    status = 'Belum Presensi Pulang';
+  } else if (today.status === 'Belum Presensi' && today.is_open_today) {
+    status = 'Belum Presensi';
+  }
+
+  return {
+    ...day,
+    status,
+    check_in_at: today.check_in_at ?? day.check_in_at,
+    check_out_at: today.check_out_at ?? day.check_out_at,
+    is_late: today.is_late || day.is_late,
+    late_minutes: today.late_minutes || day.late_minutes,
+    late_duration_compact_label: today.late_duration_compact_label ?? day.late_duration_compact_label,
+    late_reason: today.late_reason ?? day.late_reason,
+    checkout_outside_radius: today.checkout_outside_radius || day.checkout_outside_radius,
+    leave_type: today.leave_type ?? day.leave_type,
+    leave_reason: today.leave_reason ?? day.leave_reason,
+  };
+}
+
+function summarizeAttendanceDays(
+  days: readonly SharedCalendarDayRecord[],
+  today: DashboardResponse['today'],
+  todayDate: string,
+  placementRange?: { startDate: string; endDate: string },
+): AttendanceRecapMetrics {
+  let hadir = 0;
+  let izin = 0;
+  let tidakHadir = 0;
+  let belumPresensi = 0;
+
+  for (const rawDay of days) {
+    if (rawDay.date > todayDate) continue;
+    if (placementRange && (rawDay.date < placementRange.startDate || rawDay.date > placementRange.endDate)) {
+      continue;
+    }
+
+    const day = reconcileDayWithToday(rawDay, today);
+    if (day.status === 'Hadir') {
+      hadir += 1;
+    } else if (day.status === 'Izin') {
+      izin += 1;
+    } else if (day.status === 'Tidak Hadir') {
+      tidakHadir += 1;
+    } else if (day.status === 'Belum Presensi' || day.status === 'Belum Presensi Pulang') {
+      belumPresensi += 1;
+    }
+  }
+
+  const totalTerjadwal = hadir + izin + tidakHadir + belumPresensi;
+  const attendanceRate = hadir === 0 || totalTerjadwal === 0
+    ? 0
+    : hadir >= totalTerjadwal
+      ? 100
+      : Math.min(100, Math.round((hadir / totalTerjadwal) * 100));
+
+  return { hadir, izin, tidakHadir, belumPresensi, totalTerjadwal, attendanceRate };
+}
+
+function resolveRecapStatusLabel(day: SharedCalendarDayRecord): string {
+  if (day.status === 'Izin' && day.leave_type) return day.leave_type;
+  return day.status;
+}
+
+function resolveRecapNote(day: SharedCalendarDayRecord): string {
+  if (day.status === 'Izin') {
+    if (day.leave_type && day.leave_reason) return `${day.leave_type}: ${day.leave_reason}`;
+    return day.leave_reason || day.leave_type || '-';
+  }
+  if (day.status === 'Non Aktif') return 'Akun Non Aktif (tidak dihitung Tidak Hadir)';
+  if (day.late_reason) return day.late_reason;
+  if (day.attendance_note) return day.attendance_note;
+  return '-';
 }
 
 function formatClock(timestamp: string | null): string {
@@ -119,10 +242,17 @@ function Icon({ name }: { name: 'clock' | 'check' | 'alert' | 'request' | 'profi
 
 export default function PesertaHomePage() {
   const [month, setMonth] = useState(getCurrentJakartaMonth);
+  const [viewMode, setViewMode] = useState<CalendarCardMode>('calendar');
   const [data, setData] = useState<DashboardResponse | null>(null);
   const [selectedDate, setSelectedDate] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [fullRecapDays, setFullRecapDays] = useState<SharedCalendarDayRecord[]>([]);
+  const [fullRecapLoading, setFullRecapLoading] = useState(false);
+  const [fullRecapError, setFullRecapError] = useState('');
+  const monthlyCacheRef = useRef<Map<string, DashboardResponse>>(new Map());
+  const recapRequestIdRef = useRef(0);
+  const recapTableRef = useRef<HTMLTableElement>(null);
 
   const loadDashboard = useCallback(async (targetMonth: string) => {
     setLoading(true);
@@ -137,6 +267,7 @@ export default function PesertaHomePage() {
         throw new Error(typeof json.message === 'string' ? json.message : 'Statistik dashboard peserta gagal dimuat');
       }
       const payload = json as DashboardResponse;
+      monthlyCacheRef.current.set(payload.month, payload);
       setData(payload);
       const todayCell = payload.days.find((day) => day.date === payload.today_date) ?? payload.days[0];
       setSelectedDate(todayCell?.date ?? '');
@@ -147,14 +278,118 @@ export default function PesertaHomePage() {
     }
   }, []);
 
+  const loadFullPlacementRecap = useCallback(async (forceRefresh = false) => {
+    if (!data) return;
+
+    const { mulai_prakerin: startDate, selesai_prakerin: endDate } = data.participant;
+    const todayDate = data.today_date;
+    const clampedEndDate = endDate < todayDate ? endDate : todayDate;
+    const months = enumeratePlacementMonths(startDate, clampedEndDate);
+
+    if (months.length === 0) {
+      setFullRecapDays([]);
+      setFullRecapError('');
+      setFullRecapLoading(false);
+      return;
+    }
+
+    const requestId = ++recapRequestIdRef.current;
+    const missingMonths = months.filter((item) => forceRefresh || !monthlyCacheRef.current.has(item));
+
+    if (missingMonths.length > 0) {
+      setFullRecapLoading(true);
+    }
+    setFullRecapError('');
+
+    try {
+      if (missingMonths.length > 0) {
+        await Promise.all(
+          missingMonths.map(async (targetMonth) => {
+            const response = await fetch(`/api/peserta/dashboard?month=${encodeURIComponent(targetMonth)}`, {
+              credentials: 'include',
+              cache: 'no-store',
+            });
+            const json = await response.json().catch(() => ({}));
+            if (!response.ok) {
+              throw new Error(typeof json.message === 'string' ? json.message : 'Rekap presensi gagal dimuat');
+            }
+            const payload = json as DashboardResponse;
+            monthlyCacheRef.current.set(targetMonth, payload);
+          }),
+        );
+      }
+
+      if (recapRequestIdRef.current !== requestId) return;
+
+      const dedupedDays = new Map<string, SharedCalendarDayRecord>();
+      for (const targetMonth of months) {
+        const cached = monthlyCacheRef.current.get(targetMonth);
+        if (!cached) continue;
+        for (const day of cached.days) {
+          if (day.date < startDate || day.date > endDate || day.date > todayDate) continue;
+          dedupedDays.set(day.date, reconcileDayWithToday(day, data.today));
+        }
+      }
+
+      setFullRecapDays(Array.from(dedupedDays.values()));
+    } catch (reason) {
+      if (recapRequestIdRef.current !== requestId) return;
+      setFullRecapError(reason instanceof Error ? reason.message : 'Rekap presensi gagal dimuat');
+    } finally {
+      if (recapRequestIdRef.current === requestId) {
+        setFullRecapLoading(false);
+      }
+    }
+  }, [data]);
+
   useEffect(() => {
     void loadDashboard(month);
   }, [loadDashboard, month]);
 
-  const attendanceRate = useMemo(() => {
-    if (!data || data.summary.totalTerjadwal === 0) return 0;
-    return Math.min(100, Math.round((data.summary.hadir / data.summary.totalTerjadwal) * 100));
+  useEffect(() => {
+    if (viewMode === 'all' && data) {
+      void loadFullPlacementRecap();
+    }
+  }, [data, loadFullPlacementRecap, viewMode]);
+
+  const cardMetricsSummary = useMemo(() => {
+    if (!data) {
+      return { hadir: 0, tidakHadir: 0, izin: 0, attendanceRate: 0 };
+    }
+    return summarizeAttendanceDays(data.days, data.today, data.today_date);
   }, [data]);
+
+  const fullRecapSummary = useMemo<AttendanceRecapMetrics>(() => {
+    if (!data) {
+      return { hadir: 0, izin: 0, tidakHadir: 0, belumPresensi: 0, totalTerjadwal: 0, attendanceRate: 0 };
+    }
+    return summarizeAttendanceDays(fullRecapDays, data.today, data.today_date, {
+      startDate: data.participant.mulai_prakerin,
+      endDate: data.participant.selesai_prakerin,
+    });
+  }, [data, fullRecapDays]);
+
+  const fullRecapRows = useMemo(() => {
+    if (!data) return [];
+    const { mulai_prakerin: startDate, selesai_prakerin: endDate } = data.participant;
+    return fullRecapDays
+      .filter((day) => (
+        day.date >= startDate
+        && day.date <= endDate
+        && day.date <= data.today_date
+        && day.status !== 'Tidak Ada Jadwal'
+        && day.status !== 'Libur'
+      ))
+      .sort((a, b) => b.date.localeCompare(a.date));
+  }, [data, fullRecapDays]);
+
+  const recapScrollStyle = useTableMaxRowsStyle(
+    recapTableRef,
+    fullRecapRows.length,
+    '--recap-table-max-height',
+    6,
+    fullRecapLoading || viewMode !== 'all',
+  );
 
   const activeShift = data?.today.active_shift ?? null;
 
@@ -303,10 +538,10 @@ export default function PesertaHomePage() {
   }, [activeShift, data]);
 
   const metrics = [
-    { label: 'Total hadir bulan ini', value: data?.summary.hadir ?? 0, tone: styles.tonePurple, icon: 'check' as const },
-    { label: 'Tingkat kehadiran', value: `${attendanceRate}%`, tone: styles.toneTeal, icon: 'clock' as const },
-    { label: 'Tidak hadir', value: data?.summary.tidakHadir ?? 0, tone: styles.toneRed, icon: 'alert' as const },
-    { label: 'Izin / sakit', value: data?.summary.izin ?? 0, tone: styles.toneGold, icon: 'request' as const },
+    { label: 'Total hadir bulan ini', value: cardMetricsSummary.hadir, tone: styles.tonePurple, icon: 'check' as const },
+    { label: 'Tingkat kehadiran', value: `${cardMetricsSummary.attendanceRate}%`, progress: cardMetricsSummary.attendanceRate, tone: styles.toneTeal, icon: 'clock' as const },
+    { label: 'Tidak hadir', value: cardMetricsSummary.tidakHadir, tone: styles.toneRed, icon: 'alert' as const },
+    { label: 'Izin / sakit', value: cardMetricsSummary.izin, tone: styles.toneGold, icon: 'request' as const },
   ];
 
   return (
@@ -336,7 +571,10 @@ export default function PesertaHomePage() {
 
         <section className={styles.metrics} aria-label="Ringkasan kehadiran">
           {metrics.map((metric) => (
-            <article className={styles.metric} key={metric.label}>
+            <article
+              className={`${styles.metric} ${metric.progress !== undefined ? styles.metricWithProgress : ''}`}
+              key={metric.label}
+            >
               <span className={`${styles.metricIcon} ${metric.tone}`}>
                 <Icon name={metric.icon} />
               </span>
@@ -345,6 +583,18 @@ export default function PesertaHomePage() {
                 <strong className={styles.metricValue}>
                   {typeof metric.value === 'number' ? metric.value.toLocaleString('id-ID') : metric.value}
                 </strong>
+                {metric.progress !== undefined && (
+                  <div
+                    className={styles.metricProgressTrack}
+                    role="progressbar"
+                    aria-label="Progression tingkat kehadiran bulan ini"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={metric.progress}
+                  >
+                    <span className={styles.metricProgressFill} style={{ width: `${metric.progress}%` }} />
+                  </div>
+                )}
               </div>
             </article>
           ))}
@@ -358,42 +608,204 @@ export default function PesertaHomePage() {
               <div className={calendarStyles.titleHeader}>
                 <span className={calendarStyles.kicker}>REKAP BULANAN</span>
                 <h2 id="peserta-calendar-title" className={calendarStyles.title}>
-                  Kalender kehadiran
+                  {viewMode === 'all' ? 'Rekap seluruh presensi saya' : 'Kalender kehadiran'}
                 </h2>
               </div>
-              <MonthNavigatorField month={month} disabled={loading} onChange={setMonth} />
+              <div className={styles.calendarControls}>
+                <div className={styles.viewSwitchField}>
+                  <div className={styles.viewSwitchGroup} role="group" aria-label="Pilih tampilan rekap kehadiran">
+                    <button
+                      type="button"
+                      className={`${styles.viewSwitchButton} ${viewMode === 'calendar' ? styles.viewSwitchButtonActive : ''}`}
+                      aria-pressed={viewMode === 'calendar'}
+                      onClick={() => setViewMode('calendar')}
+                    >
+                      Kalender Kehadiran
+                    </button>
+                    <button
+                      type="button"
+                      className={`${styles.viewSwitchButton} ${viewMode === 'all' ? styles.viewSwitchButtonActive : ''}`}
+                      aria-pressed={viewMode === 'all'}
+                      onClick={() => setViewMode('all')}
+                    >
+                      Rekap Seluruh Presensi Saya
+                    </button>
+                  </div>
+                </div>
+                <MonthNavigatorField month={month} disabled={loading || viewMode === 'all'} onChange={setMonth} />
+              </div>
             </div>
 
-            {loading && (
-              <div className={calendarStyles.stateBox} role="status">
-                <strong>Memuat kalender presensi...</strong>
-                <span>Mengambil catatan kehadiran bulan {formatCalendarMonthTitle(month)}.</span>
-              </div>
-            )}
+            {viewMode === 'calendar' ? (
+              <>
+                {loading && (
+                  <div className={calendarStyles.stateBox} role="status">
+                    <strong>Memuat kalender presensi...</strong>
+                    <span>Mengambil catatan kehadiran bulan {formatCalendarMonthTitle(month)}.</span>
+                  </div>
+                )}
 
-            {!loading && error && (
-              <div className={calendarStyles.stateBox} role="alert">
-                <strong>Gagal memuat kalender presensi</strong>
-                <span>{error}</span>
-                <button
-                  type="button"
-                  className={calendarStyles.retryButton}
-                  onClick={() => void loadDashboard(month)}
-                >
-                  Muat ulang
-                </button>
-              </div>
-            )}
+                {!loading && error && (
+                  <div className={calendarStyles.stateBox} role="alert">
+                    <strong>Gagal memuat kalender presensi</strong>
+                    <span>{error}</span>
+                    <button
+                      type="button"
+                      className={calendarStyles.retryButton}
+                      onClick={() => void loadDashboard(month)}
+                    >
+                      Muat ulang
+                    </button>
+                  </div>
+                )}
 
-            {!loading && !error && data && (
-              <AttendanceCalendarBoard
-                month={data.month}
-                today={data.today_date}
-                days={data.days}
-                summary={data.summary}
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-              />
+                {!loading && !error && data && (
+                  <AttendanceCalendarBoard
+                    month={data.month}
+                    today={data.today_date}
+                    days={data.days}
+                    summary={data.summary}
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                  />
+                )}
+              </>
+            ) : (
+              <>
+                {(loading || fullRecapLoading) && (
+                  <div className={calendarStyles.stateBox} role="status">
+                    <strong>Memuat rekap seluruh presensi...</strong>
+                    <span>Menghitung kehadiran pada masa penempatan aktif Anda.</span>
+                  </div>
+                )}
+
+                {!loading && !fullRecapLoading && (error || fullRecapError) && (
+                  <div className={calendarStyles.stateBox} role="alert">
+                    <strong>Gagal memuat rekap presensi penempatan</strong>
+                    <span>{fullRecapError || error}</span>
+                    <button
+                      type="button"
+                      className={calendarStyles.retryButton}
+                      onClick={() => {
+                        if (error) void loadDashboard(month);
+                        else void loadFullPlacementRecap(true);
+                      }}
+                    >
+                      Muat ulang
+                    </button>
+                  </div>
+                )}
+
+                {!loading && !fullRecapLoading && !error && !fullRecapError && data && (
+                  <>
+                    <div className={calendarStyles.overviewGrid} aria-label="Ringkasan rekap seluruh presensi penempatan">
+                      <div className={calendarStyles.monthBadgeCard}>
+                        <span>Periode penempatan</span>
+                        <strong>{formatDate(data.participant.mulai_prakerin)} – {formatDate(data.participant.selesai_prakerin)}</strong>
+                      </div>
+                      <div className={calendarStyles.statTile}>
+                        <span className={calendarStyles.statLabelGroup}>
+                          <span className={`${calendarStyles.statDot} ${calendarStyles.dotPresent}`} aria-hidden="true" />
+                          <span className={calendarStyles.statLabel}>Hadir</span>
+                        </span>
+                        <strong className={calendarStyles.statCount}>{fullRecapSummary.hadir}</strong>
+                      </div>
+                      <div className={calendarStyles.statTile}>
+                        <span className={calendarStyles.statLabelGroup}>
+                          <span className={`${calendarStyles.statDot} ${calendarStyles.dotLeave}`} aria-hidden="true" />
+                          <span className={calendarStyles.statLabel}>Izin</span>
+                        </span>
+                        <strong className={calendarStyles.statCount}>{fullRecapSummary.izin}</strong>
+                      </div>
+                      <div className={calendarStyles.statTile}>
+                        <span className={calendarStyles.statLabelGroup}>
+                          <span className={`${calendarStyles.statDot} ${calendarStyles.dotAbsent}`} aria-hidden="true" />
+                          <span className={calendarStyles.statLabel}>Tidak Hadir</span>
+                        </span>
+                        <strong className={calendarStyles.statCount}>{fullRecapSummary.tidakHadir}</strong>
+                      </div>
+                      <div className={calendarStyles.statTile}>
+                        <span className={calendarStyles.statLabelGroup}>
+                          <span className={`${calendarStyles.statDot} ${calendarStyles.dotPending}`} aria-hidden="true" />
+                          <span className={calendarStyles.statLabel}>Belum Presensi</span>
+                        </span>
+                        <strong className={calendarStyles.statCount}>{fullRecapSummary.belumPresensi}</strong>
+                      </div>
+                    </div>
+
+                    <div className={styles.recapMetaRow}>
+                      <span>
+                        Menampilkan data masa penempatan aktif{' '}
+                        <strong>{formatDate(data.participant.mulai_prakerin)} – {formatDate(data.participant.selesai_prakerin)}</strong>
+                        {data.participant.selesai_prakerin > data.today_date ? ` (terhitung hingga ${formatDate(data.today_date)})` : ''}
+                      </span>
+                      <span className={styles.recapRatePill}>
+                        Tingkat kehadiran {fullRecapSummary.attendanceRate}% ({fullRecapSummary.hadir}/{fullRecapSummary.totalTerjadwal} sesi)
+                      </span>
+                    </div>
+
+                    {fullRecapRows.length > 0 ? (
+                      <div className={calendarStyles.calendarFrame}>
+                        <BlueScrollArea className={styles.recapTableWrap} style={recapScrollStyle}>
+                          <table ref={recapTableRef} className={styles.recapTable}>
+                            <thead>
+                              <tr>
+                                <th>Tanggal</th>
+                                <th>Masuk</th>
+                                <th>Pulang</th>
+                                <th>Status</th>
+                                <th>Keterangan</th>
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {fullRecapRows.map((row) => {
+                                const meta = CALENDAR_STATUS_STYLE_MAP[row.status] ?? CALENDAR_STATUS_STYLE_MAP['Tidak Ada Jadwal'];
+                                const statusLabel = resolveRecapStatusLabel(row);
+                                const note = resolveRecapNote(row);
+                                return (
+                                  <tr key={row.date}>
+                                    <td>
+                                      <div className={styles.recapDateCell}>
+                                        <strong>{formatCalendarFullDate(row.date)}</strong>
+                                        {row.date === data.today_date && (
+                                          <span className={styles.recapTodayBadge}>Hari ini</span>
+                                        )}
+                                      </div>
+                                    </td>
+                                    <td>
+                                      <strong>{row.check_in_at ? `${formatCalendarTime(row.check_in_at)} WIB` : '-'}</strong>
+                                      {row.is_late && (
+                                        <small>Telat {row.late_duration_compact_label ?? `${row.late_minutes ?? 0} mnt`}</small>
+                                      )}
+                                    </td>
+                                    <td>
+                                      <strong>{row.check_out_at ? `${formatCalendarTime(row.check_out_at)} WIB` : '-'}</strong>
+                                      {row.checkout_outside_radius && <small>Luar radius</small>}
+                                    </td>
+                                    <td>
+                                      <span className={`${calendarStyles.statusPill} ${meta.badgeClass || calendarStyles.badgeEmpty}`}>
+                                        {statusLabel}
+                                      </span>
+                                    </td>
+                                    <td>{note}</td>
+                                  </tr>
+                                );
+                              })}
+                            </tbody>
+                          </table>
+                        </BlueScrollArea>
+                      </div>
+                    ) : (
+                      <div className={calendarStyles.stateBox}>
+                        <strong>Belum ada data presensi pada rentang penempatan aktif</strong>
+                        <span>
+                          Catatan presensi antara {formatDate(data.participant.mulai_prakerin)} hingga {formatDate(data.participant.selesai_prakerin)} akan tampil di sini.
+                        </span>
+                      </div>
+                    )}
+                  </>
+                )}
+              </>
             )}
           </article>
 

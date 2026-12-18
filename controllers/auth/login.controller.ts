@@ -32,13 +32,15 @@ const login: RequestHandler = async (request, response, next) => {
       return;
     }
 
+    const peserta = user.role === 'peserta' ? await PesertaModel.findByUserId(user.id) : null;
     if (user.role === 'peserta') {
-      const peserta = await PesertaModel.findByUserId(user.id);
       if (!peserta || peserta.selesai_prakerin < jakartaToday()) {
         response.status(403).json({ code: 'peserta_PERIOD_ENDED', message: 'Masa prakerin peserta telah selesai' });
         return;
       }
     }
+
+    const displayName = peserta?.nama_lengkap || user.account_name || user.user_name;
 
     request.session.regenerate((error) => {
       if (error) { next(error); return; }
@@ -50,7 +52,7 @@ const login: RequestHandler = async (request, response, next) => {
       response.json({
         user: {
           id: user.id,
-          name: user.user_name,
+          name: displayName,
           user_name: user.user_name,
           email: user.email,
           role: user.role,

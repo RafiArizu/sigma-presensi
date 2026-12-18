@@ -10,7 +10,8 @@ type LocationFeedbackResource =
   | 'governance'
   | 'leave'
   | 'password'
-  | 'evaluation';
+  | 'evaluation'
+  | 'profile';
 
 type LocationFeedbackProps = {
   message: string;
@@ -29,6 +30,7 @@ function getResourceLabel(resource: LocationFeedbackResource): string {
   if (resource === 'leave') return 'PENGAJUAN IZIN';
   if (resource === 'password') return 'PASSWORD';
   if (resource === 'evaluation') return 'PENILAIAN';
+  if (resource === 'profile') return 'PROFIL';
   return 'LOKASI';
 }
 
@@ -41,6 +43,7 @@ function getDefaultSubtitle(resource: LocationFeedbackResource, label: string, v
   if (resource === 'leave') return 'Pembaruan keputusan pengajuan izin sudah tersimpan pada sistem SIGMA.';
   if (resource === 'password') return 'Password baru akun Anda sudah disimpan pada sistem SIGMA.';
   if (resource === 'evaluation') return 'Data penilaian peserta telah tersimpan pada sistem SIGMA.';
+  if (resource === 'profile') return 'Data profil dan kontak akun Anda telah tersimpan pada sistem SIGMA.';
   return `Perubahan ${label.toLowerCase()} sudah tersimpan pada sistem SIGMA.`;
 }
 
@@ -56,13 +59,11 @@ export default function LocationFeedback({
   onCloseRef.current = onClose;
 
   useEffect(() => {
-    const timer = window.setTimeout(() => onCloseRef.current(), 3600);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onCloseRef.current();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
-      window.clearTimeout(timer);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, []);

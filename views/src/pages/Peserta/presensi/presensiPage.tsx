@@ -446,7 +446,7 @@ export default function PesertaPresensiPage() {
 
         <section className={styles.metrics} aria-label="Ringkasan presensi saya">
           <article className={styles.metric}>
-            <span className={styles.metricLabel}>Presensi Masuk Hari Ini :</span>
+            <span className={styles.metricLabel}>Presensi Masuk Hari Ini</span>
             <div className={styles.metricRow}>
               <span className={`${styles.metricIcon} ${styles.tonePurple}`}><Icon name="in" /></span>
               <strong className={styles.metricValue}>
@@ -455,7 +455,7 @@ export default function PesertaPresensiPage() {
             </div>
           </article>
           <article className={styles.metric}>
-            <span className={styles.metricLabel}>Presensi Pulang Hari Ini :</span>
+            <span className={styles.metricLabel}>Presensi Pulang Hari Ini</span>
             <div className={styles.metricRow}>
               <span className={`${styles.metricIcon} ${styles.toneGold}`}><Icon name="out" /></span>
               <strong className={`${styles.metricValue} ${!data?.today.check_out_at ? styles.metricValueWarn : ''}`}>
@@ -464,7 +464,7 @@ export default function PesertaPresensiPage() {
             </div>
           </article>
           <article className={styles.metric}>
-            <span className={styles.metricLabel}>Total Kehadiran Bulan Ini :</span>
+            <span className={styles.metricLabel}>Total Kehadiran Bulan Ini</span>
             <div className={styles.metricRow}>
               <span className={`${styles.metricIcon} ${styles.toneTeal}`}><Icon name="count" /></span>
               <strong className={styles.metricValue}>{data?.summary.hadir ?? 0}</strong>
@@ -590,19 +590,33 @@ export default function PesertaPresensiPage() {
             </div>
 
             <div className={styles.toolbar}>
-              <select
-                aria-label="Filter status riwayat"
-                className={styles.statusSelect}
-                value={statusFilter}
-                onChange={(event) => setStatusFilter(event.target.value)}
-              >
-                <option value="all">Semua status</option>
-                <option value="Hadir">Hadir</option>
-                <option value="Izin">Izin</option>
-                <option value="Tidak Hadir">Tidak Hadir</option>
-                <option value="Belum Presensi">Belum Presensi</option>
-                <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
-              </select>
+              <div className={styles.statusSelectWrap}>
+                <select
+                  aria-label="Filter status riwayat"
+                  className={styles.statusSelect}
+                  value={statusFilter}
+                  onChange={(event) => setStatusFilter(event.target.value)}
+                >
+                  <option value="all">Semua status</option>
+                  <option value="Hadir">Hadir</option>
+                  <option value="Izin">Izin</option>
+                  <option value="Tidak Hadir">Tidak Hadir</option>
+                  <option value="Belum Presensi">Belum Presensi</option>
+                  <option value="Belum Presensi Pulang">Belum Presensi Pulang</option>
+                </select>
+                <svg
+                  className={styles.statusSelectChevron}
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </div>
 
               <div className={styles.monthControls}>
                 <div className={styles.calendarPickerAnchor}>
@@ -683,7 +697,7 @@ export default function PesertaPresensiPage() {
                     <tr key={item.work_date}>
                       <td>
                         <strong>{formatLongDate(item.work_date)}</strong>
-                        <small className={styles.shiftSub}>{item.shift_name} · {item.location_name}</small>
+                        <small className={styles.shiftSub}>{item.shift_name}</small>
                       </td>
                       <td>
                         <strong>{formatTableTime(item.check_in_at)}</strong>

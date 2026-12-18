@@ -1,5 +1,8 @@
 .page {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
   gap: 22px;
 }
 
@@ -448,16 +451,33 @@
   gap: 10px;
 }
 
+.statusSelectWrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
 .statusSelect {
   height: 32px;
-  padding: 0 10px;
+  padding: 0 34px 0 12px;
   border: 1px solid var(--sigma-border-sub);
   border-radius: 8px;
   background: var(--sigma-background);
   color: var(--sigma-navy);
   font-size: 0.76rem;
   font-weight: 600;
+  appearance: none;
+  cursor: pointer;
   transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.statusSelectChevron {
+  position: absolute;
+  right: 14px;
+  width: 14px;
+  height: 14px;
+  color: var(--sigma-navy);
+  pointer-events: none;
 }
 
 .statusSelect:hover:not(:disabled) {
@@ -826,47 +846,119 @@
 }
 
 @media (max-width: 640px) {
-  .metrics {
-    gap: 8px;
-  }
-
-  .metric {
-    min-height: 76px;
-    gap: 6px;
-    padding: 10px 9px;
-  }
-
-  .metricRow {
-    gap: 7px;
-  }
-
-  .metricIcon {
-    width: 28px;
-    height: 28px;
-    flex-basis: 28px;
-    border-radius: 7px;
-  }
-
-  .metricIcon svg {
-    width: 15px;
-    height: 15px;
-  }
-
-  .metricLabel {
-    font-size: 0.56rem;
-    line-height: 1.2;
-  }
-
-  .metricValue {
-    font-size: 0.88rem;
-  }
-
-  .card {
-    padding: 18px;
+  .page {
+    gap: 16px;
   }
 
   .intro {
+    gap: 10px;
     padding: 0;
+  }
+
+  .shiftPill {
+    max-width: 100%;
+    min-height: 30px;
+    padding: 4px 11px;
+    font-size: 0.7rem;
+    white-space: normal;
+    line-height: 1.3;
+  }
+
+  .missedStrip {
+    min-height: 0;
+    padding: 14px 16px;
+    gap: 12px;
+  }
+
+  .warningButton {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .metric {
+    min-height: 80px;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 12px 11px;
+  }
+
+  .metricRow {
+    gap: 10px;
+  }
+
+  .metricIcon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+    border-radius: 9px;
+  }
+
+  .metricIcon svg {
+    width: 17px;
+    height: 17px;
+  }
+
+  .metricLabel {
+    color: #5b6b84;
+    font-size: 0.67rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.25;
+    white-space: nowrap;
+  }
+
+  .metricValue {
+    font-size: 1.2rem;
+    font-weight: 700;
+    line-height: 1.1;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .metric:last-child {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    min-height: 54px;
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .metric:last-child .metricRow {
+    display: contents;
+  }
+
+  .metric:last-child .metricIcon {
+    order: 1;
+  }
+
+  .metric:last-child .metricLabel {
+    order: 2;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .metric:last-child .metricValue {
+    order: 3;
+    margin-left: auto;
+  }
+
+  .card {
+    padding: 18px 16px;
+    gap: 16px;
+  }
+
+  .cardHeading {
+    align-items: center;
+    gap: 12px;
   }
 
   .introTitle {
@@ -882,23 +974,80 @@
 
   .cardHeading h2 {
     margin-top: 4px;
-    font-size: 1rem;
-    line-height: 1.3;
+    font-size: 0.96rem;
+    line-height: 1.25;
+  }
+
+  .statusPill {
+    padding: 3px 9px;
+    font-size: 0.66rem;
   }
 
   .cameraStage {
-    min-height: 225px;
+    min-height: 192px;
   }
 
   .cameraPromptButton,
   .cameraPromptStatic {
-    min-height: 221px;
-    padding: 18px;
+    min-height: 188px;
+    padding: 16px;
+  }
+
+  .cameraPromptIcon svg {
+    width: 42px;
+    height: 42px;
+  }
+
+  .cameraPromptButton strong,
+  .cameraPromptStatic strong {
+    font-size: 0.88rem;
+    text-wrap: balance;
+  }
+
+  .cameraPromptSubtitle {
+    font-size: 0.72rem;
+    text-wrap: balance;
   }
 
   .toolbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
+    gap: 10px;
+  }
+
+  .statusSelectWrap {
+    width: 100%;
+  }
+
+  .statusSelect {
+    width: 100%;
+    height: 38px;
+  }
+
+  .monthControls {
+    display: flex;
+    align-items: center;
     justify-content: space-between;
+    width: 100%;
+    gap: 6px;
+  }
+
+  .calendarPickerButton,
+  .monthButton {
+    width: 36px;
+    height: 36px;
+    flex-shrink: 0;
+  }
+
+  .hiddenMonthInput {
+    width: 36px;
+    height: 36px;
+  }
+
+  .monthLabel {
+    flex: 1 1 auto;
+    min-width: 0;
   }
 
   .tableWrap {
@@ -906,7 +1055,7 @@
   }
 
   .table {
-    min-width: 480px;
+    min-width: 460px;
   }
 
   .table th,

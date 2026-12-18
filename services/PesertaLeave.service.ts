@@ -12,7 +12,11 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { deletePrivateDocument, parseValidatedDocumentDataUrl, savePrivateDocument } from '../adapters/privateDocumentStorage.js';
-import { DEFAULT_ACCOUNT_PASSWORD, jakartaToday } from './accountCredentials.js';
+import {
+  DEFAULT_ACCOUNT_PASSWORD,
+  jakartaToday,
+  validateAccountName,
+} from './accountCredentials.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { normalizeIndonesianMobilePhone } from './phone.js';
 import { revokeUserExpressSessions } from './StaffAccountAdmin.service.js';
@@ -440,6 +444,7 @@ export async function updateParticipantLeaveRequest(input: {
 
 export async function updateParticipantProfile(input: {
   participantUserId: number;
+  accountName?: string;
   phone: string;
   email?: string;
 }) {
@@ -450,6 +455,10 @@ export async function updateParticipantProfile(input: {
       message: 'Nomor telepon harus berupa nomor seluler Indonesia yang valid (contoh: 08123456789).',
     });
   }
+
+  const normalizedAccountName = input.accountName !== undefined
+    ? validateAccountName(input.accountName)
+    : undefined;
 
   let normalizedEmail: string | undefined;
   if (input.email !== undefined) {
@@ -465,7 +474,7 @@ export async function updateParticipantProfile(input: {
 
   return db.transaction(async (tx) => {
     const participantRows = await tx
-      .select({ id: peserta.id, currentEmail: users.email })
+      .select({ id: peserta.id, currentEmail: users.email, currentName: peserta.namaLengkap })
       .from(peserta)
       .innerJoin(users, eq(users.id, peserta.userId))
       .where(and(
@@ -499,13 +508,18 @@ export async function updateParticipantProfile(input: {
 
     await tx
       .update(peserta)
-      .set({ noTelp: normalizedPhone, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
+      .set({
+        ...(normalizedAccountName !== undefined ? { namaLengkap: normalizedAccountName } : {}),
+        noTelp: normalizedPhone,
+        updatedAt: sql`CURRENT_TIMESTAMP(6)`,
+      })
       .where(eq(peserta.userId, input.participantUserId));
 
     await tx
       .update(users)
       .set({
         noTelp: normalizedPhone,
+        ...(normalizedAccountName !== undefined ? { namaAkun: normalizedAccountName } : {}),
         ...(normalizedEmail !== undefined ? { email: normalizedEmail } : {}),
         updatedAt: sql`CURRENT_TIMESTAMP(6)`,
       })
@@ -514,17 +528,21 @@ export async function updateParticipantProfile(input: {
     await tx.insert(auditEvents).values({
       actorUserId: input.participantUserId,
       authorityScope: 'peserta',
-      action: normalizedEmail !== undefined ? 'participant_profile_updated' : 'participant_phone_updated',
+      action: normalizedEmail !== undefined || normalizedAccountName !== undefined
+        ? 'participant_profile_updated'
+        : 'participant_phone_updated',
       entityType: 'peserta',
       entityId: String(input.participantUserId),
       requestId: crypto.randomUUID(),
       safeChanges: {
         updatedOn: jakartaToday(),
         ...(normalizedEmail !== undefined && normalizedEmail !== participantRow.currentEmail ? { emailChanged: true } : {}),
+        ...(normalizedAccountName !== undefined && normalizedAccountName !== participantRow.currentName ? { accountNameChanged: true } : {}),
       },
     });
 
     return {
+      nama_lengkap: normalizedAccountName ?? participantRow.currentName,
       no_telp: normalizedPhone,
       email: normalizedEmail ?? participantRow.currentEmail,
     };
