@@ -2367,10 +2367,10 @@
   position: relative;
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 38px;
+  height: 38px;
   border: 0;
-  border-radius: 10px;
+  border-radius: 9px;
   background: transparent;
   color: #d7a156;
   text-decoration: none;
@@ -2389,26 +2389,26 @@
 
 .header-notification-badge {
   position: absolute;
-  top: 4px;
-  right: 4px;
+  top: 2px;
+  right: 2px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 18px;
-  height: 18px;
-  padding: 0 5px;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
   border: 2px solid var(--sigma-background);
   border-radius: 999px;
   background: #c8454f;
   color: #ffffff;
-  font-size: 0.62rem;
+  font-size: 0.6rem;
   font-weight: 700;
   line-height: 1;
 }
 
 .header-notification svg {
-  width: 28px;
-  height: 28px;
+  width: 21px;
+  height: 21px;
   fill: currentColor;
   stroke: currentColor;
   stroke-width: 1.2;
@@ -2421,8 +2421,8 @@
 }
 
 .account-avatar {
-  width: 40px;
-  height: 40px;
+  width: 34px;
+  height: 34px;
   background: #d7a156;
   font-size: .72rem;
 }
@@ -2480,7 +2480,17 @@
   }
 
   .header-account {
-    gap: 8px;
+    gap: 6px;
+  }
+
+  .header-notification {
+    width: 36px;
+    height: 36px;
+  }
+
+  .header-notification svg {
+    width: 19px;
+    height: 19px;
   }
 
   .header-divider {
@@ -2488,8 +2498,13 @@
   }
 
   .account-avatar {
-    width: 34px;
-    height: 34px;
+    width: 30px;
+    height: 30px;
+  }
+
+  .account-avatar svg {
+    width: 16px;
+    height: 16px;
   }
 
   .account-chevron {
@@ -2772,8 +2787,8 @@
 }
 
 .account-avatar svg {
-  width: 22px;
-  height: 22px;
+  width: 18px;
+  height: 18px;
   fill: currentColor;
 }
 
@@ -10047,7 +10062,7 @@ body::-webkit-scrollbar {
 
 @media (max-width: 560px) {
   .account-trigger {
-    padding: 4px;
+    padding: 3px;
   }
 }
 

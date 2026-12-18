@@ -1,54 +1,84 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   NOTIFICATION_CATEGORY_LABELS,
   buildNotificationDetailHref,
   cacheSelectedNotification,
   fetchNotificationsFeed,
-  formatNotificationTime,
+  formatNotificationClock,
+  groupNotificationsByDate,
   loadStoredNotificationIds,
   notificationReadStorageKey,
   notificationSeenStorageKey,
   persistReadNotificationIds,
   saveSeenNotificationIds,
+  type NotificationCategory,
   type NotificationItem,
   type NotificationRole,
 } from '../api/notifications';
-import NotificationSeverityIcon from './NotificationSeverityIcon';
 import styles from '../styles/components-styles/NotificationBoard.module.css';
+
+type NotificationTab = 'all' | 'unread';
 
 type NotificationBoardProps = {
   role: NotificationRole;
   endpoint: string;
 };
 
-function MetricIcon({ kind }: { kind: 'total' | 'unread' | 'action' | 'read' }) {
-  if (kind === 'unread') {
+function CategoryIcon({ category }: { category: NotificationCategory }) {
+  if (category === 'akun') {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-        <path d="M10 21h4" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M12 3 4.5 6.5v5.2c0 4.9 3.2 8.4 7.5 9.3 4.3-.9 7.5-4.4 7.5-9.3V6.5L12 3Z" />
+        <circle cx="12" cy="11" r="1.7" />
+        <path d="M12 12.7v2.6" />
       </svg>
     );
   }
-  if (kind === 'action') {
+  if (category === 'presensi') {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="9" />
-        <polyline points="12 7 12 12 15 14" />
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 7.5V12l3 2" />
       </svg>
     );
   }
-  if (kind === 'read') {
+  if (category === 'jadwal') {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3.5" y="5" width="17" height="15.5" rx="2.2" />
+        <path d="M8 3v4M16 3v4M3.5 9.5h17" />
+        <path d="M8.5 13.5h.01M12 13.5h.01M15.5 13.5h.01M8.5 17h.01M12 17h.01" />
+      </svg>
+    );
+  }
+  if (category === 'izin') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M6.5 3.5h8l4 4V19a1.5 1.5 0 0 1-1.5 1.5h-10.5A1.5 1.5 0 0 1 5 19V5A1.5 1.5 0 0 1 6.5 3.5Z" />
+        <path d="M14.5 3.5v4h4M8.5 12h7M8.5 15.5h5" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="8.5" r="3.5" />
+      <path d="M5 19.5a7 7 0 0 1 14 0" />
+    </svg>
+  );
+}
+
+function StateIcon({ kind }: { kind: 'loading' | 'empty' }) {
+  if (kind === 'empty') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <polyline points="20 6 9 17 4 12" />
       </svg>
     );
   }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <rect x="3" y="5" width="18" height="14" rx="2" />
-      <polyline points="3 7 12 13 21 7" />
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+      <path d="M10 21h4" />
     </svg>
   );
 }
@@ -57,8 +87,12 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [ownerId, setOwnerId] = useState('');
   const [readIds, setReadIds] = useState<Set<string>>(new Set());
+  const [activeTab, setActiveTab] = useState<NotificationTab>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+
+  const allTabRef = useRef<HTMLButtonElement>(null);
+  const unreadTabRef = useRef<HTMLButtonElement>(null);
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
@@ -88,11 +122,44 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
 
   useEffect(() => {
     void loadNotifications();
+
+    const handleRefresh = () => {
+      void loadNotifications();
+    };
+    window.addEventListener('sigma:notifications-refresh', handleRefresh);
+    window.addEventListener('sigma:participant-password-changed', handleRefresh);
+
+    return () => {
+      window.removeEventListener('sigma:notifications-refresh', handleRefresh);
+      window.removeEventListener('sigma:participant-password-changed', handleRefresh);
+    };
   }, [loadNotifications]);
+
+  useEffect(() => {
+    if (!ownerId) return undefined;
+    const readKey = notificationReadStorageKey(role, ownerId);
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === readKey) {
+        setReadIds(loadStoredNotificationIds(readKey));
+      }
+    };
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [ownerId, role]);
 
   const unreadCount = useMemo(
     () => items.filter((item) => !readIds.has(item.id)).length,
     [items, readIds],
+  );
+
+  const visibleItems = useMemo(
+    () => (activeTab === 'unread' ? items.filter((item) => !readIds.has(item.id)) : items),
+    [activeTab, items, readIds],
+  );
+
+  const dateGroups = useMemo(
+    () => groupNotificationsByDate(visibleItems),
+    [visibleItems],
   );
 
   function markAllRead() {
@@ -104,6 +171,19 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
     }
     setReadIds(next);
     persistReadNotificationIds(key, next);
+    window.dispatchEvent(new CustomEvent('sigma:notifications-read-updated', { detail: { badgeCount: 0 } }));
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+    event.preventDefault();
+    if (activeTab === 'all') {
+      setActiveTab('unread');
+      unreadTabRef.current?.focus();
+    } else {
+      setActiveTab('all');
+      allTabRef.current?.focus();
+    }
   }
 
   function handleGoBack() {
@@ -148,132 +228,211 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
     window.scrollTo({ top: 0, behavior: 'auto' });
   }
 
+  // const unreadSummaryLabel = loading && items.length === 0
+  //   ? 'Memuat status notifikasi...'
+  //   : items.length === 0
+  //     ? 'Tidak ada notifikasi saat ini'
+  //     : unreadCount > 0
+  //       ? `${unreadCount} notifikasi belum dibaca`
+  //       : 'Semua notifikasi sudah dibaca';
+
   return (
     <div className={styles.page}>
-      <div className={styles.topBar}>
-        <button type="button" className={styles.backButton} onClick={handleGoBack}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M19 12H5m6-6-6 6 6 6" />
-          </svg>
-          <span>Kembali</span>
-        </button>
-      </div>
-
       <section className={styles.intro}>
         <div className={styles.introCopy}>
           <h1 className={styles.introTitle}>Notifikasi</h1>
+          {/* <p className={styles.introSubtitle} aria-live="polite">
+            {unreadSummaryLabel}
+          </p> */}
         </div>
 
         <div className={styles.introActions}>
-          <button
-            type="button"
-            className={styles.secondaryButton}
-            onClick={() => void loadNotifications()}
-            disabled={loading}
-          >
-            <svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
-              <path d="M3 3v5h5" />
+          <button type="button" className={styles.backButton} onClick={handleGoBack}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M19 12H5m6-6-6 6 6 6" />
             </svg>
-            {loading ? 'Memuat...' : 'Muat ulang'}
+            <span>Kembali</span>
           </button>
 
           <button
             type="button"
-            className={styles.primaryButton}
+            className={styles.markAllButton}
             onClick={markAllRead}
             disabled={loading || unreadCount === 0}
           >
             <svg className={styles.buttonIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <polyline points="20 6 9 17 4 12" />
+              <path d="M18 6 7 17l-5-5" />
+              <path d="m22 10-7.5 7.5L13 16" />
             </svg>
-            Tandai semua dibaca
+            <span>Tandai semua dibaca</span>
           </button>
         </div>
       </section>
 
+      <div className={styles.controlsBar}>
+        <div className={styles.tabs} role="tablist" aria-label="Filter status notifikasi">
+          <button
+            ref={allTabRef}
+            id="notif-tab-all"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'all'}
+            aria-controls="notif-panel"
+            tabIndex={activeTab === 'all' ? 0 : -1}
+            className={`${styles.tabButton} ${activeTab === 'all' ? styles.tabButtonActive : ''}`}
+            onClick={() => setActiveTab('all')}
+            onKeyDown={handleTabKeyDown}
+          >
+            Semua
+          </button>
+          <button
+            ref={unreadTabRef}
+            id="notif-tab-unread"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'unread'}
+            aria-controls="notif-panel"
+            tabIndex={activeTab === 'unread' ? 0 : -1}
+            className={`${styles.tabButton} ${activeTab === 'unread' ? styles.tabButtonActive : ''}`}
+            onClick={() => setActiveTab('unread')}
+            onKeyDown={handleTabKeyDown}
+          >
+            <span>Belum dibaca</span>
+            <span
+              className={`${styles.tabBadge} ${unreadCount === 0 ? styles.tabBadgeMuted : ''}`}
+            >
+              {unreadCount}
+            </span>
+          </button>
+        </div>
+      </div>
+
       {error && (
         <div className={styles.feedbackError} role="alert">
           <span>{error}</span>
-          <button type="button" className={styles.secondaryButton} onClick={() => void loadNotifications()}>
+          <button type="button" className={styles.retryButton} onClick={() => void loadNotifications()}>
             Coba lagi
           </button>
         </div>
       )}
 
-      <section aria-label="Daftar notifikasi">
+      <section
+        id="notif-panel"
+        role="tabpanel"
+        aria-labelledby={activeTab === 'all' ? 'notif-tab-all' : 'notif-tab-unread'}
+      >
         {loading && items.length === 0 ? (
           <div className={styles.emptyCard} role="status">
             <span className={styles.emptyIcon} aria-hidden="true">
-              <MetricIcon kind="unread" />
+              <StateIcon kind="loading" />
             </span>
             <h2 className={styles.emptyTitle}>Memuat notifikasi...</h2>
             <p className={styles.emptyCopy}>Mengambil pembaruan presensi, jadwal, dan pengajuan izin terbaru.</p>
           </div>
-        ) : items.length === 0 ? (
+        ) : dateGroups.length === 0 ? (
           <div className={styles.emptyCard}>
             <span className={styles.emptyIcon} aria-hidden="true">
-              <MetricIcon kind="read" />
+              <StateIcon kind="empty" />
             </span>
-            <h2 className={styles.emptyTitle}>Belum ada notifikasi</h2>
+            <h2 className={styles.emptyTitle}>
+              {activeTab === 'unread' && items.length > 0
+                ? 'Semua notifikasi sudah dibaca'
+                : 'Belum ada notifikasi'}
+            </h2>
             <p className={styles.emptyCopy}>
-              Pemberitahuan penting terkait presensi, jadwal, dan pengajuan izin akan muncul di halaman ini.
+              {activeTab === 'unread' && items.length > 0
+                ? 'Tidak ada notifikasi belum dibaca saat ini. Buka tab Semua untuk meninjau riwayat notifikasi.'
+                : 'Pemberitahuan penting terkait presensi, jadwal, dan pengajuan izin akan muncul di halaman ini.'}
             </p>
+            {activeTab === 'unread' && items.length > 0 && (
+              <button type="button" className={styles.retryButton} onClick={() => setActiveTab('all')}>
+                Lihat semua notifikasi
+              </button>
+            )}
           </div>
         ) : (
-          <div className={styles.feedList}>
-            {items.map((item) => {
-              const isRead = readIds.has(item.id);
-              const detailHref = buildNotificationDetailHref(role, item.id);
-              const severityClass =
-                item.severity === 'success'
-                  ? styles.severitySuccess
-                  : item.severity === 'warning'
-                    ? styles.severityWarning
-                    : item.severity === 'danger'
-                      ? styles.severityDanger
-                      : styles.severityInfo;
+          <div className={styles.groupsStack}>
+            {dateGroups.map((group) => (
+              <section
+                key={group.dateKey}
+                className={styles.dateGroup}
+                aria-labelledby={`notif-group-${group.dateKey}`}
+              >
+                <h2 id={`notif-group-${group.dateKey}`} className={styles.groupHeading}>
+                  {group.label}
+                </h2>
+                <ul className={styles.groupList}>
+                  {group.items.map((item) => {
+                    const isRead = readIds.has(item.id);
+                    const isDefaultPasswordReminder = item.id === 'peserta:default-password-reminder';
+                    const detailHref = buildNotificationDetailHref(role, item.id);
 
-              return (
-                <article
-                  key={item.id}
-                  className={`${styles.itemCard} ${isRead ? styles.itemCardRead : ''}`}
-                >
-                  <span className={`${styles.itemIconWrap} ${severityClass}`} aria-hidden="true">
-                    <NotificationSeverityIcon severity={item.severity} />
-                  </span>
-
-                  <div className={styles.itemContent}>
-                    <div className={styles.itemMetaRow}>
-                      <span className={styles.categoryBadge}>
-                        {NOTIFICATION_CATEGORY_LABELS[item.category]}
-                      </span>
-                      <time className={styles.timestamp} dateTime={item.occurred_at}>
-                        {formatNotificationTime(item.occurred_at)}
-                      </time>
-                      <span className={styles.detailCue} aria-hidden="true">
-                        Detail →
-                      </span>
-                    </div>
-
-                    <h2
-                      className={`${styles.itemTitle} ${
-                        item.id === 'peserta:default-password-reminder' ? styles.itemTitleDanger : ''
-                      }`}
-                    >
-                      <a
-                        className={styles.itemLink}
-                        href={detailHref}
-                        onClick={() => cacheSelectedNotification(role, ownerId, item)}
+                    return (
+                      <li
+                        key={item.id}
+                        className={`${styles.row} ${!isRead ? styles.rowUnread : ''}`}
                       >
-                        {item.title}
-                      </a>
-                    </h2>
-                    <p className={styles.itemMessage}>{item.message}</p>
-                  </div>
-                </article>
-              );
-            })}
+                        <span
+                          className={`${styles.categoryIconBox} ${
+                            isDefaultPasswordReminder
+                              ? styles.categoryIconDanger
+                              : (!isRead ? styles.categoryIconUnread : '')
+                          }`}
+                          aria-hidden="true"
+                        >
+                          <CategoryIcon category={item.category} />
+                        </span>
+
+                        <div className={styles.rowBody}>
+                          <span className={styles.rowCategory}>
+                            {NOTIFICATION_CATEGORY_LABELS[item.category]}
+                          </span>
+
+                          <h3
+                            className={`${styles.rowTitle} ${
+                              isDefaultPasswordReminder ? styles.rowTitleDanger : ''
+                            }`}
+                          >
+                            <a
+                              className={styles.rowLink}
+                              href={detailHref}
+                              onClick={() => cacheSelectedNotification(role, ownerId, item)}
+                            >
+                              <span>{item.title}</span>
+                              {!isRead && (
+                                <>
+                                  <span
+                                    className={`${styles.unreadDot} ${
+                                      isDefaultPasswordReminder ? styles.unreadDotDanger : ''
+                                    }`}
+                                    aria-hidden="true"
+                                  />
+                                  <span className={styles.srOnly}> — Belum dibaca</span>
+                                </>
+                              )}
+                            </a>
+                          </h3>
+
+                          <p className={styles.rowSummary}>{item.message}</p>
+                        </div>
+
+                        <div className={styles.rowAside}>
+                          <time className={styles.rowTime} dateTime={item.occurred_at}>
+                            {formatNotificationClock(item.occurred_at)}
+                          </time>
+                          <span className={styles.rowDetailCue} aria-hidden="true">
+                            <span>Detail</span>
+                            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                              <path d="M5 12h14m-6-6 6 6-6 6" />
+                            </svg>
+                          </span>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </section>
+            ))}
           </div>
         )}
       </section>

@@ -112,6 +112,78 @@ export function formatNotificationTime(isoString: string, includeWeekday = false
   }).format(date)} WIB`;
 }
 
+export function formatNotificationClock(isoString: string): string {
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return isoString;
+  return `${new Intl.DateTimeFormat('id-ID', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Jakarta',
+  }).format(date)} WIB`;
+}
+
+function toJakartaDateKey(date: Date): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date);
+}
+
+function shiftIsoDateKey(isoDateKey: string, deltaDays: number): string {
+  const [year, month, day] = isoDateKey.split('-').map(Number);
+  const utc = new Date(Date.UTC(year, month - 1, day + deltaDays));
+  return utc.toISOString().slice(0, 10);
+}
+
+export type NotificationDateGroup = {
+  dateKey: string;
+  label: string;
+  items: NotificationItem[];
+};
+
+export function formatNotificationGroupLabel(dateKey: string, now: Date = new Date()): string {
+  const todayKey = toJakartaDateKey(now);
+  if (dateKey === todayKey) return 'Hari ini';
+  if (dateKey === shiftIsoDateKey(todayKey, -1)) return 'Kemarin';
+  const parsed = new Date(`${dateKey}T12:00:00+07:00`);
+  if (Number.isNaN(parsed.getTime())) return dateKey;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(parsed);
+}
+
+export function groupNotificationsByDate(
+  items: NotificationItem[],
+  now: Date = new Date(),
+): NotificationDateGroup[] {
+  const sorted = [...items].sort((left, right) => {
+    const rightTime = new Date(right.occurred_at).getTime();
+    const leftTime = new Date(left.occurred_at).getTime();
+    const safeRight = Number.isNaN(rightTime) ? 0 : rightTime;
+    const safeLeft = Number.isNaN(leftTime) ? 0 : leftTime;
+    return safeRight - safeLeft;
+  });
+
+  const groups = new Map<string, NotificationItem[]>();
+  for (const item of sorted) {
+    const parsed = new Date(item.occurred_at);
+    const key = Number.isNaN(parsed.getTime()) ? 'other' : toJakartaDateKey(parsed);
+    const existing = groups.get(key);
+    if (existing) {
+      existing.push(item);
+    } else {
+      groups.set(key, [item]);
+    }
+  }
+
+  return Array.from(groups.entries()).map(([dateKey, groupItems]) => ({
+    dateKey,
+    label: dateKey === 'other' ? 'Lainnya' : formatNotificationGroupLabel(dateKey, now),
+    items: groupItems,
+  }));
+}
+
 export function buildNotificationDetailHref(role: NotificationRole, itemId: string): string {
   const basePath = role === 'staff_presensi' ? '/staff/notifikasi/detail' : '/peserta/notifikasi/detail';
   return `${basePath}?id=${encodeURIComponent(itemId)}`;

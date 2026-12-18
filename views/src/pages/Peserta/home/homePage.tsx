@@ -151,9 +151,58 @@ export default function PesertaHomePage() {
     void loadDashboard(month);
   }, [loadDashboard, month]);
 
-  const attendanceRate = useMemo(() => {
-    if (!data || data.summary.totalTerjadwal === 0) return 0;
-    return Math.min(100, Math.round((data.summary.hadir / data.summary.totalTerjadwal) * 100));
+  const cardMetricsSummary = useMemo(() => {
+    const source = data;
+    if (!source) {
+      return { hadir: 0, tidakHadir: 0, izin: 0, attendanceRate: 0 };
+    }
+
+    const todayDate = source.today_date;
+
+    let hadir = 0;
+    let tidakHadir = 0;
+    let izin = 0;
+    let obligatorySessions = 0;
+
+    for (const day of source.days) {
+      if (day.date > todayDate) continue;
+
+      let effectiveStatus = day.status;
+      if (day.date === source.today.work_date) {
+        if (source.today.status === 'Hadir' || source.today.status === 'Hadir (Telat)') {
+          effectiveStatus = 'Hadir';
+        } else if (source.today.status === 'Izin') {
+          effectiveStatus = 'Izin';
+        } else if (source.today.status === 'Tidak Hadir') {
+          effectiveStatus = 'Tidak Hadir';
+        } else if (source.today.status === 'Belum Presensi Pulang') {
+          effectiveStatus = 'Belum Presensi Pulang';
+        } else if (source.today.status === 'Belum Presensi' && source.today.is_open_today) {
+          effectiveStatus = 'Belum Presensi';
+        }
+      }
+
+      if (effectiveStatus === 'Hadir') {
+        hadir += 1;
+        obligatorySessions += 1;
+      } else if (effectiveStatus === 'Tidak Hadir') {
+        tidakHadir += 1;
+        obligatorySessions += 1;
+      } else if (effectiveStatus === 'Izin') {
+        izin += 1;
+        obligatorySessions += 1;
+      } else if (effectiveStatus === 'Belum Presensi' || effectiveStatus === 'Belum Presensi Pulang') {
+        obligatorySessions += 1;
+      }
+    }
+
+    const attendanceRate = hadir === 0 || obligatorySessions === 0
+      ? 0
+      : hadir >= obligatorySessions
+        ? 100
+        : Math.min(100, Math.round((hadir / obligatorySessions) * 100));
+
+    return { hadir, tidakHadir, izin, attendanceRate };
   }, [data]);
 
   const activeShift = data?.today.active_shift ?? null;
@@ -303,10 +352,10 @@ export default function PesertaHomePage() {
   }, [activeShift, data]);
 
   const metrics = [
-    { label: 'Total hadir bulan ini', value: data?.summary.hadir ?? 0, tone: styles.tonePurple, icon: 'check' as const },
-    { label: 'Tingkat kehadiran', value: `${attendanceRate}%`, tone: styles.toneTeal, icon: 'clock' as const },
-    { label: 'Tidak hadir', value: data?.summary.tidakHadir ?? 0, tone: styles.toneRed, icon: 'alert' as const },
-    { label: 'Izin / sakit', value: data?.summary.izin ?? 0, tone: styles.toneGold, icon: 'request' as const },
+    { label: 'Total hadir bulan ini', value: cardMetricsSummary.hadir, tone: styles.tonePurple, icon: 'check' as const },
+    { label: 'Tingkat kehadiran', value: `${cardMetricsSummary.attendanceRate}%`, progress: cardMetricsSummary.attendanceRate, tone: styles.toneTeal, icon: 'clock' as const },
+    { label: 'Tidak hadir', value: cardMetricsSummary.tidakHadir, tone: styles.toneRed, icon: 'alert' as const },
+    { label: 'Izin / sakit', value: cardMetricsSummary.izin, tone: styles.toneGold, icon: 'request' as const },
   ];
 
   return (
@@ -336,7 +385,10 @@ export default function PesertaHomePage() {
 
         <section className={styles.metrics} aria-label="Ringkasan kehadiran">
           {metrics.map((metric) => (
-            <article className={styles.metric} key={metric.label}>
+            <article
+              className={`${styles.metric} ${metric.progress !== undefined ? styles.metricWithProgress : ''}`}
+              key={metric.label}
+            >
               <span className={`${styles.metricIcon} ${metric.tone}`}>
                 <Icon name={metric.icon} />
               </span>
@@ -345,6 +397,18 @@ export default function PesertaHomePage() {
                 <strong className={styles.metricValue}>
                   {typeof metric.value === 'number' ? metric.value.toLocaleString('id-ID') : metric.value}
                 </strong>
+                {metric.progress !== undefined && (
+                  <div
+                    className={styles.metricProgressTrack}
+                    role="progressbar"
+                    aria-label="Progression tingkat kehadiran bulan ini"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={metric.progress}
+                  >
+                    <span className={styles.metricProgressFill} style={{ width: `${metric.progress}%` }} />
+                  </div>
+                )}
               </div>
             </article>
           ))}

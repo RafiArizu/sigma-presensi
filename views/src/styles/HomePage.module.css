@@ -190,6 +190,7 @@
 }
 
 .metricBody {
+  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -207,6 +208,23 @@
   font-size: 1.45rem;
   font-weight: 600;
   line-height: 1.15;
+}
+
+.metricProgressTrack {
+  width: 100%;
+  height: 6px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #d6e4f2;
+}
+
+.metricProgressFill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #4dc4b6;
+  transition: width 240ms ease;
 }
 
 .metricIcon {
@@ -609,8 +627,21 @@
     padding: 12px;
   }
 
+  .metricWithProgress {
+    grid-template-areas:
+      'icon value'
+      'label label'
+      'progress progress';
+  }
+
   .metricBody {
     display: contents;
+  }
+
+  .metricProgressTrack {
+    grid-area: progress;
+    height: 5px;
+    margin-top: 0;
   }
 
   .metricIcon {

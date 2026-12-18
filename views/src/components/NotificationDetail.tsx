@@ -92,6 +92,17 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
 
   useEffect(() => {
     void loadDetail();
+
+    const handleRefresh = () => {
+      void loadDetail();
+    };
+    window.addEventListener('sigma:notifications-refresh', handleRefresh);
+    window.addEventListener('sigma:participant-password-changed', handleRefresh);
+
+    return () => {
+      window.removeEventListener('sigma:notifications-refresh', handleRefresh);
+      window.removeEventListener('sigma:participant-password-changed', handleRefresh);
+    };
   }, [loadDetail]);
 
   const severityClass = item
@@ -106,14 +117,17 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
 
   return (
     <div className={styles.page}>
-      <div className={styles.topBar}>
+      <section className={styles.intro}>
+        <div className={styles.introCopy}>
+          <h1 className={styles.introTitle}>Detail notifikasi</h1>
+        </div>
         <a className={styles.backButton} href={listHref}>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M19 12H5m6-6-6 6 6 6" />
           </svg>
           <span>Kembali ke notifikasi</span>
         </a>
-      </div>
+      </section>
 
       {error && (
         <div className={styles.feedbackError} role="alert">
@@ -129,7 +143,7 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
           <span className={`${styles.stateIcon} ${styles.severityInfo}`} aria-hidden="true">
             <NotificationSeverityIcon severity="info" />
           </span>
-          <h1 className={styles.stateTitle}>Memuat detail notifikasi...</h1>
+          <h2 className={styles.stateTitle}>Memuat detail notifikasi...</h2>
           <p className={styles.stateCopy}>Mengambil informasi terbaru dari sistem.</p>
         </section>
       ) : !item ? (
@@ -137,7 +151,7 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
           <span className={`${styles.stateIcon} ${styles.severityInfo}`} aria-hidden="true">
             <NotificationSeverityIcon severity="info" />
           </span>
-          <h1 className={styles.stateTitle}>Notifikasi tidak tersedia</h1>
+          <h2 className={styles.stateTitle}>Notifikasi tidak tersedia</h2>
           <p className={styles.stateCopy}>
             Notifikasi ini mungkin sudah selesai ditindaklanjuti atau tautan detail tidak ditemukan.
           </p>
@@ -165,13 +179,13 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
                 <span className={styles.readBadge}>Sudah dibaca</span>
               </div>
 
-              <h1
+              <h2
                 className={`${styles.title} ${
                   item.id === 'peserta:default-password-reminder' ? styles.titleDanger : ''
                 }`}
               >
                 {item.title}
-              </h1>
+              </h2>
 
               <time className={styles.timestamp} dateTime={item.occurred_at}>
                 {formatNotificationTime(item.occurred_at, true)}
