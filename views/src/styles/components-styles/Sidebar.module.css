@@ -234,6 +234,18 @@
   filter: brightness(1.08);
 }
 
+.navLinkActive .navIcon:hover .navIconSvg,
+.accountLinkActive .navIcon:hover .navIconSvg {
+  transform: translateY(-2px) scale(1.16);
+  filter: none;
+}
+
+.navLinkActive .navIcon:hover .navIconImage,
+.accountLinkActive .navIcon:hover .navIconImage {
+  transform: translateY(-2px) scale(1.16);
+  filter: brightness(0) saturate(100%) invert(24%) sepia(56%) saturate(1589%) hue-rotate(199deg) brightness(86%) contrast(102%);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .navLink > span:not(.navIcon),
   .accountLink > span:not(.navIcon),
@@ -247,7 +259,11 @@
   .accountLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
   .accountLink:focus-visible > span:not(.navIcon),
   .navIcon:hover .navIconSvg,
-  .navIcon:hover .navIconImage {
+  .navIcon:hover .navIconImage,
+  .navLinkActive .navIcon:hover .navIconSvg,
+  .accountLinkActive .navIcon:hover .navIconSvg,
+  .navLinkActive .navIcon:hover .navIconImage,
+  .accountLinkActive .navIcon:hover .navIconImage {
     transform: none;
   }
 }
