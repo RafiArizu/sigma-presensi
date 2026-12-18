@@ -34,13 +34,28 @@ type ProfilePayload = {
 function formatDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00+07:00`);
   if (Number.isNaN(date.getTime())) return isoDate;
-  return new Intl.DateTimeFormat('id-ID', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Jakarta' }).format(date);
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Jakarta',
+  }).format(date);
 }
 
 function EyeIcon({ visible }: { visible: boolean }) {
   if (visible) {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.9"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
         <path d="M17.94 17.94A10.94 10.94 0 0 1 12 20c-6.2 0-9.6-5.2-10.5-8 .4-1.3 1.4-3 3-4.6" />
         <path d="M9.9 4.24A10.6 10.6 0 0 1 12 4c6.2 0 9.6 5.2 10.5 8a11.3 11.3 0 0 1-2.46 4" />
         <path d="M14.12 14.12a3 3 0 0 1-4.24-4.24" />
@@ -49,7 +64,17 @@ function EyeIcon({ visible }: { visible: boolean }) {
     );
   }
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
       <path d="M1.5 12S5 5 12 5s10.5 7 10.5 7-3.5 7-10.5 7S1.5 12 1.5 12z" />
       <circle cx="12" cy="12" r="3" />
     </svg>
@@ -271,6 +296,7 @@ export default function PesertaProfilePage() {
   }
 
   const profile = data?.profile;
+  const isInitialLoading = loading && !profile;
   const isUsingDefaultPassword = profile?.password_changed === false;
   const hasNewPasswordInput = newPassword.length > 0;
   const isNewPasswordMinLength = newPassword.length >= 8;
@@ -296,15 +322,34 @@ export default function PesertaProfilePage() {
     : '-';
 
   return (
-    <UsersPageShell role="peserta" eyebrow="PESERTA" title="Profil Peserta" description="Informasi akun, penempatan, dan penggantian password peserta.">
+    <UsersPageShell
+      role="peserta"
+      eyebrow="PESERTA"
+      title="Profil Peserta"
+      description="Informasi akun, penempatan, dan penggantian password peserta."
+    >
       <div className={styles.page}>
         <section className={styles.intro}>
           <div className={styles.introCopy}>
-            <h1 className={styles.introTitle}>Profil saya</h1>
+            <h1 className={styles.introTitle}>Profil Saya</h1>
           </div>
           {profile && (
-            <span className={`${styles.statusPill} ${profile.placement_status === 'Aktif' ? styles.statusActive : styles.statusMuted}`}>
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <span
+              className={`${styles.statusPill} ${
+                profile.placement_status === 'Aktif' ? styles.statusActive : styles.statusMuted
+              }`}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
                 <circle cx="12" cy="12" r="9" />
                 <path d="m8.8 12.2 2.2 2.2 4.3-4.6" />
               </svg>
@@ -314,180 +359,265 @@ export default function PesertaProfilePage() {
         </section>
 
         <section className={styles.metrics} aria-label="Ringkasan penempatan">
-          <article className={styles.metric}>
-            <span className={`${styles.metricIcon} ${styles.toneTeal}`} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M3 9 12 4l9 5-9 5-9-5Z" />
-                <path d="M6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
-              </svg>
-            </span>
-            <div className={styles.metricBody}>
-              <span className={styles.metricLabel}>{profile?.jenis_institut_pendidikan ?? 'Institut'}</span>
-              <strong className={styles.metricValue}>{profile?.nama_institut_pendidikan ?? '-'}</strong>
-            </div>
-          </article>
-
-          <article className={styles.metric}>
-            <span className={`${styles.metricIcon} ${styles.toneGold}`} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <rect x="3" y="5" width="18" height="16" rx="2" />
-                <line x1="16" y1="3" x2="16" y2="7" />
-                <line x1="8" y1="3" x2="8" y2="7" />
-                <line x1="3" y1="10" x2="21" y2="10" />
-              </svg>
-            </span>
-            <div className={styles.metricBody}>
-              <span className={styles.metricLabel}>Periode penempatan</span>
-              <strong className={styles.metricValue}>
-                {profile ? `${formatDate(profile.mulai_prakerin)} – ${formatDate(profile.selesai_prakerin)}` : '-'}
-              </strong>
-            </div>
-          </article>
-
-          <article className={styles.metric}>
-            <span className={`${styles.metricIcon} ${styles.toneNavy}`} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="12" cy="12" r="9" />
-                <polyline points="12 7 12 12 15 14" />
-              </svg>
-            </span>
-            <div className={styles.metricBody}>
-              <span className={styles.metricLabel}>Shift aktif</span>
-              <strong className={styles.metricValue}>{shiftSummary}</strong>
-            </div>
-          </article>
-        </section>
-
-        {error && <p className={styles.feedbackError} role="alert">{error}</p>}
-
-        <section className={styles.contentGrid}>
-          <article className={styles.card}>
-            <div className={styles.cardHeading}>
-              <div className={styles.cardHeadingMain}>
-                <span className={styles.cardBadgeIcon} aria-hidden="true">
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                    <rect x="3" y="4" width="18" height="16" rx="2" />
-                    <circle cx="9" cy="10.5" r="2" />
-                    <path d="M6.5 16a3.5 3.5 0 0 1 5 0" />
-                    <line x1="14" y1="10" x2="18.5" y2="10" />
-                    <line x1="14" y1="14" x2="17.5" y2="14" />
+          {isInitialLoading ? (
+            [0, 1, 2].map((index) => (
+              <div key={index} className={styles.metric} aria-hidden="true">
+                <span className={`${styles.skeleton} ${styles.skeletonIcon}`} />
+                <div className={styles.metricBody}>
+                  <span className={`${styles.skeleton} ${styles.skeletonLabel}`} />
+                  <span className={`${styles.skeleton} ${styles.skeletonValue}`} />
+                </div>
+              </div>
+            ))
+          ) : (
+            <>
+              <article className={styles.metric}>
+                <span className={`${styles.metricIcon} ${styles.toneTeal}`} aria-hidden="true">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <path d="M3 9 12 4l9 5-9 5-9-5Z" />
+                    <path d="M6 11v5c0 1.7 2.7 3 6 3s6-1.3 6-3v-5" />
                   </svg>
                 </span>
-                <div className={styles.cardTitleGroup}>
-                  <h2 className={styles.cardTitle}>Detail &amp; kontak</h2>
-                  <p className={`${styles.cardSubtitle} ${styles.hideOnMobile}`}>Informasi akun dan kontak aktif yang terhubung ke sistem.</p>
+                <div className={styles.metricBody}>
+                  <span className={styles.metricLabel}>{profile?.jenis_institut_pendidikan ?? 'Institut'}</span>
+                  <strong className={styles.metricValue}>{profile?.nama_institut_pendidikan ?? '-'}</strong>
+                </div>
+              </article>
+
+              <article className={styles.metric}>
+                <span className={`${styles.metricIcon} ${styles.toneGold}`} aria-hidden="true">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <rect x="3" y="5" width="18" height="16" rx="2" />
+                    <line x1="16" y1="3" x2="16" y2="7" />
+                    <line x1="8" y1="3" x2="8" y2="7" />
+                    <line x1="3" y1="10" x2="21" y2="10" />
+                  </svg>
+                </span>
+                <div className={styles.metricBody}>
+                  <span className={styles.metricLabel}>Periode penempatan</span>
+                  <strong className={styles.metricValue}>
+                    {profile ? `${formatDate(profile.mulai_prakerin)} – ${formatDate(profile.selesai_prakerin)}` : '-'}
+                  </strong>
+                </div>
+              </article>
+
+              <article className={styles.metric}>
+                <span className={`${styles.metricIcon} ${styles.toneNavy}`} aria-hidden="true">
+                  <svg
+                    width="20"
+                    height="20"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.9"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <polyline points="12 7 12 12 15 14" />
+                  </svg>
+                </span>
+                <div className={styles.metricBody}>
+                  <span className={styles.metricLabel}>Shift aktif</span>
+                  <strong className={styles.metricValue}>{shiftSummary}</strong>
+                </div>
+              </article>
+            </>
+          )}
+        </section>
+
+        {error && (
+          <p className={styles.feedbackError} role="alert">
+            {error}
+          </p>
+        )}
+
+        <section className={styles.card} aria-labelledby="profile-detail-heading">
+          <div className={styles.cardHeading}>
+            <h2 id="profile-detail-heading" className={styles.cardTitle}>
+              Detail &amp; Kontak
+            </h2>
+
+            {profile && (
+              <div className={styles.headerActions}>
+                <button type="button" className={styles.primaryButton} onClick={openContactModal}>
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M12 20h9" />
+                    <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+                  </svg>
+                  Ubah Profil
+                </button>
+                <button type="button" className={styles.secondaryButton} onClick={openPasswordModal}>
+                  <svg
+                    width="15"
+                    height="15"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="4" y="11" width="16" height="9" rx="2" />
+                    <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                  </svg>
+                  Ganti Password
+                </button>
+              </div>
+            )}
+          </div>
+
+          {isInitialLoading ? (
+            <div className={styles.skeletonStack} aria-busy="true" aria-label="Memuat detail profil">
+              <div className={styles.detailList}>
+                {[0, 1, 2, 3].map((index) => (
+                  <div key={index} className={styles.detailRow} aria-hidden="true">
+                    <span className={`${styles.skeleton} ${styles.skeletonDetailIcon}`} />
+                    <div className={styles.detailBody}>
+                      <span className={`${styles.skeleton} ${styles.skeletonLabel}`} />
+                      <span className={`${styles.skeleton} ${styles.skeletonValue}`} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <div className={`${styles.skeleton} ${styles.skeletonStrip}`} aria-hidden="true" />
+            </div>
+          ) : profile ? (
+            <>
+              <div className={styles.detailList}>
+                <div className={styles.detailRow}>
+                  <span className={styles.detailIcon} aria-hidden="true">
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="12" cy="8" r="4" />
+                      <path d="M5 20a7 7 0 0 1 14 0" />
+                    </svg>
+                  </span>
+                  <div className={styles.detailBody}>
+                    <small>Nama akun</small>
+                    <strong>{profile.nama_lengkap}</strong>
+                  </div>
+                </div>
+
+                <div className={styles.detailRow}>
+                  <span className={styles.detailIcon} aria-hidden="true">
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <circle cx="12" cy="12" r="4" />
+                      <path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-4 7.5" />
+                    </svg>
+                  </span>
+                  <div className={styles.detailBody}>
+                    <small>Username</small>
+                    <strong>{profile.user_name}</strong>
+                  </div>
+                </div>
+
+                <div className={styles.detailRow}>
+                  <span className={styles.detailIcon} aria-hidden="true">
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <rect x="3" y="5" width="18" height="14" rx="2" />
+                      <polyline points="3 7 12 13 21 7" />
+                    </svg>
+                  </span>
+                  <div className={styles.detailBody}>
+                    <small>Email</small>
+                    <strong>{profile.email}</strong>
+                  </div>
+                </div>
+
+                <div className={styles.detailRow}>
+                  <span className={styles.detailIcon} aria-hidden="true">
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.9"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    >
+                      <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6.1 6.1l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9z" />
+                    </svg>
+                  </span>
+                  <div className={styles.detailBody}>
+                    <small>Nomor telepon aktif</small>
+                    <strong>{profile.no_telp}</strong>
+                  </div>
                 </div>
               </div>
 
-              {profile && (
-                <div className={styles.headerActions}>
-                  <button type="button" className={styles.primaryButton} onClick={openContactModal}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 20h9" />
-                      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-                    </svg>
-                    Ubah profile
-                  </button>
-                  <button type="button" className={styles.secondaryButton} onClick={openPasswordModal}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <rect x="4" y="11" width="16" height="9" rx="2" />
-                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
-                    </svg>
-                    Ganti password
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {profile ? (
-              <>
-                <div className={styles.detailList}>
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailIcon} aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="8" r="4" />
-                        <path d="M5 20a7 7 0 0 1 14 0" />
-                      </svg>
-                    </span>
-                    <div className={styles.detailBody}>
-                      <small>Nama akun</small>
-                      <strong>{profile.nama_lengkap}</strong>
-                    </div>
-                  </div>
-
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailIcon} aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <circle cx="12" cy="12" r="4" />
-                        <path d="M16 12v1.5a2.5 2.5 0 0 0 5 0V12a9 9 0 1 0-4 7.5" />
-                      </svg>
-                    </span>
-                    <div className={styles.detailBody}>
-                      <small>Username</small>
-                      <strong>{profile.user_name}</strong>
-                    </div>
-                  </div>
-
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailIcon} aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <rect x="3" y="5" width="18" height="14" rx="2" />
-                        <polyline points="3 7 12 13 21 7" />
-                      </svg>
-                    </span>
-                    <div className={styles.detailBody}>
-                      <small>Email</small>
-                      <strong>{profile.email}</strong>
-                    </div>
-                  </div>
-
-                  <div className={styles.detailRow}>
-                    <span className={styles.detailIcon} aria-hidden="true">
-                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
-                        <path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8 9.9a16 16 0 0 0 6.1 6.1l1.3-1.3a2 2 0 0 1 2.1-.5c.9.3 1.8.6 2.8.7A2 2 0 0 1 22 16.9z" />
-                      </svg>
-                    </span>
-                    <div className={styles.detailBody}>
-                      <small>Nomor telepon aktif</small>
-                      <strong>{profile.no_telp}</strong>
-                    </div>
-                  </div>
-                </div>
-
-                <div
-                  className={`${styles.securityStrip} ${
-                    isUsingDefaultPassword ? styles.securityStripWarning : styles.securityStripSafe
-                  }`}
-                >
-                  <div className={styles.securityStripMain}>
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                      <path d="M12 3 4 7v5c0 5 3.4 8.5 8 9 4.6-.5 8-4 8-9V7l-8-4Z" />
-                      {isUsingDefaultPassword ? (
-                        <>
-                          <line x1="12" y1="9" x2="12" y2="13" />
-                          <circle cx="12" cy="16" r="0.6" fill="currentColor" />
-                        </>
-                      ) : (
-                        <path d="m9 12 2 2 4-4" />
-                      )}
-                    </svg>
-                    <span>
-                      {isUsingDefaultPassword
-                        ? 'Password akun masih menggunakan password default sistem. Segera perbarui melalui tombol Ganti password.'
-                        : 'Keamanan akun aktif. Password pribadi sudah diperbarui dari default sistem.'}
-                    </span>
-                  </div>
-                  <span className={styles.securityStripBadge}>
-                    {isUsingDefaultPassword ? 'Perlu ganti password' : 'Password aman'}
-                  </span>
-                </div>
-              </>
-            ) : (
-              <p className={styles.emptyState}>
-                {loading ? 'Memuat data profil...' : 'Data profil belum tersedia.'}
-              </p>
-            )}
-          </article>
+              <div
+                className={`${styles.securityStrip} ${
+                  isUsingDefaultPassword ? styles.securityStripWarning : styles.securityStripSafe
+                }`}
+              >
+                <span className={styles.securityDot} aria-hidden="true" />
+                <span>
+                  {isUsingDefaultPassword
+                    ? 'Password masih menggunakan bawaan sistem. Segera perbarui melalui tombol Ganti Password.'
+                    : 'Password pribadi sudah diperbarui dari bawaan sistem.'}
+                </span>
+              </div>
+            </>
+          ) : (
+            <p className={styles.emptyState}>Data profil belum tersedia.</p>
+          )}
         </section>
       </div>
 
@@ -510,8 +640,8 @@ export default function PesertaProfilePage() {
             >
               <div className="staff-participant-modal-heading">
                 <div>
-                  <span className="admin-kicker">UBAH PROFILE</span>
-                  <h2 id="participant-contact-modal-title">Ubah profile peserta</h2>
+                  <span className="admin-kicker">UBAH PROFIL</span>
+                  <h2 id="participant-contact-modal-title">Ubah profil peserta</h2>
                 </div>
                 <button
                   type="button"
@@ -598,6 +728,7 @@ export default function PesertaProfilePage() {
           </BlueScrollArea>
         </div>
       )}
+
       {passwordModalOpen && profile && (
         <div
           className="user-create-modal-backdrop"
@@ -785,6 +916,7 @@ export default function PesertaProfilePage() {
           </BlueScrollArea>
         </div>
       )}
+
       {feedbackPopup && (
         <LocationFeedback
           message={feedbackPopup.message}

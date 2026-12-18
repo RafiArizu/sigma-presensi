@@ -22,9 +22,43 @@
   font-family: Poppins, 'Plus Jakarta Sans', sans-serif;
 }
 
-.sidebar > * {
+.sidebar > :not(.activeIndicator) {
   position: relative;
+  z-index: 2;
+}
+
+.activeIndicator {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 16px;
   z-index: 1;
+  height: 48px;
+  border-radius: 999px 0 0 999px;
+  background: var(--sigma-background);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform, height;
+}
+
+.activeIndicator::before,
+.activeIndicator::after {
+  position: absolute;
+  right: 0;
+  width: 20px;
+  height: 20px;
+  content: '';
+  pointer-events: none;
+}
+
+.activeIndicator::before {
+  top: -20px;
+  background: radial-gradient(circle at 0 0, transparent 19.5px, var(--sigma-background) 20px);
+}
+
+.activeIndicator::after {
+  bottom: -20px;
+  background: radial-gradient(circle at 0 100%, transparent 19.5px, var(--sigma-background) 20px);
 }
 
 .brand {
@@ -134,7 +168,7 @@
 .accountLink > span:not(.navIcon) {
   display: inline-block;
   transform-origin: left center;
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), color 160ms ease;
+  transition: color 160ms ease;
 }
 
 .navLink:hover,
@@ -150,11 +184,10 @@
   outline-offset: -3px;
 }
 
-.navLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+.navLink:hover > span:not(.navIcon),
 .navLink:focus-visible > span:not(.navIcon),
-.accountLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+.accountLink:hover > span:not(.navIcon),
 .accountLink:focus-visible > span:not(.navIcon) {
-  transform: translateY(-2px) scale(1.06);
   color: #ffffff;
 }
 
@@ -162,13 +195,13 @@
 .navLinkActive:hover,
 .navLinkActive:focus-visible {
   z-index: 2;
-  background: var(--sigma-background);
+  background: transparent;
   color: var(--sigma-navy);
 }
 
-.navLinkActive:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+.navLinkActive:hover > span:not(.navIcon),
 .navLinkActive:focus-visible > span:not(.navIcon),
-.accountLinkActive:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
+.accountLinkActive:hover > span:not(.navIcon),
 .accountLinkActive:focus-visible > span:not(.navIcon) {
   color: var(--sigma-navy);
 }
@@ -178,19 +211,14 @@
 .navLinkActive:focus-visible::before,
 .accountLinkActive::before,
 .accountLinkActive:hover::before,
-.accountLinkActive:focus-visible::before {
-  background: radial-gradient(circle at 0 0, transparent 19.5px, var(--sigma-background) 20px);
-  opacity: 1;
-}
-
+.accountLinkActive:focus-visible::before,
 .navLinkActive::after,
 .navLinkActive:hover::after,
 .navLinkActive:focus-visible::after,
 .accountLinkActive::after,
 .accountLinkActive:hover::after,
 .accountLinkActive:focus-visible::after {
-  background: radial-gradient(circle at 0 100%, transparent 19.5px, var(--sigma-background) 20px);
-  opacity: 1;
+  opacity: 0;
 }
 
 .navIcon {
@@ -201,6 +229,7 @@
   flex: 0 0 24px;
   place-items: center;
   color: currentColor;
+  will-change: transform;
 }
 
 .navLinkActive .navIcon,
@@ -217,7 +246,7 @@
   display: block;
   width: 18px;
   height: 18px;
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease;
+  transition: filter 160ms ease;
 }
 
 .navIconImage {
@@ -225,24 +254,23 @@
   width: 22px;
   height: 22px;
   object-fit: contain;
-  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 160ms ease;
+  transition: filter 160ms ease;
 }
 
-.navIcon:hover .navIconSvg,
-.navIcon:hover .navIconImage {
-  transform: translateY(-2px) scale(1.16);
+.navLink:hover .navIconSvg,
+.navLink:hover .navIconImage,
+.accountLink:hover .navIconSvg,
+.accountLink:hover .navIconImage {
   filter: brightness(1.08);
 }
 
-.navLinkActive .navIcon:hover .navIconSvg,
-.accountLinkActive .navIcon:hover .navIconSvg {
-  transform: translateY(-2px) scale(1.16);
+.navLinkActive:hover .navIconSvg,
+.accountLinkActive:hover .navIconSvg {
   filter: none;
 }
 
-.navLinkActive .navIcon:hover .navIconImage,
-.accountLinkActive .navIcon:hover .navIconImage {
-  transform: translateY(-2px) scale(1.16);
+.navLinkActive:hover .navIconImage,
+.accountLinkActive:hover .navIconImage {
   filter: brightness(0) saturate(100%) invert(24%) sepia(56%) saturate(1589%) hue-rotate(199deg) brightness(86%) contrast(102%);
 }
 
@@ -252,19 +280,6 @@
   .navIconSvg,
   .navIconImage {
     transition: none;
-  }
-
-  .navLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
-  .navLink:focus-visible > span:not(.navIcon),
-  .accountLink:not(:has(.navIcon:hover)):hover > span:not(.navIcon),
-  .accountLink:focus-visible > span:not(.navIcon),
-  .navIcon:hover .navIconSvg,
-  .navIcon:hover .navIconImage,
-  .navLinkActive .navIcon:hover .navIconSvg,
-  .accountLinkActive .navIcon:hover .navIconSvg,
-  .navLinkActive .navIcon:hover .navIconImage,
-  .accountLinkActive .navIcon:hover .navIconImage {
-    transform: none;
   }
 }
 
@@ -287,7 +302,7 @@
 .accountLinkActive:hover,
 .accountLinkActive:focus-visible {
   z-index: 2;
-  background: var(--sigma-background);
+  background: transparent;
   color: var(--sigma-navy);
 }
 
@@ -309,7 +324,6 @@
     border-bottom-left-radius: 0;
     clip-path: none;
     transform: translateX(-105%);
-    transition: transform 180ms ease;
   }
 
   .sidebarOpen {
@@ -448,7 +462,21 @@
     box-shadow: 0 10px 26px rgba(36, 78, 150, 0.14);
   }
 
+  .mobileActivePill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 0;
+    border-radius: 11px;
+    background: #dce8f8;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, width;
+  }
+
   .mobileNavLink {
+    position: relative;
+    z-index: 1;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -463,6 +491,7 @@
     letter-spacing: 0.02em;
     text-align: center;
     text-decoration: none;
+    transition: color 160ms ease;
   }
 
   .mobileNavLink span {
@@ -478,7 +507,7 @@
   }
 
   .mobileNavLinkActive {
-    background: #dce8f8;
+    background: transparent;
     color: var(--sigma-navy);
     font-weight: 700;
   }

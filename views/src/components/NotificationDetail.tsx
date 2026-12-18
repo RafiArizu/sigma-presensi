@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   NOTIFICATION_CATEGORY_LABELS,
-  NOTIFICATION_SEVERITY_LABELS,
   fetchNotificationsFeed,
   formatNotificationTime,
   markSingleNotificationAsRead,
@@ -119,10 +118,10 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
     <div className={styles.page}>
       <section className={styles.intro}>
         <div className={styles.introCopy}>
-          <h1 className={styles.introTitle}>Detail notifikasi</h1>
+          <h1 className={styles.introTitle}>Detail Notifikasi</h1>
         </div>
         <a className={styles.backButton} href={listHref}>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M19 12H5m6-6-6 6 6 6" />
           </svg>
           <span>Kembali ke notifikasi</span>
@@ -139,12 +138,15 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
       )}
 
       {loading && !item ? (
-        <section className={styles.stateCard} role="status">
-          <span className={`${styles.stateIcon} ${styles.severityInfo}`} aria-hidden="true">
-            <NotificationSeverityIcon severity="info" />
-          </span>
-          <h2 className={styles.stateTitle}>Memuat detail notifikasi...</h2>
-          <p className={styles.stateCopy}>Mengambil informasi terbaru dari sistem.</p>
+        <section className={styles.loadingCard} role="status" aria-live="polite" aria-busy="true">
+          <div className={styles.loadingHeader}>
+            <span className={styles.loadingSpinner} aria-hidden="true" />
+            <div className={styles.loadingCopy}>
+              <strong>Memuat detail notifikasi...</strong>
+              <span>Mengambil informasi terbaru dari sistem.</span>
+            </div>
+          </div>
+          <span className={`${styles.skeletonBox} ${styles.skeletonBody}`} aria-hidden="true" />
         </section>
       ) : !item ? (
         <section className={styles.stateCard}>
@@ -194,42 +196,19 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
           </header>
 
           <section className={styles.messageBox} aria-label="Isi detail notifikasi">
-            <span className={styles.sectionKicker}>DETAIL INFORMASI</span>
             <p className={styles.messageText}>{item.message}</p>
           </section>
 
-          <section className={styles.metaGrid} aria-label="Metadata notifikasi">
-            <div className={styles.metaItem}>
-              <small>Kategori</small>
-              <strong>{NOTIFICATION_CATEGORY_LABELS[item.category]}</strong>
-            </div>
-            <div className={styles.metaItem}>
-              <small>Tingkat</small>
-              <strong>{NOTIFICATION_SEVERITY_LABELS[item.severity]}</strong>
-            </div>
-            <div className={styles.metaItem}>
-              <small>Waktu tercatat</small>
-              <strong>{formatNotificationTime(item.occurred_at)}</strong>
-            </div>
-            <div className={styles.metaItem}>
-              <small>Status baca</small>
-              <strong>Sudah dibaca</strong>
-            </div>
-          </section>
-
-          <footer className={styles.actions}>
-            {item.action_href && item.action_label && (
+          {item.action_href && item.action_label && (
+            <footer className={styles.actions}>
               <a className={styles.primaryButton} href={item.action_href}>
                 <span>{item.action_label}</span>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M5 12h14m-6-6 6 6-6 6" />
                 </svg>
               </a>
-            )}
-            <a className={styles.secondaryButton} href={listHref}>
-              Kembali ke daftar
-            </a>
-          </footer>
+            </footer>
+          )}
         </article>
       )}
     </div>
