@@ -349,18 +349,29 @@
 }
 
 .monthNavigatorComfortable {
-  min-height: 48px;
+  min-height: 44px;
+  border: 0;
   border-radius: 10px;
+  background: #ffffff;
+}
+
+.monthNavigatorComfortable .monthPickerWrap {
+  border-inline: 0;
 }
 
 .monthNavigatorComfortable .monthDisplayButton {
-  min-height: 46px;
-  padding: 10px 14px;
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: .8rem;
+  font-weight: 600;
+  letter-spacing: .01em;
 }
 
 .monthNavigatorComfortable .navButton {
-  min-height: 46px;
-  padding: 8px 12px;
+  min-height: 44px;
+  padding: 0 12px;
+  font-size: 1.15rem;
+  font-weight: 600;
 }
 
 .monthPickerWrap {
@@ -555,14 +566,14 @@
 
 .cleanCalendarWrap {
   display: grid;
-  gap: 16px;
+  gap: 12px;
   width: 100%;
   min-width: 0;
 }
 
 .cleanGrid {
   display: grid;
-  gap: 8px;
+  gap: 6px;
   width: 100%;
   min-width: 0;
 }
@@ -574,22 +585,22 @@
 }
 
 .cleanWeekdayCell {
-  padding: 4px 0 8px;
+  padding: 2px 0 6px;
   color: #4b5c78;
-  font-size: .68rem;
+  font-size: .72rem;
   font-weight: 600;
-  letter-spacing: .04em;
+  letter-spacing: .02em;
   text-align: center;
 }
 
 .cleanDaysGrid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: 6px 4px;
+  gap: 4px 2px;
 }
 
 .cleanEmptySlot {
-  min-height: 56px;
+  min-height: 54px;
 }
 
 .cleanDayCell {
@@ -599,26 +610,24 @@
   justify-content: flex-start;
   gap: 4px;
   min-width: 0;
-  min-height: 56px;
+  min-height: 54px;
   padding: 6px 2px;
-  border: 1px solid transparent;
-  border-radius: 12px;
+  border: 0;
+  border-radius: 10px;
   background: transparent;
   color: var(--sigma-navy);
   font: inherit;
   cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
+  transition: background-color 140ms ease, transform 120ms ease;
 }
 
 .cleanDayCell:hover {
-  background: rgba(255, 255, 255, .55);
-  border-color: transparent;
+  background: rgba(227, 235, 246, .65);
 }
 
 .cleanDayCellSelected,
 .cleanDayCellSelected:hover {
-  background: rgba(255, 255, 255, .9);
-  border-color: transparent;
+  background: #e3ebf6;
   box-shadow: none;
 }
 
@@ -627,10 +636,10 @@
   width: 34px;
   height: 34px;
   place-items: center;
-  border: 1.5px solid transparent;
+  border: 1px solid transparent;
   border-radius: 999px;
   color: var(--sigma-navy);
-  font-size: .8rem;
+  font-size: .82rem;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -675,10 +684,10 @@
 .cleanDayCaption {
   max-width: 100%;
   overflow: hidden;
-  font-size: .6rem;
-  font-weight: 600;
+  font-size: .62rem;
+  font-weight: 500;
   letter-spacing: .01em;
-  line-height: 1.1;
+  line-height: 1.15;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -708,8 +717,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  padding-top: 12px;
-  border-top: 1px solid #d6e2f2;
+  padding-top: 8px;
+  border-top: 0;
 }
 
 .cleanLegendItem {
@@ -1406,28 +1415,94 @@
     font-variant-numeric: tabular-nums;
     overflow-wrap: anywhere;
   }
+  .monthNavigatorComfortable {
+    min-height: 44px;
+    border: 0;
+    border-radius: 10px;
+    background: #ffffff;
+  }
+
+  .monthNavigatorComfortable .monthPickerWrap {
+    border-inline: 0;
+  }
+
+  .monthNavigatorComfortable .monthDisplayButton {
+    min-height: 44px;
+    padding: 6px 8px;
+    font-size: .8rem;
+    font-weight: 600;
+    letter-spacing: .01em;
+  }
+
+  .monthNavigatorComfortable .navButton {
+    min-height: 44px;
+    min-width: 40px;
+    padding: 0;
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+
+  .cleanCalendarWrap {
+    gap: 10px;
+  }
+
+  .cleanGrid {
+    gap: 4px;
+  }
+
+  .cleanWeekdayCell {
+    padding: 2px 0 4px;
+    font-size: .7rem;
+    font-weight: 600;
+    letter-spacing: .02em;
+  }
+
   .cleanDaysGrid {
-    gap: 4px 2px;
+    gap: 2px 0;
   }
 
   .cleanEmptySlot,
   .cleanDayCell {
-    min-height: 48px;
+    min-height: 50px;
     padding: 4px 1px;
+    gap: 3px;
+    border: 0;
+    border-radius: 10px;
+  }
+
+  .cleanDayCellSelected,
+  .cleanDayCellSelected:hover {
+    background: #e3ebf6;
   }
 
   .cleanDayCircle {
-    width: 30px;
-    height: 30px;
-    font-size: .76rem;
+    width: 32px;
+    height: 32px;
+    border-width: 1px;
+    font-size: .8rem;
+    font-weight: 600;
+  }
+
+  .cleanDayCircleToday {
+    font-weight: 700;
   }
 
   .cleanDayCaption {
-    font-size: .56rem;
+    font-size: .6rem;
+    font-weight: 500;
+    letter-spacing: .01em;
+    line-height: 1.15;
   }
 
   .cleanLegend {
     gap: 6px 12px;
+    padding-top: 8px;
+    border-top: 0;
+  }
+
+  .cleanLegendItem {
+    font-size: .7rem;
+    font-weight: 500;
   }
 }
 

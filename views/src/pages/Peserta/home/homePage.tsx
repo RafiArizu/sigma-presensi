@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import gsap from 'gsap';
 import AttendanceCalendarBoard, {
   CALENDAR_STATUS_STYLE_MAP,
   MonthNavigatorField,
@@ -10,7 +11,9 @@ import AttendanceCalendarBoard, {
   type SharedCalendarDayRecord,
   type SharedCalendarSummary,
 } from '../../../components/AttendanceCalendarBoard';
+import BlueScrollArea from '../../../components/BlueScrollArea';
 import UsersPageShell from '../../../components/usersPageShell';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
 import calendarStyles from '../../../styles/components-styles/AttendanceCalendarCard.module.css';
 import styles from '../../../styles/HomePage.module.css';
 import { formatLateDurationHms } from '../../../utils/lateDuration';
@@ -106,8 +109,57 @@ type StatusReminderConfig = {
 };
 
 const ISO_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const RECAP_INITIAL_LIMIT = 8;
-const RECAP_PAGE_STEP = 10;
+const RECAP_MAX_VISIBLE_CARDS = 5;
+const HOME_ANIMATION_DURATION = 0.55;
+
+function useRecapMaxCardsStyle(
+  contentRef: RefObject<HTMLDivElement | null>,
+  rowCount: number,
+  maxCards = RECAP_MAX_VISIBLE_CARDS,
+  enabled = true,
+): CSSProperties | undefined {
+  const [maxHeight, setMaxHeight] = useState<number | null>(null);
+
+  useEffect(() => {
+    if (!enabled || rowCount <= maxCards) {
+      setMaxHeight(null);
+      return undefined;
+    }
+
+    const contentEl = contentRef.current;
+    if (!contentEl) return undefined;
+
+    const measure = () => {
+      const rows = Array.from(contentEl.querySelectorAll<HTMLElement>('[data-recap-row]'));
+      if (rows.length <= maxCards) {
+        setMaxHeight(null);
+        return;
+      }
+      const top = contentEl.getBoundingClientRect().top;
+      const lastVisibleRow = rows[maxCards - 1];
+      const nextHeight = Math.ceil(lastVisibleRow.getBoundingClientRect().bottom - top + 2);
+      if (nextHeight <= 0) {
+        setMaxHeight(null);
+        return;
+      }
+      setMaxHeight((current) => (current === nextHeight ? current : nextHeight));
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(measure);
+    observer.observe(contentEl);
+    return () => observer.disconnect();
+  }, [contentRef, enabled, maxCards, rowCount]);
+
+  if (!enabled || rowCount <= maxCards) {
+    return { '--recap-max-height': 'none' } as CSSProperties;
+  }
+  if (maxHeight !== null) {
+    return { '--recap-max-height': `${maxHeight}px` } as CSSProperties;
+  }
+  return undefined;
+}
 
 function formatDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00+07:00`);
@@ -315,7 +367,51 @@ function leaveStatusLabel(status: LeaveItem['status']): string {
   return 'Menunggu';
 }
 
-function buildStatusReminder(data: DashboardResponse | null): StatusReminderConfig {
+function resolveLiveCheckInState(
+  today: DashboardResponse['today'],
+  fetchedAtMs: number | null,
+  nowMs: number,
+): { isClosed: boolean; lateSeconds: number } {
+  const activeShift = today.active_shift ?? null;
+  if (today.status !== 'Belum Presensi' || !today.is_open_today || !activeShift) {
+    return { isClosed: false, lateSeconds: 0 };
+  }
+  if (today.check_in_window_status === 'closed') {
+    return { isClosed: true, lateSeconds: 0 };
+  }
+
+  const normalizedStart = activeShift.start_shift.length === 5
+    ? `${activeShift.start_shift}:00`
+    : activeShift.start_shift.slice(0, 8);
+  const normalizedEnd = activeShift.end_shift.length === 5
+    ? `${activeShift.end_shift}:00`
+    : activeShift.end_shift.slice(0, 8);
+  const startMs = new Date(`${today.work_date}T${normalizedStart}+07:00`).getTime();
+  const endMs = new Date(`${today.work_date}T${normalizedEnd}+07:00`).getTime();
+  const deadlineMs = startMs + activeShift.late_tolerance_minutes * 60_000;
+
+  if (!Number.isNaN(endMs) && nowMs >= endMs) {
+    return { isClosed: true, lateSeconds: 0 };
+  }
+
+  const serverLateSeconds = Math.max(0, Math.floor(Number(today.current_late_seconds ?? 0)));
+  if (serverLateSeconds > 0 && fetchedAtMs !== null) {
+    const elapsedSeconds = Math.max(0, Math.floor((nowMs - fetchedAtMs) / 1000));
+    return { isClosed: false, lateSeconds: serverLateSeconds + elapsedSeconds };
+  }
+
+  if (!Number.isNaN(deadlineMs) && nowMs > deadlineMs) {
+    return { isClosed: false, lateSeconds: Math.max(1, Math.floor((nowMs - startMs) / 1000)) };
+  }
+
+  return { isClosed: false, lateSeconds: 0 };
+}
+
+function buildStatusReminder(
+  data: DashboardResponse | null,
+  fetchedAtMs: number | null,
+  nowMs: number,
+): StatusReminderConfig {
   if (!data) {
     return {
       toneClass: styles.alertToneMuted,
@@ -343,17 +439,20 @@ function buildStatusReminder(data: DashboardResponse | null): StatusReminderConf
   }
 
   if (today.status === 'Belum Presensi' && today.is_open_today && activeShift) {
+    const liveState = resolveLiveCheckInState(today, fetchedAtMs, nowMs);
+
+    if (today.check_in_window_status === 'closed' || liveState.isClosed) {
+      const endTime = `${activeShift.end_shift.slice(0, 5)} WIB`;
+      return {
+        toneClass: styles.alertToneDanger,
+        ctaClass: styles.alertLinkDanger,
+        href: '/peserta/jadwal',
+        summary: `Kehadiran masuk ditutup · Shift ${activeShift.nama_shift} berakhir ${endTime}`,
+        ctaLabel: 'Lihat jadwal',
+      };
+    }
+
     if (today.check_in_window_open === false) {
-      if (today.check_in_window_status === 'closed') {
-        const endTime = `${activeShift.end_shift.slice(0, 5)} WIB`;
-        return {
-          toneClass: styles.alertToneDanger,
-          ctaClass: styles.alertLinkDanger,
-          href: '/peserta/jadwal',
-          summary: `Kehadiran masuk ditutup · Shift ${activeShift.nama_shift} berakhir ${endTime}`,
-          ctaLabel: 'Lihat jadwal',
-        };
-      }
       const openTime = activeShift.check_in_open_time
         ? `${activeShift.check_in_open_time.slice(0, 5)} WIB`
         : `${activeShift.start_shift.slice(0, 5)} WIB`;
@@ -366,13 +465,14 @@ function buildStatusReminder(data: DashboardResponse | null): StatusReminderConf
       };
     }
 
-    const isLateNow = Number(today.current_late_seconds ?? 0) > 0 || Number(today.current_late_minutes ?? 0) > 0;
-    if (isLateNow) {
-      const lateLabel = formatLateDurationText(
-        today.current_late_seconds,
-        today.current_late_minutes,
-        today.current_late_duration_label,
-      );
+    if (liveState.lateSeconds > 0 || Number(today.current_late_minutes ?? 0) > 0) {
+      const lateLabel = liveState.lateSeconds > 0
+        ? formatLateDurationHms(liveState.lateSeconds)
+        : formatLateDurationText(
+          today.current_late_seconds,
+          today.current_late_minutes,
+          today.current_late_duration_label,
+        );
       return {
         toneClass: styles.alertToneDanger,
         ctaClass: styles.alertLinkDanger,
@@ -504,9 +604,15 @@ export default function PesertaHomePage() {
   const [fullRecapError, setFullRecapError] = useState('');
   const [recapStatusFilter, setRecapStatusFilter] = useState<RecapStatusFilter>('all');
   const [recapMonthFilter, setRecapMonthFilter] = useState<string | null>(null);
-  const [recapVisibleCount, setRecapVisibleCount] = useState(RECAP_INITIAL_LIMIT);
+  const [liveNowMs, setLiveNowMs] = useState(() => Date.now());
+  const [fetchedAtMs, setFetchedAtMs] = useState<number | null>(null);
   const monthlyCacheRef = useRef<Map<string, DashboardResponse>>(new Map());
   const recapRequestIdRef = useRef(0);
+  const recapContentRef = useRef<HTMLDivElement | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const hasPlayedEntranceRef = useRef(false);
+  const previousWorkspaceKeyRef = useRef('');
+  const previousSelectedDateRef = useRef('');
 
   const placementKey = data
     ? `${data.participant.mulai_prakerin}:${data.participant.selesai_prakerin}:${data.today_date}`
@@ -525,8 +631,11 @@ export default function PesertaHomePage() {
         throw new Error(typeof json.message === 'string' ? json.message : 'Statistik kehadiran peserta gagal dimuat');
       }
       const payload = json as DashboardResponse;
+      const receivedAt = Date.now();
       monthlyCacheRef.current.set(payload.month, payload);
       setData(payload);
+      setFetchedAtMs(receivedAt);
+      setLiveNowMs(receivedAt);
       const todayCell = payload.days.find((day) => day.date === payload.today_date) ?? payload.days[0];
       setSelectedDate(todayCell?.date ?? '');
     } catch (reason) {
@@ -688,14 +797,9 @@ export default function PesertaHomePage() {
     [monthScopedRecapRows, recapStatusFilter],
   );
 
-  const visibleRecapRows = useMemo(
-    () => filteredRecapRows.slice(0, recapVisibleCount),
-    [filteredRecapRows, recapVisibleCount],
-  );
-
   const groupedVisibleRecap = useMemo(() => {
     const groups: Array<{ month: string; label: string; rows: SharedCalendarDayRecord[] }> = [];
-    for (const row of visibleRecapRows) {
+    for (const row of filteredRecapRows) {
       const rowMonth = row.date.slice(0, 7);
       const existing = groups[groups.length - 1];
       if (existing && existing.month === rowMonth) {
@@ -709,43 +813,81 @@ export default function PesertaHomePage() {
       }
     }
     return groups;
-  }, [visibleRecapRows]);
+  }, [filteredRecapRows]);
+
+  const isAllModePending = viewMode === 'all' && !isRecapReady && !fullRecapError && !error;
+  const isRecapScrollActive = viewMode === 'all' && !loading && !isAllModePending && !error && !fullRecapError;
+  const recapScrollStyle = useRecapMaxCardsStyle(
+    recapContentRef,
+    filteredRecapRows.length,
+    RECAP_MAX_VISIBLE_CARDS,
+    isRecapScrollActive,
+  );
+
+  useEffect(() => {
+    const scroller = recapContentRef.current?.parentElement;
+    if (scroller) {
+      scroller.scrollTop = 0;
+    }
+  }, [recapMonthFilter, recapStatusFilter, viewMode]);
 
   const selectedDayRecord = useMemo(() => {
     if (!reconciledMonthDays.length) return null;
     return reconciledMonthDays.find((day) => day.date === selectedDate) ?? reconciledMonthDays[0] ?? null;
   }, [reconciledMonthDays, selectedDate]);
 
-  const statusReminder = useMemo(() => buildStatusReminder(data), [data]);
-  const isAllModePending = viewMode === 'all' && !isRecapReady && !fullRecapError && !error;
+  useEffect(() => {
+    const today = data?.today;
+    if (
+      !today
+      || today.status !== 'Belum Presensi'
+      || !today.is_open_today
+      || !today.active_shift
+      || today.check_in_window_status === 'closed'
+    ) {
+      return undefined;
+    }
+
+    setLiveNowMs(Date.now());
+    const timer = window.setInterval(() => {
+      setLiveNowMs(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [data]);
+
+  const statusReminder = useMemo(
+    () => buildStatusReminder(data, fetchedAtMs, liveNowMs),
+    [data, fetchedAtMs, liveNowMs],
+  );
   const activeMetrics = viewMode === 'all' ? fullRecapSummary : monthlySummary;
 
   const metrics = [
-    { label: 'Total hadir', value: isAllModePending ? '…' : activeMetrics.hadir, tone: styles.tonePurple, icon: 'check' as const },
+    { label: 'Total hadir', value: isAllModePending ? '…' : activeMetrics.hadir, tone: styles.tonePresent, icon: 'check' as const },
     {
       label: 'Tingkat kehadiran',
       value: isAllModePending ? '…' : `${activeMetrics.attendanceRate}%`,
       progress: isAllModePending ? 0 : activeMetrics.attendanceRate,
-      tone: styles.toneTeal,
+      tone: styles.toneRate,
       icon: 'clock' as const,
     },
-    { label: 'Tidak hadir', value: isAllModePending ? '…' : activeMetrics.tidakHadir, tone: styles.toneRed, icon: 'alert' as const },
-    { label: 'Izin / sakit', value: isAllModePending ? '…' : activeMetrics.izin, tone: styles.toneGold, icon: 'request' as const },
+    { label: 'Tidak hadir', value: isAllModePending ? '…' : activeMetrics.tidakHadir, tone: styles.toneAbsent, icon: 'alert' as const },
+    { label: 'Izin / sakit', value: isAllModePending ? '…' : activeMetrics.izin, tone: styles.toneLeave, icon: 'request' as const },
   ];
 
-  const filterOptions: Array<{ key: RecapStatusFilter; label: string; count: number }> = [
-    { key: 'all', label: 'Semua', count: filterChipCounts.all },
-    { key: 'hadir', label: 'Hadir', count: filterChipCounts.hadir },
-    { key: 'telat', label: 'Telat', count: filterChipCounts.telat },
-    { key: 'tidak_hadir', label: 'Tidak Hadir', count: filterChipCounts.tidak_hadir },
-    { key: 'izin', label: 'Izin', count: filterChipCounts.izin },
-  ];
+  const statusDropdownOptions = useMemo<SelectDropdownOption<RecapStatusFilter>[]>(() => [
+    { value: 'all', label: `Semua (${filterChipCounts.all})` },
+    { value: 'hadir', label: `Hadir (${filterChipCounts.hadir})` },
+    { value: 'telat', label: `Telat (${filterChipCounts.telat})` },
+    { value: 'tidak_hadir', label: `Tidak Hadir (${filterChipCounts.tidak_hadir})` },
+    { value: 'izin', label: `Izin (${filterChipCounts.izin})` },
+  ], [filterChipCounts]);
+
+  const recapPickerMonth = recapMonthFilter ?? (monthlyRecapBreakdown[0]?.month ?? month);
 
   const placementRangeLabel = data
     ? `${formatDate(data.participant.mulai_prakerin)} – ${formatDate(data.participant.selesai_prakerin)}`
     : '';
-
-  const remainingRecapCount = Math.max(0, filteredRecapRows.length - visibleRecapRows.length);
 
   const hasCheckedInToday = Boolean(
     data &&
@@ -782,10 +924,267 @@ export default function PesertaHomePage() {
     return null;
   }, [data]);
 
+  const hasInitialContent = !(loading && !data);
+  const attendanceRateTarget = isAllModePending ? 0 : activeMetrics.attendanceRate;
+  const attendanceRateRef = useRef(attendanceRateTarget);
+  attendanceRateRef.current = attendanceRateTarget;
+  const selectedDateRef = useRef(selectedDate);
+  selectedDateRef.current = selectedDate;
+  const workspaceContentKey = viewMode === 'all'
+    ? (loading || isAllModePending ? 'all:loading' : 'all:ready')
+    : (loading ? 'calendar:loading' : `calendar:${data?.month ?? month}`);
+
+  // GSAP Option 1 — Quiet Hierarchical Cascade on initial page mount
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const introEl = root.querySelector<HTMLElement>('[data-gsap-intro]');
+      if (introEl) {
+        gsap.fromTo(
+          introEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, ease: 'power3.out', clearProps: 'transform,opacity' },
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent || hasPlayedEntranceRef.current) return undefined;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduced) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const alertEl = root.querySelector<HTMLElement>('[data-gsap-alert]');
+      const metricEls = root.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+      const progressEl = root.querySelector<HTMLElement>('[data-gsap-progress]');
+      const mainCardEl = root.querySelector<HTMLElement>('[data-gsap-main]');
+      const sideCards = root.querySelectorAll<HTMLElement>('[data-gsap-side]');
+
+      const tl = gsap.timeline({
+        defaults: { duration: HOME_ANIMATION_DURATION, ease: 'power3.out' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+        },
+      });
+
+      if (alertEl) {
+        tl.fromTo(
+          alertEl,
+          { opacity: 0, y: 12 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (metricEls.length > 0) {
+        tl.fromTo(
+          metricEls,
+          { opacity: 0, y: 14 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, stagger: 0.06, clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+
+      if (progressEl) {
+        const targetScale = Math.max(0, Math.min(100, attendanceRateRef.current)) / 100;
+        tl.fromTo(
+          progressEl,
+          { scaleX: 0 },
+          { scaleX: targetScale, duration: HOME_ANIMATION_DURATION, ease: 'power2.out' },
+          0.18,
+        );
+      }
+
+      if (mainCardEl) {
+        tl.fromTo(
+          mainCardEl,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0.16,
+        );
+      }
+
+      if (sideCards.length > 0) {
+        tl.fromTo(
+          sideCards,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, stagger: 0.08, clearProps: 'transform,opacity' },
+          0.22,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [hasInitialContent]);
+
+  // Smooth GSAP progress bar updates when switching month or view mode
+  useEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent || !hasPlayedEntranceRef.current) return;
+    const progressEl = root.querySelector<HTMLElement>('[data-gsap-progress]');
+    if (!progressEl) return;
+
+    const targetScale = Math.max(0, Math.min(100, attendanceRateTarget)) / 100;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      gsap.set(progressEl, { scaleX: targetScale });
+      return;
+    }
+    gsap.to(progressEl, { scaleX: targetScale, duration: HOME_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' });
+  }, [attendanceRateTarget, hasInitialContent]);
+
+  // GSAP Option 1 cascade when switching between Kalender, Seluruh Penempatan, or month
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent) return undefined;
+
+    if (!previousWorkspaceKeyRef.current || previousWorkspaceKeyRef.current === workspaceContentKey) {
+      previousWorkspaceKeyRef.current = workspaceContentKey;
+      return undefined;
+    }
+
+    const prevKey = previousWorkspaceKeyRef.current;
+    previousWorkspaceKeyRef.current = workspaceContentKey;
+
+    if (!hasPlayedEntranceRef.current) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    // Keep date-click tracker aligned so switching mode/month does not double-fire date-click animation
+    previousSelectedDateRef.current = selectedDateRef.current;
+
+    const prevMode = prevKey.split(':')[0];
+    const nextMode = workspaceContentKey.split(':')[0];
+    const isModeSwitch = prevMode !== nextMode;
+
+    const ctx = gsap.context(() => {
+      const titleEl = root.querySelector<HTMLElement>('[data-gsap-mode-title]');
+      const panelEl = root.querySelector<HTMLElement>('[data-gsap-mode-panel]');
+      const sideCards = root.querySelectorAll<HTMLElement>('[data-gsap-side]');
+      const monthlyBars = root.querySelectorAll<HTMLElement>('[data-gsap-monthly-progress]');
+
+      const tl = gsap.timeline({
+        defaults: { duration: HOME_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' },
+      });
+
+      if (isModeSwitch && titleEl) {
+        tl.fromTo(
+          titleEl,
+          { opacity: 0.3, y: 8 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (panelEl) {
+        tl.fromTo(
+          panelEl,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (sideCards.length > 0 && !workspaceContentKey.endsWith(':loading')) {
+        tl.fromTo(
+          sideCards,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, stagger: 0.08, clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+
+      if (monthlyBars.length > 0) {
+        monthlyBars.forEach((bar) => {
+          const target = Number(bar.dataset.targetScale ?? '0');
+          tl.fromTo(
+            bar,
+            { scaleX: 0 },
+            { scaleX: target, duration: HOME_ANIMATION_DURATION, ease: 'power2.out' },
+            0.16,
+          );
+        });
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [workspaceContentKey, hasInitialContent]);
+
+  // GSAP Option 1 cascade when clicking a date in Kalender Kehadiran
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent || viewMode !== 'calendar' || !selectedDate) return undefined;
+
+    if (!previousSelectedDateRef.current || previousSelectedDateRef.current === selectedDate) {
+      previousSelectedDateRef.current = selectedDate;
+      return undefined;
+    }
+    previousSelectedDateRef.current = selectedDate;
+
+    if (!hasPlayedEntranceRef.current) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const selectedCell = root.querySelector<HTMLElement>('[role="grid"] button[aria-pressed="true"]');
+      const detailCard = root.querySelector<HTMLElement>('[data-gsap-detail-card]');
+      const detailItems = root.querySelectorAll<HTMLElement>('[data-gsap-detail-item]');
+      const leaveCard = root.querySelector<HTMLElement>('[data-gsap-leave-card]');
+
+      const tl = gsap.timeline({ defaults: { duration: HOME_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' } });
+
+      if (selectedCell) {
+        tl.fromTo(
+          selectedCell,
+          { scale: 0.92, opacity: 0.75 },
+          { scale: 1, opacity: 1, duration: HOME_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (detailCard) {
+        tl.fromTo(
+          detailCard,
+          { opacity: 0.4, y: 14 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (detailItems.length > 0) {
+        tl.fromTo(
+          detailItems,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, stagger: 0.05, clearProps: 'transform,opacity' },
+          0.06,
+        );
+      }
+
+      if (leaveCard) {
+        tl.fromTo(
+          leaveCard,
+          { opacity: 0.45, y: 14 },
+          { opacity: 1, y: 0, duration: HOME_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [selectedDate, viewMode, hasInitialContent]);
+
   return (
     <UsersPageShell role="peserta" eyebrow="PESERTA" title="Home Peserta" description="Ringkasan kehadiran, kalender bulanan, dan pengajuan izin Anda.">
-      <div className={styles.page}>
-        <section className={styles.intro}>
+      <div ref={pageRef} className={styles.page}>
+        <section className={styles.intro} data-gsap-intro>
           <h1 className={styles.introTitle}>Ringkasan Kehadiran</h1>
         </section>
 
@@ -838,7 +1237,7 @@ export default function PesertaHomePage() {
           </div>
         ) : (
           <>
-            <section className={`${styles.alertStrip} ${statusReminder.toneClass}`} role="status" aria-label="Status kehadiran hari ini">
+            <section className={`${styles.alertStrip} ${statusReminder.toneClass}`} role="status" aria-label="Status kehadiran hari ini" data-gsap-alert>
               <strong className={styles.alertSummary}>{statusReminder.summary}</strong>
               {statusReminder.badgeLabel ? (
                 <span className={`${styles.alertBadge} ${statusReminder.badgeClass ?? styles.alertBadgePresent}`}>
@@ -856,6 +1255,7 @@ export default function PesertaHomePage() {
                 <article
                   className={`${styles.metric} ${metric.progress !== undefined ? styles.metricWithProgress : ''}`}
                   key={metric.label}
+                  data-gsap-metric
                 >
                   <span className={`${styles.metricIcon} ${metric.tone}`}>
                     <Icon name={metric.icon} />
@@ -876,6 +1276,7 @@ export default function PesertaHomePage() {
                       >
                         <span
                           className={styles.metricProgressFill}
+                          data-gsap-progress
                           style={{ transform: `scaleX(${Math.max(0, Math.min(100, metric.progress)) / 100})` }}
                         />
                       </div>
@@ -888,9 +1289,9 @@ export default function PesertaHomePage() {
             {error && <p className={styles.errorNote} role="alert">{error}. Coba muat ulang halaman.</p>}
 
             <section className={styles.workspaceGrid}>
-          <article className={`${styles.card} ${styles.mainCard}`} aria-labelledby="peserta-calendar-title">
+          <article className={`${styles.card} ${styles.mainCard}`} aria-labelledby="peserta-calendar-title" data-gsap-main>
             <div className={styles.mainCardHeader}>
-              <h2 id="peserta-calendar-title" className={styles.cardTitle}>
+              <h2 id="peserta-calendar-title" className={styles.cardTitle} data-gsap-mode-title>
                 {viewMode === 'all' ? 'Rekap Seluruh Kehadiran' : 'Kalender Kehadiran'}
               </h2>
               <div className={styles.viewSwitchGroup} role="group" aria-label="Pilih tampilan rekap kehadiran">
@@ -909,7 +1310,6 @@ export default function PesertaHomePage() {
                   onClick={() => {
                     setRecapStatusFilter('all');
                     setRecapMonthFilter(null);
-                    setRecapVisibleCount(RECAP_INITIAL_LIMIT);
                     setViewMode('all');
                   }}
                 >
@@ -918,6 +1318,7 @@ export default function PesertaHomePage() {
               </div>
             </div>
 
+            <div className={styles.modePanel} data-gsap-mode-panel>
             {viewMode === 'calendar' && (
               <div className={styles.calendarToolbar}>
                 <span className={styles.calendarHint}>Klik tanggal untuk melihat detail</span>
@@ -992,96 +1393,89 @@ export default function PesertaHomePage() {
 
                 {!loading && !isAllModePending && !error && !fullRecapError && data && (
                   <>
-                    <div className={styles.recapPeriodLine}>
-                      <span>
-                        Periode penempatan aktif: <strong>{placementRangeLabel}</strong>
-                        {data.participant.selesai_prakerin > data.today_date
-                          ? ` · Hingga ${formatDate(data.today_date)}`
-                          : ''}
-                      </span>
-                      <span className={styles.recapCountText}>
-                        {fullRecapSummary.hadir}/{fullRecapSummary.totalTerjadwal} sesi wajib
-                      </span>
-                    </div>
-
                     {fullRecapRows.length > 0 ? (
                       <>
                         <div className={styles.recapFilterBar}>
-                          <div className={styles.recapFilters} role="group" aria-label="Filter status kehadiran">
-                            {filterOptions.map((option) => {
-                              const active = recapStatusFilter === option.key;
-                              return (
-                                <button
-                                  key={option.key}
-                                  type="button"
-                                  className={`${styles.filterChip} ${active ? styles.filterChipActive : ''}`}
-                                  aria-pressed={active}
-                                  onClick={() => {
-                                    setRecapStatusFilter(option.key);
-                                    setRecapVisibleCount(RECAP_INITIAL_LIMIT);
-                                  }}
-                                >
-                                  <span>{option.label}</span>
-                                  <span className={`${styles.filterChipCount} ${active ? styles.filterChipCountActive : ''}`}>
-                                    {option.count}
-                                  </span>
-                                </button>
-                              );
-                            })}
+                          <div className={styles.recapStatusSelect}>
+                            <SelectDropdown<RecapStatusFilter>
+                              ariaLabel="Filter status kehadiran"
+                              size="md"
+                              value={recapStatusFilter}
+                              options={statusDropdownOptions}
+                              onChange={(nextStatus) => {
+                                setRecapStatusFilter(nextStatus);
+                              }}
+                            />
                           </div>
 
-                          {recapMonthFilter && (
-                            <button
-                              type="button"
-                              className={styles.clearMonthChip}
-                              onClick={() => {
-                                setRecapMonthFilter(null);
-                                setRecapVisibleCount(RECAP_INITIAL_LIMIT);
+                          <div className={styles.recapDateControl}>
+                            {recapMonthFilter && (
+                              <button
+                                type="button"
+                                className={styles.inlineResetLink}
+                                onClick={() => {
+                                  setRecapMonthFilter(null);
+                                }}
+                              >
+                                Semua bulan
+                              </button>
+                            )}
+                            <MonthNavigatorField
+                              month={recapPickerMonth}
+                              disabled={loading || isAllModePending}
+                              showLabel={false}
+                              comfortable
+                              onChange={(nextMonth) => {
+                                setRecapMonthFilter(nextMonth);
                               }}
-                            >
-                              <span>Bulan: {formatCalendarMonthTitle(recapMonthFilter)}</span>
-                              <span aria-hidden="true">×</span>
-                            </button>
-                          )}
+                            />
+                          </div>
                         </div>
 
                         {groupedVisibleRecap.length > 0 ? (
-                          <div className={styles.recapMonthGroups}>
-                            {groupedVisibleRecap.map((group) => (
-                              <section className={styles.recapMonthGroup} key={group.month} aria-label={group.label}>
-                                <h3 className={styles.recapMonthHeading}>{group.label}</h3>
-                                <div className={styles.recapList}>
-                                  {group.rows.map((row) => {
-                                    const statusLabel = resolveCalendarDisplayStatus(row, row.status);
-                                    const timeLine = resolveRecapTimeLine(row);
-                                    const note = resolveRecapNote(row);
-                                    return (
-                                      <article className={styles.recapRow} key={row.date}>
-                                        <span className={`${styles.recapDayNum} ${resolveRecapDayToneClass(row)}`} aria-hidden="true">
-                                          {row.day}
-                                        </span>
-                                        <div className={styles.recapRowMain}>
-                                          <div className={styles.recapRowTop}>
-                                            <div className={styles.recapRowTitleWrap}>
-                                              <strong className={styles.recapRowTitle}>{formatShortWeekdayDate(row.date)}</strong>
-                                              {row.date === data.today_date && (
-                                                <span className={styles.recapTodayBadge}>Hari ini</span>
-                                              )}
+                          <BlueScrollArea
+                            className={`${styles.recapScrollArea} ${
+                              filteredRecapRows.length > RECAP_MAX_VISIBLE_CARDS ? styles.recapScrollAreaActive : ''
+                            }`.trim()}
+                            style={recapScrollStyle}
+                          >
+                            <div ref={recapContentRef} className={styles.recapMonthGroups}>
+                              {groupedVisibleRecap.map((group) => (
+                                <section className={styles.recapMonthGroup} key={group.month} aria-label={group.label}>
+                                  <h3 className={styles.recapMonthHeading}>{group.label}</h3>
+                                  <div className={styles.recapList}>
+                                    {group.rows.map((row) => {
+                                      const statusLabel = resolveCalendarDisplayStatus(row, row.status);
+                                      const timeLine = resolveRecapTimeLine(row);
+                                      const note = resolveRecapNote(row);
+                                      return (
+                                        <article className={styles.recapRow} key={row.date} data-recap-row>
+                                          <span className={`${styles.recapDayNum} ${resolveRecapDayToneClass(row)}`} aria-hidden="true">
+                                            {row.day}
+                                          </span>
+                                          <div className={styles.recapRowMain}>
+                                            <div className={styles.recapRowTop}>
+                                              <div className={styles.recapRowTitleWrap}>
+                                                <strong className={styles.recapRowTitle}>{formatShortWeekdayDate(row.date)}</strong>
+                                                {row.date === data.today_date && (
+                                                  <span className={styles.recapTodayBadge}>Hari ini</span>
+                                                )}
+                                              </div>
+                                              <span className={`${calendarStyles.statusPill} ${resolveDayBadgeClass(row)}`}>
+                                                {statusLabel}
+                                              </span>
                                             </div>
-                                            <span className={`${calendarStyles.statusPill} ${resolveDayBadgeClass(row)}`}>
-                                              {statusLabel}
-                                            </span>
+                                            {timeLine && <p className={styles.recapRowMeta}>{timeLine}</p>}
+                                            {note && <p className={styles.recapRowNote}>{note}</p>}
                                           </div>
-                                          {timeLine && <p className={styles.recapRowMeta}>{timeLine}</p>}
-                                          {note && <p className={styles.recapRowNote}>{note}</p>}
-                                        </div>
-                                      </article>
-                                    );
-                                  })}
-                                </div>
-                              </section>
-                            ))}
-                          </div>
+                                        </article>
+                                      );
+                                    })}
+                                  </div>
+                                </section>
+                              ))}
+                            </div>
+                          </BlueScrollArea>
                         ) : (
                           <div className={styles.compactEmpty}>
                             <strong>Tidak ada catatan sesuai filter</strong>
@@ -1090,26 +1484,11 @@ export default function PesertaHomePage() {
                         )}
 
                         <div className={styles.recapFooter}>
-                          <div className={styles.recapFooterActions}>
-                            {remainingRecapCount > 0 && (
-                              <button
-                                type="button"
-                                className={styles.textActionButton}
-                                onClick={() => setRecapVisibleCount((count) => count + RECAP_PAGE_STEP)}
-                              >
-                                Muat {Math.min(RECAP_PAGE_STEP, remainingRecapCount)} catatan lagi
-                              </button>
-                            )}
-                            {recapVisibleCount > RECAP_INITIAL_LIMIT && filteredRecapRows.length > RECAP_INITIAL_LIMIT && (
-                              <button
-                                type="button"
-                                className={styles.textActionButton}
-                                onClick={() => setRecapVisibleCount(RECAP_INITIAL_LIMIT)}
-                              >
-                                Tampilkan ringkas
-                              </button>
-                            )}
-                          </div>
+                          <span className={styles.recapFooterCount}>
+                            {filteredRecapRows.length > RECAP_MAX_VISIBLE_CARDS
+                              ? `Menampilkan ${RECAP_MAX_VISIBLE_CARDS} dari ${filteredRecapRows.length} catatan · Scroll untuk lainnya`
+                              : `${filteredRecapRows.length} catatan`}
+                          </span>
                           <a className={styles.sectionLink} href="/peserta/presensi">
                             Lihat riwayat lengkap
                           </a>
@@ -1125,11 +1504,18 @@ export default function PesertaHomePage() {
                 )}
               </>
             )}
+            </div>
           </article>
 
           <aside className={styles.sideColumn}>
             {viewMode === 'calendar' && !loading && !error && selectedDayRecord && (
-              <article className={styles.card} aria-live="polite" aria-label="Detail tanggal terpilih">
+              <article
+                className={styles.card}
+                aria-live="polite"
+                aria-label="Detail tanggal terpilih"
+                data-gsap-side
+                data-gsap-detail-card
+              >
                 <div className={styles.cardHeading}>
                   <h2 className={styles.cardTitle}>Detail Tanggal</h2>
                   <span className={`${calendarStyles.statusPill} ${resolveDayBadgeClass(selectedDayRecord)}`}>
@@ -1137,7 +1523,7 @@ export default function PesertaHomePage() {
                   </span>
                 </div>
 
-                <div className={styles.detailDateRow}>
+                <div className={styles.detailDateRow} data-gsap-detail-item>
                   <span className={styles.detailDayBadge} aria-hidden="true">{selectedDayRecord.day}</span>
                   <div className={styles.detailDateMeta}>
                     <strong>{formatCalendarFullDate(selectedDayRecord.date)}</strong>
@@ -1146,28 +1532,28 @@ export default function PesertaHomePage() {
                 </div>
 
                 <dl className={styles.detailGrid}>
-                  <div className={styles.detailCell}>
+                  <div className={styles.detailCell} data-gsap-detail-item>
                     <dt>Jam masuk</dt>
                     <dd>{selectedDayRecord.check_in_at ? `${formatCalendarTime(selectedDayRecord.check_in_at)} WIB` : '-'}</dd>
                   </div>
-                  <div className={styles.detailCell}>
+                  <div className={styles.detailCell} data-gsap-detail-item>
                     <dt>Jam pulang</dt>
                     <dd>{selectedDayRecord.check_out_at ? `${formatCalendarTime(selectedDayRecord.check_out_at)} WIB` : '-'}</dd>
                   </div>
                   {selectedDayRecord.is_late && (
-                    <div className={`${styles.detailCell} ${styles.detailCellFull}`}>
+                    <div className={`${styles.detailCell} ${styles.detailCellFull}`} data-gsap-detail-item>
                       <dt>Keterlambatan ({selectedDayRecord.late_duration_compact_label ?? formatLateDurationHms(selectedDayRecord.late_seconds, selectedDayRecord.late_minutes)})</dt>
                       <dd>{selectedDayRecord.late_reason || '-'}</dd>
                     </div>
                   )}
                   {selectedDayRecord.checkout_outside_radius && (
-                    <div className={`${styles.detailCell} ${styles.detailCellFull}`}>
+                    <div className={`${styles.detailCell} ${styles.detailCellFull}`} data-gsap-detail-item>
                       <dt>Lokasi pulang</dt>
                       <dd>Di luar area kantor</dd>
                     </div>
                   )}
                   {resolveRecapNote(selectedDayRecord) && !selectedDayRecord.is_late && (
-                    <div className={`${styles.detailCell} ${styles.detailCellFull}`}>
+                    <div className={`${styles.detailCell} ${styles.detailCellFull}`} data-gsap-detail-item>
                       <dt>Keterangan</dt>
                       <dd>{resolveRecapNote(selectedDayRecord)}</dd>
                     </div>
@@ -1177,7 +1563,7 @@ export default function PesertaHomePage() {
             )}
 
             {viewMode === 'all' && !loading && !isAllModePending && !error && !fullRecapError && (
-              <article className={styles.card} aria-label="Ringkasan kehadiran per bulan">
+              <article className={styles.card} aria-label="Ringkasan kehadiran per bulan" data-gsap-side>
                 <div className={styles.cardHeading}>
                   <h2 className={styles.cardTitle}>Ringkasan per Bulan</h2>
                   {recapMonthFilter && (
@@ -1186,7 +1572,6 @@ export default function PesertaHomePage() {
                       className={styles.inlineResetLink}
                       onClick={() => {
                         setRecapMonthFilter(null);
-                        setRecapVisibleCount(RECAP_INITIAL_LIMIT);
                       }}
                     >
                       Semua bulan
@@ -1206,7 +1591,6 @@ export default function PesertaHomePage() {
                           aria-pressed={isSelected}
                           onClick={() => {
                             setRecapMonthFilter((current) => (current === item.month ? null : item.month));
-                            setRecapVisibleCount(RECAP_INITIAL_LIMIT);
                           }}
                         >
                           <div className={styles.monthlyItemTop}>
@@ -1216,6 +1600,8 @@ export default function PesertaHomePage() {
                           <div className={styles.monthlyProgressTrack} aria-hidden="true">
                             <span
                               className={styles.monthlyProgressFill}
+                              data-gsap-monthly-progress
+                              data-target-scale={String(Math.max(0, Math.min(100, item.summary.attendanceRate)) / 100)}
                               style={{ transform: `scaleX(${Math.max(0, Math.min(100, item.summary.attendanceRate)) / 100})` }}
                             />
                           </div>
@@ -1239,7 +1625,7 @@ export default function PesertaHomePage() {
               </article>
             )}
 
-            <article className={styles.card} aria-label="Status pengajuan izin hari ini">
+            <article className={styles.card} aria-label="Status pengajuan izin hari ini" data-gsap-side data-gsap-leave-card>
               <div className={styles.cardHeading}>
                 <h2 className={styles.cardTitle}>Status Pengajuan Izin Hari Ini</h2>
                 <a className={styles.sectionLink} href="/peserta/pengajuan-izin">

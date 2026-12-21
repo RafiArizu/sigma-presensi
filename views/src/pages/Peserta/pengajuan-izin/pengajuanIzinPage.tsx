@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import gsap from 'gsap';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea, { useTableMaxRowsStyle } from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
@@ -12,6 +13,7 @@ type LeaveType = 'Izin' | 'Sakit';
 
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
 const ALLOWED_UPLOAD_TYPES = new Set(['image/png', 'image/jpeg', 'application/pdf']);
+const LEAVE_ANIMATION_DURATION = 0.55;
 
 type LeaveRequestItem = {
   id: string;
@@ -138,6 +140,12 @@ export default function PesertaPengajuanIzinPage() {
   const [cancelTarget, setCancelTarget] = useState<LeaveRequestItem | null>(null);
   const [detailItem, setDetailItem] = useState<LeaveRequestItem | null>(null);
   const [editItem, setEditItem] = useState<LeaveRequestItem | null>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const detailModalRef = useRef<HTMLDivElement | null>(null);
+  const editModalRef = useRef<HTMLDivElement | null>(null);
+  const cancelModalRef = useRef<HTMLDivElement | null>(null);
+  const hasPlayedEntranceRef = useRef(false);
+  const previousFilterKeyRef = useRef('');
   const [editType, setEditType] = useState<LeaveType>('Izin');
   const [editReason, setEditReason] = useState('');
   const [editAttachmentName, setEditAttachmentName] = useState('');
@@ -420,15 +428,149 @@ export default function PesertaPengajuanIzinPage() {
     }
   }
 
+  const hasInitialContent = !(loading && !initialized);
+  const filterContentKey = `${filterStatus}:${query.trim()}`;
+
+  // GSAP Option 1 — Quiet Hierarchical Cascade on initial page mount
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const introEl = root.querySelector<HTMLElement>('[data-gsap-intro]');
+      if (introEl) {
+        gsap.fromTo(
+          introEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: LEAVE_ANIMATION_DURATION, ease: 'power3.out', clearProps: 'transform,opacity' },
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent || hasPlayedEntranceRef.current) return undefined;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const periodPillEl = root.querySelector<HTMLElement>('[data-gsap-period-pill]');
+      const metricEls = root.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+      const mainCards = root.querySelectorAll<HTMLElement>('[data-gsap-main-card]');
+
+      const tl = gsap.timeline({
+        defaults: { duration: LEAVE_ANIMATION_DURATION, ease: 'power3.out' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+        },
+      });
+
+      if (periodPillEl) {
+        tl.fromTo(
+          periodPillEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: LEAVE_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (metricEls.length > 0) {
+        tl.fromTo(
+          metricEls,
+          { opacity: 0, y: 14 },
+          { opacity: 1, y: 0, duration: LEAVE_ANIMATION_DURATION, stagger: 0.06, clearProps: 'transform,opacity' },
+          0.06,
+        );
+      }
+
+      if (mainCards.length > 0) {
+        tl.fromTo(
+          mainCards,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: LEAVE_ANIMATION_DURATION, stagger: 0.08, clearProps: 'transform,opacity' },
+          0.14,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [hasInitialContent]);
+
+  // Smooth GSAP transition when filtering Daftar Pengajuan
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent) return undefined;
+
+    if (!previousFilterKeyRef.current || previousFilterKeyRef.current === filterContentKey) {
+      previousFilterKeyRef.current = filterContentKey;
+      return undefined;
+    }
+    previousFilterKeyRef.current = filterContentKey;
+
+    if (!hasPlayedEntranceRef.current) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const tableBodyEl = root.querySelector<HTMLElement>('[data-gsap-table-body]');
+      if (tableBodyEl) {
+        gsap.fromTo(
+          tableBodyEl,
+          { opacity: 0.35, y: 12 },
+          { opacity: 1, y: 0, duration: LEAVE_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto', clearProps: 'transform,opacity' },
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [filterContentKey, hasInitialContent]);
+
+  // Subtle GSAP entrance for detail, edit, and cancel modals
+  useLayoutEffect(() => {
+    const backdropEl = editItem
+      ? editModalRef.current
+      : detailItem
+        ? detailModalRef.current
+        : cancelTarget
+          ? cancelModalRef.current
+          : null;
+    if (!backdropEl) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const dialogEl = backdropEl.querySelector<HTMLElement>('[data-gsap-modal-card]');
+      gsap.fromTo(
+        backdropEl,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' },
+      );
+      if (dialogEl) {
+        gsap.fromTo(
+          dialogEl,
+          { opacity: 0, y: 12, scale: 0.96 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.32, ease: 'power3.out', clearProps: 'transform,opacity' },
+        );
+      }
+    }, backdropEl);
+
+    return () => ctx.revert();
+  }, [editItem, detailItem, cancelTarget]);
+
   return (
     <UsersPageShell role="peserta" eyebrow="PESERTA" title="Pengajuan Izin" description="Ajukan izin atau sakit dan pantau status keputusannya.">
-      <div className={styles.page}>
-        <section className={styles.intro}>
+      <div ref={pageRef} className={styles.page}>
+        <section className={styles.intro} data-gsap-intro>
           <div className={styles.introCopy}>
             <h1 className={styles.introTitle}>Pengajuan Izin Saya</h1>
           </div>
           {period && (
-            <span className={styles.periodPill}>
+            <span className={styles.periodPill} data-gsap-period-pill>
               Periode {formatRange(period.startDate, period.endDate)}
             </span>
           )}
@@ -470,8 +612,8 @@ export default function PesertaPengajuanIzinPage() {
         ) : (
           <>
             <section className={styles.metrics} aria-label="Ringkasan pengajuan izin">
-              <article className={styles.metric}>
-                <span className={`${styles.metricIcon} ${styles.tonePurple}`} aria-hidden="true">
+              <article className={styles.metric} data-gsap-metric>
+                <span className={`${styles.metricIcon} ${styles.toneTotal}`} aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
                     <polyline points="14 2 14 8 20 8" />
@@ -485,8 +627,8 @@ export default function PesertaPengajuanIzinPage() {
                 </div>
               </article>
 
-              <article className={styles.metric}>
-                <span className={`${styles.metricIcon} ${styles.toneGold}`} aria-hidden="true">
+              <article className={styles.metric} data-gsap-metric>
+                <span className={`${styles.metricIcon} ${styles.tonePending}`} aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="9" />
                     <polyline points="12 7 12 12 15 14" />
@@ -498,8 +640,8 @@ export default function PesertaPengajuanIzinPage() {
                 </div>
               </article>
 
-              <article className={styles.metric}>
-                <span className={`${styles.metricIcon} ${styles.toneTeal}`} aria-hidden="true">
+              <article className={styles.metric} data-gsap-metric>
+                <span className={`${styles.metricIcon} ${styles.toneApproved}`} aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="9" />
                     <path d="m8.8 12.2 2.2 2.2 4.3-4.6" />
@@ -511,8 +653,8 @@ export default function PesertaPengajuanIzinPage() {
                 </div>
               </article>
 
-              <article className={styles.metric}>
-                <span className={`${styles.metricIcon} ${styles.toneDanger}`} aria-hidden="true">
+              <article className={styles.metric} data-gsap-metric>
+                <span className={`${styles.metricIcon} ${styles.toneRejected}`} aria-hidden="true">
                   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                     <circle cx="12" cy="12" r="9" />
                     <line x1="9.5" y1="9.5" x2="14.5" y2="14.5" />
@@ -529,7 +671,7 @@ export default function PesertaPengajuanIzinPage() {
             {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
             <section className={styles.mainGrid}>
-              <article className={styles.card}>
+              <article className={styles.card} data-gsap-main-card>
                 <div className={styles.cardHeading}>
                   <div className={styles.cardHeadingCopy}>
                     <h2 className={styles.cardTitle}>Ajukan Izin atau Sakit</h2>
@@ -636,7 +778,7 @@ export default function PesertaPengajuanIzinPage() {
                 </form>
               </article>
 
-              <article className={styles.card}>
+              <article className={styles.card} data-gsap-main-card>
                 <div className={styles.cardHeading}>
                   <h2 className={styles.cardTitle}>Daftar Pengajuan</h2>
                   <div className={styles.filters}>
@@ -667,6 +809,7 @@ export default function PesertaPengajuanIzinPage() {
                   </div>
                 </div>
 
+                <div className={styles.tableBodyWrap} data-gsap-table-body>
                 <BlueScrollArea className={styles.tableWrap} style={requestsScrollStyle}>
                   <table ref={requestsTableRef} className={styles.table}>
                     <thead>
@@ -746,6 +889,7 @@ export default function PesertaPengajuanIzinPage() {
                     </tbody>
                   </table>
                 </BlueScrollArea>
+                </div>
               </article>
             </section>
           </>
@@ -754,13 +898,14 @@ export default function PesertaPengajuanIzinPage() {
 
       {editItem && (
         <div
+          ref={editModalRef}
           className={styles.modalBackdrop}
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !updatingEdit) setEditItem(null);
           }}
         >
-          <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="leave-edit-title">
+          <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="leave-edit-title" data-gsap-modal-card>
             <div className={styles.modalHeader}>
               <h3 id="leave-edit-title">Edit Pengajuan Izin</h3>
               <button
@@ -885,6 +1030,7 @@ export default function PesertaPengajuanIzinPage() {
 
       {detailItem && (
         <div
+          ref={detailModalRef}
           className={styles.modalBackdrop}
           role="presentation"
           onMouseDown={(event) => {
@@ -896,6 +1042,7 @@ export default function PesertaPengajuanIzinPage() {
             role="dialog"
             aria-modal="true"
             aria-labelledby="leave-detail-title"
+            data-gsap-modal-card
           >
             <div className={styles.modalHeader}>
               <div className={styles.detailHeaderLead}>
@@ -1006,13 +1153,14 @@ export default function PesertaPengajuanIzinPage() {
 
       {cancelTarget && (
         <div
+          ref={cancelModalRef}
           className={styles.modalBackdrop}
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !cancellingId) setCancelTarget(null);
           }}
         >
-          <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="leave-cancel-title">
+          <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="leave-cancel-title" data-gsap-modal-card>
             <div className={styles.modalHeader}>
               <h3 id="leave-cancel-title">Batalkan pengajuan ini?</h3>
               <button

@@ -10200,3 +10200,53 @@ body::-webkit-scrollbar {
   background: #fdf2f3;
   color: #9e2431;
 }
+
+/* Mobile-only navy header theme using SIGMA light-blue sidebar token (#D8E2F0). */
+@media (max-width: 800px) {
+  .dashboard-header {
+    background: var(--sigma-navy);
+    border-bottom-color: rgba(216, 226, 240, 0.22);
+    border-top-right-radius: 0;
+    box-shadow: 0 6px 16px rgba(24, 52, 102, 0.2);
+  }
+
+  .dashboard-header::after {
+    background: rgba(216, 226, 240, 0.22);
+  }
+
+  .dashboard-header .menu-button span {
+    background: var(--sigma-text-sidebar);
+  }
+
+  .dashboard-header .header-date-live,
+  .dashboard-header .account-name,
+  .dashboard-header .account-role,
+  .dashboard-header .header-notification {
+    color: var(--sigma-text-sidebar);
+  }
+
+  .dashboard-header .header-notification:hover,
+  .dashboard-header .header-notification-active,
+  .dashboard-header .account-trigger:hover,
+  .dashboard-header .account-trigger-open {
+    background: rgba(216, 226, 240, 0.16);
+  }
+
+  .dashboard-header .header-notification:focus-visible,
+  .dashboard-header .account-trigger:focus-visible {
+    outline-color: var(--sigma-text-sidebar);
+  }
+
+  .dashboard-header .header-notification-badge {
+    border-color: var(--sigma-navy);
+  }
+
+  .dashboard-header .header-divider {
+    background: rgba(216, 226, 240, 0.3);
+  }
+
+  .dashboard-header .account-avatar {
+    background: var(--sigma-text-sidebar);
+    color: var(--sigma-navy);
+  }
+}

@@ -45,6 +45,7 @@
   font-size: 0.84rem;
   font-weight: 600;
   line-height: 1.4;
+  font-variant-numeric: tabular-nums;
 }
 
 .alertToneDanger {
@@ -166,6 +167,7 @@
 .metrics {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
   gap: 16px;
   min-width: 0;
 }
@@ -175,29 +177,35 @@
   align-items: center;
   gap: 12px;
   min-width: 0;
-  min-height: 88px;
+  height: 100%;
+  min-height: 96px;
   padding: 16px;
-  border: 1px solid var(--sigma-border-sub);
+  border: 1px solid #d6e2f2;
   border-radius: 12px;
-  background: var(--sigma-card-background);
+  background: #ffffff;
 }
 
 .metricBody {
+  display: grid;
+  grid-template-rows: auto auto 6px;
+  align-content: center;
+  gap: 4px;
   flex: 1 1 auto;
   min-width: 0;
 }
 
 .metricLabel {
   display: block;
-  color: #4b5c78;
-  font-size: 0.72rem;
+  color: var(--sigma-text-card);
+  font-size: 0.74rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
 }
 
 .metricValue {
   display: block;
-  margin-top: 4px;
+  margin-top: 0;
   color: var(--sigma-navy);
   font-size: 1.45rem;
   font-weight: 700;
@@ -208,10 +216,11 @@
 .metricProgressTrack {
   width: 100%;
   height: 6px;
-  margin-top: 8px;
+  margin-top: 0;
+  align-self: center;
   overflow: hidden;
   border-radius: 999px;
-  background: #d6e4f2;
+  background: #e7eefa;
 }
 
 .metricProgressFill {
@@ -219,9 +228,8 @@
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: #39b98c;
+  background: var(--sigma-navy);
   transform-origin: left center;
-  transition: transform 240ms ease;
 }
 
 .metricIcon {
@@ -231,7 +239,6 @@
   flex: 0 0 40px;
   place-items: center;
   border-radius: 12px;
-  color: #ffffff;
 }
 
 .metricIcon svg {
@@ -239,20 +246,24 @@
   height: 20px;
 }
 
-.tonePurple {
-  background: var(--sigma-purple);
+.tonePresent {
+  background: #e4f3ef;
+  color: #147d73;
 }
 
-.toneTeal {
-  background: #39b98c;
+.toneRate {
+  background: #e7eefa;
+  color: var(--sigma-navy);
 }
 
-.toneRed {
-  background: #d9535f;
+.toneAbsent {
+  background: #fbecef;
+  color: #b54755;
 }
 
-.toneGold {
-  background: #d7a156;
+.toneLeave {
+  background: #f0eaf7;
+  color: #7556a4;
 }
 
 .errorNote {
@@ -294,7 +305,14 @@
 }
 
 .mainCard {
-  gap: 16px;
+  gap: 12px;
+}
+
+.modePanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  min-width: 0;
 }
 
 .mainCardHeader {
@@ -303,8 +321,8 @@
   align-items: center;
   justify-content: space-between;
   gap: 12px 16px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #d6e2f2;
+  padding-bottom: 0;
+  border-bottom: 0;
   min-width: 0;
 }
 
@@ -329,12 +347,12 @@
 .viewSwitchGroup {
   display: flex;
   align-items: stretch;
-  min-height: 44px;
-  padding: 4px;
+  min-height: 40px;
+  padding: 3px;
   gap: 4px;
-  border: 1px solid var(--sigma-border-sub);
+  border: 0;
   border-radius: 10px;
-  background: var(--sigma-background);
+  background: #e3ebf6;
 }
 
 .calendarToolbar {
@@ -362,16 +380,16 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 36px;
+  min-height: 34px;
   padding: 6px 12px;
   border: 0;
   border-radius: 7px;
   background: transparent;
   color: var(--sigma-navy);
   font: inherit;
-  font-size: 0.74rem;
+  font-size: 0.75rem;
   font-weight: 600;
-  letter-spacing: 0.02em;
+  letter-spacing: 0.01em;
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 140ms ease, color 140ms ease;
@@ -392,122 +410,46 @@
   color: #ffffff;
 }
 
-.recapPeriodLine {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px 16px;
-  color: #4b5c78;
-  font-size: 0.78rem;
-  line-height: 1.45;
-}
-
-.recapPeriodLine strong {
-  color: var(--sigma-navy);
-  font-weight: 600;
-}
-
-.recapCountText {
-  color: var(--sigma-navy);
-  font-size: 0.74rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
 .recapFilterBar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 12px;
+  gap: 10px 16px;
   min-width: 0;
 }
 
-.recapFilters {
+.recapStatusSelect {
+  flex: 0 1 210px;
+  width: 210px;
+  min-width: 170px;
+}
+
+.recapDateControl {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  margin-left: auto;
   min-width: 0;
 }
 
-.filterChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 36px;
-  padding: 4px 12px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 999px;
-  background: #ffffff;
-  color: var(--sigma-navy);
-  font: inherit;
-  font-size: 0.74rem;
-  font-weight: 600;
-  cursor: pointer;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
-}
-
-.filterChip:hover {
-  border-color: var(--sigma-navy);
-  background: #f4f8fe;
-}
-
-.filterChip:focus-visible,
-.clearMonthChip:focus-visible,
 .inlineResetLink:focus-visible,
 .monthlyItem:focus-visible {
   outline: 2px solid var(--sigma-navy);
   outline-offset: 2px;
 }
 
-.filterChipActive,
-.filterChipActive:hover {
-  border-color: var(--sigma-navy);
-  background: var(--sigma-navy);
-  color: #ffffff;
+.recapScrollArea {
+  width: 100%;
+  min-width: 0;
 }
 
-.filterChipCount {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 20px;
-  height: 20px;
-  padding: 0 6px;
-  border-radius: 999px;
-  background: #e4edf7;
-  color: var(--sigma-navy);
-  font-size: 0.68rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-}
-
-.filterChipCountActive {
-  background: rgba(255, 255, 255, 0.22);
-  color: #ffffff;
-}
-
-.clearMonthChip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 1px solid var(--sigma-navy);
-  border-radius: 999px;
-  background: #e4edf7;
-  color: var(--sigma-navy);
-  font: inherit;
-  font-size: 0.7rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.clearMonthChip:hover {
-  background: #d8e5f7;
+.recapScrollAreaActive {
+  max-height: var(--recap-max-height, 440px);
+  overflow-y: auto;
+  padding-right: 6px;
 }
 
 .recapMonthGroups {
@@ -668,11 +610,11 @@
   padding-top: 4px;
 }
 
-.recapFooterActions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+.recapFooterCount {
+  color: #4b5c78;
+  font-size: 0.74rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
 .inlineResetLink {
@@ -759,7 +701,6 @@
   border-radius: inherit;
   background: #39b98c;
   transform-origin: left center;
-  transition: transform 240ms ease;
 }
 
 .monthlyItemMeta {
@@ -774,27 +715,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.textActionButton {
-  display: inline-flex;
-  align-items: center;
-  min-height: 36px;
-  padding: 4px 12px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 8px;
-  background: #ffffff;
-  color: var(--sigma-navy);
-  font: inherit;
-  font-size: 0.74rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.textActionButton:hover {
-  border-color: var(--sigma-navy);
-  background: #f4f8fe;
-}
-
-.textActionButton:focus-visible,
 .sectionLink:focus-visible {
   outline: 2px solid var(--sigma-navy);
   outline-offset: 2px;
@@ -1259,6 +1179,29 @@
     width: 100%;
     margin-left: 0;
   }
+
+  .recapFilterBar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .recapStatusSelect {
+    flex: 1 1 auto;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .recapDateControl {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+
+  .recapDateControl > :last-child {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
 }
 
 @media (max-width: 560px) {
@@ -1296,27 +1239,25 @@
 
   .metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 12px;
+    align-items: stretch;
+    gap: 10px;
   }
 
   .metric {
     display: grid;
     grid-template-columns: 32px minmax(0, 1fr);
-    grid-template-areas:
-      'icon value'
-      'label label';
-    align-items: center;
-    align-content: space-between;
-    min-height: 80px;
-    gap: 8px 12px;
-    padding: 12px;
-  }
-
-  .metricWithProgress {
+    grid-template-rows: 32px auto 6px;
     grid-template-areas:
       'icon value'
       'label label'
       'progress progress';
+    align-items: center;
+    align-content: space-between;
+    height: 100%;
+    min-height: 92px;
+    gap: 8px 10px;
+    padding: 12px;
+    border-color: #d6e2f2;
   }
 
   .metricBody {
@@ -1325,8 +1266,10 @@
 
   .metricProgressTrack {
     grid-area: progress;
+    align-self: center;
     height: 5px;
     margin-top: 0;
+    background: #e7eefa;
   }
 
   .metricIcon {
@@ -1344,7 +1287,10 @@
 
   .metricLabel {
     grid-area: label;
-    font-size: 0.7rem;
+    color: var(--sigma-text-card);
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
     line-height: 1.25;
   }
 
@@ -1352,37 +1298,63 @@
     grid-area: value;
     justify-self: start;
     margin-top: 0;
-    font-size: 1.28rem;
+    font-size: 1.25rem;
+    font-weight: 700;
     line-height: 1.1;
   }
 
   .card {
     padding: 16px;
-    gap: 16px;
+    gap: 14px;
+  }
+
+  .mainCard {
+    gap: 10px;
+  }
+
+  .mainCardHeader {
+    gap: 10px;
+    padding-bottom: 0;
+    border-bottom: 0;
+  }
+
+  .modePanel {
+    gap: 10px;
+  }
+
+  .calendarToolbar {
+    gap: 0;
+  }
+
+  .calendarHint {
+    display: none;
   }
 
   .cardTitle {
     font-size: 0.98rem;
+    font-weight: 600;
   }
 
   .viewSwitchGroup {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
+    min-height: 40px;
+    padding: 3px;
+    border: 0;
+    border-radius: 10px;
+    background: #e3ebf6;
   }
 
   .viewSwitchButton {
-    padding: 8px 6px;
-    font-size: 0.7rem;
-    line-height: 1.25;
+    min-height: 34px;
+    padding: 6px 4px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    line-height: 1.2;
     text-align: center;
-    white-space: normal;
-  }
-
-  .filterChip {
-    min-height: 36px;
-    padding: 4px 10px;
-    font-size: 0.7rem;
+    white-space: nowrap;
   }
 
   .recapRow {
@@ -1434,7 +1406,6 @@
   .metricProgressFill,
   .monthlyProgressFill,
   .viewSwitchButton,
-  .filterChip,
   .monthlyItem,
   .emptyActionBtn {
     transition: none;

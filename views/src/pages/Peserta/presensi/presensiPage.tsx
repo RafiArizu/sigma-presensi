@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   MonthNavigatorField,
   getCurrentJakartaMonth,
@@ -91,6 +92,8 @@ type PresensiOverview = {
   };
   history: HistoryItem[];
 };
+
+const PRESENSI_ANIMATION_DURATION = 0.55;
 
 function formatLongDate(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00+07:00`);
@@ -303,7 +306,15 @@ function stageTagToneClass(tone: CameraStageConfig['tone']): string {
   return styles.stageTagDefault;
 }
 
-function Icon({ name }: { name: 'in' | 'out' | 'count' | 'photo' }) {
+function Icon({ name }: { name: 'in' | 'out' | 'count' | 'photo' | 'camera' }) {
+  if (name === 'camera') {
+    return (
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3Z" />
+        <circle cx="12" cy="13" r="3.5" />
+      </svg>
+    );
+  }
   if (name === 'photo') {
     return (
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -335,6 +346,11 @@ export default function PesertaPresensiPage() {
   const [feedbackNotice, setFeedbackNotice] = useState<PresensiFeedbackNotice | null>(null);
   const [previewPhotoUrl, setPreviewPhotoUrl] = useState<{ title: string; url: string } | null>(null);
   const historyTableRef = useRef<HTMLTableElement>(null);
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+  const hasPlayedEntranceRef = useRef(false);
+  const previousHistoryKeyRef = useRef('');
+  const previousLoadedMonthRef = useRef('');
 
   useEffect(() => {
     const flash = consumePresensiFeedbackFlash();
@@ -414,16 +430,186 @@ export default function PesertaPresensiPage() {
       ? 'Hadir (Telat)'
       : data.today.status
     : '';
+  const hasInitialContent = !(loading && !data);
+  const historyContentKey = loading ? `loading:${month}` : `ready:${month}:${statusFilter}`;
+
+  // GSAP Option 1 — Quiet Hierarchical Cascade on initial page mount
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const introEl = root.querySelector<HTMLElement>('[data-gsap-intro]');
+      if (introEl) {
+        gsap.fromTo(
+          introEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: PRESENSI_ANIMATION_DURATION, ease: 'power3.out', clearProps: 'transform,opacity' },
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent || hasPlayedEntranceRef.current) return undefined;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const shiftPillEl = root.querySelector<HTMLElement>('[data-gsap-shift-pill]');
+      const metricEls = root.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+      const todayCardEl = root.querySelector<HTMLElement>('[data-gsap-today-card]');
+      const todayPanels = root.querySelectorAll<HTMLElement>('[data-gsap-today-panel]');
+      const historyCardEl = root.querySelector<HTMLElement>('[data-gsap-history-card]');
+
+      const tl = gsap.timeline({
+        defaults: { duration: PRESENSI_ANIMATION_DURATION, ease: 'power3.out' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+        },
+      });
+
+      if (shiftPillEl) {
+        tl.fromTo(
+          shiftPillEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: PRESENSI_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (metricEls.length > 0) {
+        tl.fromTo(
+          metricEls,
+          { opacity: 0, y: 14 },
+          { opacity: 1, y: 0, duration: PRESENSI_ANIMATION_DURATION, stagger: 0.06, clearProps: 'transform,opacity' },
+          0.06,
+        );
+      }
+
+      if (todayCardEl) {
+        tl.fromTo(
+          todayCardEl,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: PRESENSI_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0.14,
+        );
+      }
+
+      if (todayPanels.length > 0) {
+        tl.fromTo(
+          todayPanels,
+          { opacity: 0, y: 12 },
+          { opacity: 1, y: 0, duration: PRESENSI_ANIMATION_DURATION, stagger: 0.08, clearProps: 'transform,opacity' },
+          0.2,
+        );
+      }
+
+      if (historyCardEl) {
+        tl.fromTo(
+          historyCardEl,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: PRESENSI_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0.22,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [hasInitialContent]);
+
+  // Smooth GSAP transition when changing month or status filter in Riwayat Kehadiran
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent) return undefined;
+
+    if (!previousHistoryKeyRef.current || previousHistoryKeyRef.current === historyContentKey) {
+      previousHistoryKeyRef.current = historyContentKey;
+      if (!loading && data?.month) previousLoadedMonthRef.current = data.month;
+      return undefined;
+    }
+
+    previousHistoryKeyRef.current = historyContentKey;
+
+    if (!hasPlayedEntranceRef.current) {
+      if (!loading && data?.month) previousLoadedMonthRef.current = data.month;
+      return undefined;
+    }
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!loading && data?.month) previousLoadedMonthRef.current = data.month;
+      return undefined;
+    }
+
+    const monthChanged = !loading && Boolean(data?.month) && previousLoadedMonthRef.current !== data?.month;
+    if (!loading && data?.month) previousLoadedMonthRef.current = data.month;
+
+    const ctx = gsap.context(() => {
+      const historyBodyEl = root.querySelector<HTMLElement>('[data-gsap-history-body]');
+      const totalHadirEl = root.querySelector<HTMLElement>('[data-gsap-total-hadir]');
+
+      if (historyBodyEl) {
+        gsap.fromTo(
+          historyBodyEl,
+          { opacity: 0.35, y: 12 },
+          { opacity: 1, y: 0, duration: PRESENSI_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto', clearProps: 'transform,opacity' },
+        );
+      }
+
+      if (monthChanged && totalHadirEl) {
+        gsap.fromTo(
+          totalHadirEl,
+          { opacity: 0.4, y: 6 },
+          { opacity: 1, y: 0, duration: PRESENSI_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto', clearProps: 'transform,opacity' },
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [historyContentKey, hasInitialContent, loading, data?.month]);
+
+  // Subtle GSAP entrance for photo evidence preview modal
+  useLayoutEffect(() => {
+    const backdropEl = modalRef.current;
+    if (!previewPhotoUrl || !backdropEl) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const dialogEl = backdropEl.querySelector<HTMLElement>('[data-gsap-modal-card]');
+      gsap.fromTo(
+        backdropEl,
+        { opacity: 0 },
+        { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' },
+      );
+      if (dialogEl) {
+        gsap.fromTo(
+          dialogEl,
+          { opacity: 0, y: 12, scale: 0.96 },
+          { opacity: 1, y: 0, scale: 1, duration: 0.32, ease: 'power3.out', clearProps: 'transform,opacity' },
+        );
+      }
+    }, backdropEl);
+
+    return () => ctx.revert();
+  }, [previewPhotoUrl]);
 
   return (
     <UsersPageShell role="peserta" eyebrow="PESERTA" title="Presensi" description="Ambil foto bukti, deteksi lokasi, dan pantau riwayat kehadiran Anda.">
-      <div className={styles.page}>
-        <section className={styles.intro}>
+      <div ref={pageRef} className={styles.page}>
+        <section className={styles.intro} data-gsap-intro>
           <div className={styles.introCopy}>
             <h1 className={styles.introTitle}>Presensi Saya</h1>
           </div>
           {data && (
             <span
+              data-gsap-shift-pill
               className={`${styles.shiftPill} ${
                 !activeShift
                   ? styles.shiftInactive
@@ -485,8 +671,8 @@ export default function PesertaPresensiPage() {
         ) : (
           <>
             <section className={styles.metrics} aria-label="Ringkasan presensi hari ini">
-              <article className={styles.metric}>
-                <span className={`${styles.metricIcon} ${styles.tonePurple}`}><Icon name="in" /></span>
+              <article className={styles.metric} data-gsap-metric>
+                <span className={`${styles.metricIcon} ${styles.toneIn}`}><Icon name="in" /></span>
                 <div className={styles.metricBody}>
                   <span className={styles.metricLabel}>Masuk hari ini</span>
                   <strong className={`${styles.metricValue} ${!data?.today.check_in_at ? styles.metricValueMuted : ''}`}>
@@ -494,8 +680,8 @@ export default function PesertaPresensiPage() {
                   </strong>
                 </div>
               </article>
-              <article className={styles.metric}>
-                <span className={`${styles.metricIcon} ${styles.toneGold}`}><Icon name="out" /></span>
+              <article className={styles.metric} data-gsap-metric>
+                <span className={`${styles.metricIcon} ${styles.toneOut}`}><Icon name="out" /></span>
                 <div className={styles.metricBody}>
                   <span className={styles.metricLabel}>Pulang hari ini</span>
                   <strong className={`${styles.metricValue} ${!data?.today.check_out_at ? styles.metricValueMuted : ''}`}>
@@ -503,11 +689,11 @@ export default function PesertaPresensiPage() {
                   </strong>
                 </div>
               </article>
-              <article className={styles.metric}>
-                <span className={`${styles.metricIcon} ${styles.toneTeal}`}><Icon name="count" /></span>
+              <article className={styles.metric} data-gsap-metric>
+                <span className={`${styles.metricIcon} ${styles.tonePresent}`}><Icon name="count" /></span>
                 <div className={styles.metricBody}>
                   <span className={styles.metricLabel}>Total hadir bulan ini</span>
-                  <strong className={styles.metricValue}>{data?.summary.hadir ?? 0}</strong>
+                  <strong className={styles.metricValue} data-gsap-total-hadir>{data?.summary.hadir ?? 0}</strong>
                 </div>
               </article>
             </section>
@@ -515,7 +701,7 @@ export default function PesertaPresensiPage() {
             {error && <p className={styles.feedbackError} role="alert">{error}</p>}
 
             {data && cameraStageConfig && (
-              <section className={styles.card} aria-label="Presensi hari ini">
+              <section className={styles.card} aria-label="Presensi hari ini" data-gsap-today-card>
                 <div className={styles.cardHeading}>
                   <h2 className={styles.cardTitle}>Presensi Hari Ini</h2>
                   <span className={`${styles.statusPill} ${statusPillClass(todayStatusLabel, data.today.is_late)}`}>
@@ -524,7 +710,7 @@ export default function PesertaPresensiPage() {
                 </div>
 
                 <div className={styles.todayGrid}>
-                  <div className={styles.cameraPanel} role="status">
+                  <div className={styles.cameraPanel} role="status" data-gsap-today-panel>
                     <div className={styles.cameraPanelMain}>
                       <span className={`${styles.stageTag} ${stageTagToneClass(cameraStageConfig.tone)}`}>
                         <span className={styles.stageTagDot} aria-hidden="true" />
@@ -542,7 +728,8 @@ export default function PesertaPresensiPage() {
                           }`}
                           href="/peserta/kamera-presensi"
                         >
-                          {cameraStageConfig.ctaLabel ?? 'Buka Kamera Presensi'}
+                          <Icon name="camera" />
+                          <span>{cameraStageConfig.ctaLabel ?? 'Buka Kamera Presensi'}</span>
                         </a>
                       )}
                       {cameraStageConfig.footerMeta && (
@@ -551,7 +738,7 @@ export default function PesertaPresensiPage() {
                     </div>
                   </div>
 
-                  <div className={styles.todaySummaryPanel}>
+                  <div className={styles.todaySummaryPanel} data-gsap-today-panel>
                     <dl className={styles.todayClockGrid}>
                       <div className={styles.todayClockCell}>
                         <dt>Jam masuk</dt>
@@ -613,7 +800,7 @@ export default function PesertaPresensiPage() {
               </section>
             )}
 
-            <section className={styles.card} aria-label="Riwayat kehadiran peserta">
+            <section className={styles.card} aria-label="Riwayat kehadiran peserta" data-gsap-history-card>
               <div className={styles.cardHeading}>
                 <h2 className={styles.cardTitle}>Riwayat Kehadiran</h2>
 
@@ -655,6 +842,7 @@ export default function PesertaPresensiPage() {
                 </div>
               </div>
 
+              <div className={styles.historyBodyWrap} data-gsap-history-body>
               <BlueScrollArea className={styles.tableWrap} style={historyScrollStyle}>
                 <table ref={historyTableRef} className={styles.table}>
                   <thead>
@@ -745,6 +933,7 @@ export default function PesertaPresensiPage() {
                   </tbody>
                 </table>
               </BlueScrollArea>
+              </div>
             </section>
           </>
         )}
@@ -752,13 +941,14 @@ export default function PesertaPresensiPage() {
 
       {previewPhotoUrl && (
         <div
+          ref={modalRef}
           className={styles.modalBackdrop}
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget) setPreviewPhotoUrl(null);
           }}
         >
-          <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="photo-preview-title">
+          <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="photo-preview-title" data-gsap-modal-card>
             <div className={styles.modalHeader}>
               <h3 id="photo-preview-title">{previewPhotoUrl.title}</h3>
               <button

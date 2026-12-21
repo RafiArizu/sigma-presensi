@@ -456,10 +456,10 @@
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
     padding: 8px 10px;
-    border: 1px solid var(--sigma-border-sub);
+    border: 1px solid rgba(255, 255, 255, 0.16);
     border-radius: 16px;
-    background: var(--sigma-card-background);
-    box-shadow: 0 10px 26px rgba(36, 78, 150, 0.14);
+    background: var(--sigma-navy);
+    box-shadow: 0 12px 28px rgba(24, 52, 102, 0.28);
   }
 
   .mobileActivePill {
@@ -468,7 +468,7 @@
     left: 0;
     z-index: 0;
     border-radius: 11px;
-    background: #dce8f8;
+    background: var(--sigma-background);
     opacity: 0;
     pointer-events: none;
     will-change: transform, width;
@@ -485,7 +485,7 @@
     min-width: 0;
     padding: 6px 4px;
     border-radius: 11px;
-    color: #5b6f91;
+    color: #ffffff;
     font-size: 0.64rem;
     font-weight: 600;
     letter-spacing: 0.02em;
@@ -502,7 +502,7 @@
   }
 
   .mobileNavLink:focus-visible {
-    outline: 2px solid var(--sigma-navy);
+    outline: 2px solid #ffffff;
     outline-offset: 2px;
   }
 

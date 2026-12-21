@@ -58,8 +58,7 @@ type SidebarProps = {
 
 type DesktopIndicatorSnapshot = {
   role: UserRole;
-  y: number;
-  height: number;
+  activeKey: string;
 };
 
 type MobileIndicatorSnapshot = {
@@ -71,7 +70,7 @@ type MobileIndicatorSnapshot = {
 
 const MOBILE_BREAKPOINT_PX = 800;
 
-// Persist indicator geometry across page remounts in App.tsx so the active pill glides seamlessly between routes.
+// Persist last active route across page remounts so the curved pill animates cleanly right-to-left on route changes.
 let previousDesktopIndicator: DesktopIndicatorSnapshot | null = null;
 let previousMobileIndicator: MobileIndicatorSnapshot | null = null;
 const animatedDesktopRoles = new Set<UserRole>();
@@ -233,13 +232,15 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
   const linkClass = (active: boolean) => `${styles.navLink} ${active ? styles.navLinkActive : ''}`;
   const mobileHiddenClass = role === 'peserta' ? styles.hideOnMobile : '';
 
-  // 1. Desktop active curved pill glide + one-time calm entrance per role session
+  // 1. Desktop active curved pill right-to-left reveal + one-time calm entrance per role session
   useLayoutEffect(() => {
     const asideEl = sidebarRef.current;
     const indicatorEl = activeIndicatorRef.current;
     if (!asideEl || !indicatorEl) return undefined;
 
     const reduced = prefersReducedMotion();
+    let rafId = 0;
+
     const ctx = gsap.context(() => {
       const activeEl = asideEl.querySelector<HTMLElement>('[data-sidebar-active="true"]');
 
@@ -252,50 +253,9 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
         };
       };
 
-      if (!activeEl) {
-        gsap.set(indicatorEl, { autoAlpha: 0 });
-        previousDesktopIndicator = null;
-      } else {
-        const nextMetric = measureTarget(activeEl);
-        const prev = previousDesktopIndicator;
-        const canGlide = !reduced && prev !== null && prev.role === role && Math.abs(prev.y - nextMetric.y) > 1;
+      const isFirstDesktopVisit = !reduced && !isMobileViewport() && !animatedDesktopRoles.has(role);
 
-        if (canGlide && prev) {
-          gsap.fromTo(
-            indicatorEl,
-            { y: prev.y, height: prev.height, autoAlpha: 1, x: 0 },
-            {
-              y: nextMetric.y,
-              height: nextMetric.height,
-              autoAlpha: 1,
-              x: 0,
-              duration: 0.3,
-              ease: 'power3.out',
-              overwrite: 'auto',
-            },
-          );
-          const activeIcon = activeEl.querySelector<HTMLElement>('[data-nav-icon]');
-          if (activeIcon) {
-            gsap.fromTo(
-              activeIcon,
-              { scale: 0.88 },
-              { scale: 1, duration: 0.24, ease: 'back.out(1.6)', overwrite: 'auto' },
-            );
-          }
-        } else {
-          gsap.set(indicatorEl, {
-            y: nextMetric.y,
-            height: nextMetric.height,
-            autoAlpha: 1,
-            x: 0,
-          });
-        }
-
-        previousDesktopIndicator = { role, y: nextMetric.y, height: nextMetric.height };
-      }
-
-      if (!reduced && !isMobileViewport() && !animatedDesktopRoles.has(role)) {
-        animatedDesktopRoles.add(role);
+      if (isFirstDesktopVisit) {
         const brandEl = asideEl.querySelector<HTMLElement>('[data-sidebar-brand]');
         const items = asideEl.querySelectorAll<HTMLElement>('[data-sidebar-item]');
 
@@ -316,15 +276,73 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
             stagger: 0.03,
             ease: 'power2.out',
             clearProps: 'transform,opacity',
+            onComplete: () => {
+              animatedDesktopRoles.add(role);
+            },
           });
         }
-        if (activeEl) {
-          gsap.from(indicatorEl, {
-            opacity: 0,
-            x: 16,
-            duration: 0.3,
-            ease: 'power3.out',
-            clearProps: 'x',
+      }
+
+      if (!activeEl) {
+        gsap.set(indicatorEl, { autoAlpha: 0 });
+        rafId = window.requestAnimationFrame(() => {
+          previousDesktopIndicator = null;
+        });
+      } else {
+        const nextMetric = measureTarget(activeEl);
+        const activeKey = activeEl.getAttribute('href') ?? currentPath;
+        const prev = previousDesktopIndicator;
+        const routeChanged = prev === null || prev.role !== role || prev.activeKey !== activeKey;
+
+        if (!reduced && (routeChanged || isFirstDesktopVisit)) {
+          gsap.fromTo(
+            indicatorEl,
+            {
+              y: nextMetric.y,
+              height: nextMetric.height,
+              xPercent: 100,
+              autoAlpha: 1,
+            },
+            {
+              y: nextMetric.y,
+              height: nextMetric.height,
+              xPercent: 0,
+              autoAlpha: 1,
+              duration: 0.42,
+              delay: isFirstDesktopVisit ? 0.06 : 0,
+              ease: 'power3.out',
+              overwrite: 'auto',
+              onComplete: () => {
+                previousDesktopIndicator = { role, activeKey };
+              },
+            },
+          );
+
+          const activeIcon = activeEl.querySelector<HTMLElement>('[data-nav-icon]');
+          const activeLabel = activeEl.querySelector<HTMLElement>('[data-nav-label]');
+          if (activeIcon && !isFirstDesktopVisit) {
+            gsap.fromTo(
+              activeIcon,
+              { x: 6, scale: 0.92 },
+              { x: 0, scale: 1, duration: 0.32, ease: 'power3.out', overwrite: 'auto' },
+            );
+          }
+          if (activeLabel && !isFirstDesktopVisit) {
+            gsap.fromTo(
+              activeLabel,
+              { x: 6, opacity: 0.75 },
+              { x: 0, opacity: 1, duration: 0.32, ease: 'power3.out', overwrite: 'auto' },
+            );
+          }
+        } else {
+          gsap.set(indicatorEl, {
+            y: nextMetric.y,
+            height: nextMetric.height,
+            xPercent: 0,
+            autoAlpha: 1,
+          });
+          rafId = window.requestAnimationFrame(() => {
+            previousDesktopIndicator = { role, activeKey };
           });
         }
       }
@@ -341,12 +359,12 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
       const targetRect = activeEl.getBoundingClientRect();
       const y = Math.round(targetRect.top - asideRect.top);
       const height = Math.round(targetRect.height);
-      gsap.set(activeIndicatorRef.current, { y, height, autoAlpha: 1 });
-      previousDesktopIndicator = { role, y, height };
+      gsap.set(activeIndicatorRef.current, { y, height, xPercent: 0, autoAlpha: 1 });
     };
 
     window.addEventListener('resize', handleResize);
     return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', handleResize);
       ctx.revert();
     };
@@ -411,12 +429,16 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
     if (!navEl || !pillEl || role !== 'peserta' || hideMobileBottomNav) return undefined;
 
     const reduced = prefersReducedMotion();
+    let rafId = 0;
+
     const ctx = gsap.context(() => {
       const syncMobilePill = (animate: boolean) => {
         const activeEl = navEl.querySelector<HTMLElement>('[data-mobile-active="true"]');
         if (!activeEl) {
           gsap.set(pillEl, { autoAlpha: 0 });
-          previousMobileIndicator = null;
+          rafId = window.requestAnimationFrame(() => {
+            previousMobileIndicator = null;
+          });
           return;
         }
         const navRect = navEl.getBoundingClientRect();
@@ -441,9 +463,12 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
               width: nextMetric.width,
               height: nextMetric.height,
               autoAlpha: 1,
-              duration: 0.26,
+              duration: 0.28,
               ease: 'power3.out',
               overwrite: 'auto',
+              onComplete: () => {
+                previousMobileIndicator = nextMetric;
+              },
             },
           );
           const icon = activeEl.querySelector<SVGElement>('svg');
@@ -462,8 +487,10 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
             height: nextMetric.height,
             autoAlpha: 1,
           });
+          rafId = window.requestAnimationFrame(() => {
+            previousMobileIndicator = nextMetric;
+          });
         }
-        previousMobileIndicator = nextMetric;
       };
 
       syncMobilePill(true);
@@ -472,7 +499,10 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
       return () => window.removeEventListener('resize', onResize);
     }, navEl);
 
-    return () => ctx.revert();
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      ctx.revert();
+    };
   }, [currentPath, role, hideMobileBottomNav]);
 
   function handleItemPointerEnter(event: PointerEvent<HTMLElement>) {
