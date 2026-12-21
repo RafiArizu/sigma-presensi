@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
-import '../styles/components-styles/BlueScrollArea.css';
+import '../styles/components-reusable/BlueScrollArea.css';
 
 type BlueScrollAreaProps = {
   children: ReactNode;

@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import TimePickerDropdown, { padTwoDigits } from '../../../components/TimePickerDropdown';
-import scheduleStyles from '../../../styles/ShiftScheduleExtension.module.css';
-import '../../../styles/AdminDashboard.css';
+import scheduleStyles from '../../../styles/staffPage/ShiftScheduleExtension.module.css';
+import '../../../styles/AppShell.css';
 
 const ALLOWED_SHIFT_DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'] as const;
 

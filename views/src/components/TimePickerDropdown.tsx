@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import styles from '../styles/components-styles/TimePickerDropdown.module.css';
+import styles from '../styles/components-reusable/TimePickerDropdown.module.css';
 
 const MINUTE_OPTIONS = Array.from({ length: 60 }, (_, index) => index);
 

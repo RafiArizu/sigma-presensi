@@ -1,6 +1,7 @@
-import { useMemo, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from './BlueScrollArea';
-import styles from '../styles/components-styles/AttendanceCalendarCard.module.css';
+import styles from '../styles/components-reusable/AttendanceCalendarCard.module.css';
 import { formatLateDurationHms } from '../utils/lateDuration';
 
 export type SharedCalendarDayStatus =
@@ -50,6 +51,11 @@ type StatusMeta = {
 };
 
 const WEEKDAY_LABELS = ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'] as const;
+const MONTH_SHORT_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'] as const;
+const MONTH_FULL_LABELS = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+] as const;
 
 export const CALENDAR_STATUS_STYLE_MAP: Record<SharedCalendarDayStatus, StatusMeta> = {
   'Hadir': { cellClass: styles.cellPresent, badgeClass: styles.badgePresent, label: 'Hadir' },
@@ -124,80 +130,264 @@ export function MonthNavigatorField({
   showLabel?: boolean;
   comfortable?: boolean;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const popoverId = useId();
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const popoverRef = useRef<HTMLDivElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const popoverTlRef = useRef<gsap.core.Timeline | null>(null);
+  const yearSlideDirRef = useRef<number>(0);
 
-  function openMonthPicker() {
-    const input = inputRef.current as (HTMLInputElement & { showPicker?: () => void }) | null;
-    if (!input || disabled) return;
-    try {
-      if (typeof input.showPicker === 'function') input.showPicker();
-      else input.click();
-    } catch {
-      input.focus();
-      input.click();
+  const currentJakartaMonth = getCurrentJakartaMonth();
+  const parsedYear = Number(month.slice(0, 4)) || Number(currentJakartaMonth.slice(0, 4));
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [popoverMounted, setPopoverMounted] = useState(false);
+  const [pickerYear, setPickerYear] = useState(parsedYear);
+
+  useEffect(() => {
+    if (pickerOpen) {
+      setPickerYear(parsedYear);
+      setPopoverMounted(true);
     }
+  }, [pickerOpen, parsedYear]);
+
+  useEffect(() => {
+    if (disabled && pickerOpen) {
+      setPickerOpen(false);
+    }
+  }, [disabled, pickerOpen]);
+
+  useEffect(() => {
+    if (!pickerOpen) return undefined;
+    const handleOutside = (event: MouseEvent) => {
+      if (anchorRef.current && !anchorRef.current.contains(event.target as Node)) {
+        setPickerOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.stopPropagation();
+        setPickerOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [pickerOpen]);
+
+  useLayoutEffect(() => {
+    if (!popoverMounted) return undefined;
+    const el = popoverRef.current;
+    if (!el) return undefined;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    popoverTlRef.current?.kill();
+
+    if (reduced) {
+      if (!pickerOpen) setPopoverMounted(false);
+      return undefined;
+    }
+
+    const monthCells = el.querySelectorAll<HTMLElement>('[data-gsap-month-cell]');
+    const tl = gsap.timeline({
+      onComplete: () => {
+        if (!pickerOpen) {
+          setPopoverMounted(false);
+        }
+      },
+    });
+
+    const origin = window.matchMedia('(max-width: 560px)').matches ? 'top center' : 'top right';
+    if (pickerOpen) {
+      gsap.set(el, { transformOrigin: origin });
+      tl.fromTo(
+        el,
+        { opacity: 0, y: -8, scale: 0.95 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.26, ease: 'power3.out', clearProps: 'transform,opacity' },
+        0,
+      );
+      if (monthCells.length > 0) {
+        tl.fromTo(
+          monthCells,
+          { opacity: 0, y: -4 },
+          { opacity: 1, y: 0, duration: 0.18, stagger: 0.012, ease: 'power2.out', clearProps: 'transform,opacity' },
+          0.04,
+        );
+      }
+    } else {
+      gsap.set(el, { transformOrigin: origin });
+      tl.to(el, {
+        opacity: 0,
+        y: -6,
+        scale: 0.96,
+        duration: 0.15,
+        ease: 'power2.in',
+      });
+    }
+
+    popoverTlRef.current = tl;
+    return () => {
+      tl.kill();
+    };
+  }, [pickerOpen, popoverMounted]);
+
+  useLayoutEffect(() => {
+    const dir = yearSlideDirRef.current;
+    if (!dir || !pickerOpen || !gridRef.current) return;
+    yearSlideDirRef.current = 0;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    gsap.fromTo(
+      gridRef.current,
+      { opacity: 0.45, x: dir * 10 },
+      { opacity: 1, x: 0, duration: 0.2, ease: 'power2.out', clearProps: 'transform,opacity' },
+    );
+  }, [pickerYear, pickerOpen]);
+
+  function handleYearStep(delta: number) {
+    yearSlideDirRef.current = delta;
+    setPickerYear((year) => Math.max(1900, Math.min(2100, year + delta)));
+  }
+
+  function selectMonthValue(nextMonth: string) {
+    setPickerOpen(false);
+    if (nextMonth !== month) {
+      onChange(nextMonth);
+    }
+    triggerRef.current?.focus();
   }
 
   return (
     <div className={styles.controlField}>
       {showLabel && <span>Bulan</span>}
-      <div className={`${styles.monthNavigator} ${comfortable ? styles.monthNavigatorComfortable : ''}`}>
-        <button
-          type="button"
-          className={styles.navButton}
-          aria-label="Bulan sebelumnya"
-          disabled={disabled}
-          onClick={() => onChange(shiftCalendarMonth(month, -1))}
-        >
-          ‹
-        </button>
-        <div className={styles.monthPickerWrap}>
+      <div className={styles.monthPickerAnchor} ref={anchorRef}>
+        <div className={`${styles.monthNavigator} ${comfortable ? styles.monthNavigatorComfortable : ''}`}>
           <button
             type="button"
-            className={styles.monthDisplayButton}
-            aria-label={`Pilih bulan rekap, saat ini ${formatCalendarMonthTitle(month)}`}
+            className={styles.navButton}
+            aria-label="Bulan sebelumnya"
             disabled={disabled}
-            onClick={openMonthPicker}
-          >
-            <span>{formatCalendarMonthTitle(month)}</span>
-            <svg
-              className={styles.monthDisplayIcon}
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
-              <rect x="3" y="5" width="18" height="16" rx="2" />
-              <line x1="16" y1="3" x2="16" y2="7" />
-              <line x1="8" y1="3" x2="8" y2="7" />
-              <line x1="3" y1="10" x2="21" y2="10" />
-            </svg>
-          </button>
-          <input
-            ref={inputRef}
-            aria-hidden="true"
-            tabIndex={-1}
-            className={styles.hiddenMonthInput}
-            type="month"
-            value={month}
-            disabled={disabled}
-            onChange={(event) => {
-              if (event.target.value) onChange(event.target.value);
+            onClick={() => {
+              setPickerOpen(false);
+              onChange(shiftCalendarMonth(month, -1));
             }}
-          />
+          >
+            ‹
+          </button>
+          <div className={styles.monthPickerWrap}>
+            <button
+              ref={triggerRef}
+              type="button"
+              className={`${styles.monthDisplayButton} ${pickerOpen ? styles.monthDisplayButtonOpen : ''}`}
+              aria-haspopup="dialog"
+              aria-expanded={pickerOpen}
+              aria-controls={popoverId}
+              aria-label={`Pilih bulan rekap, saat ini ${formatCalendarMonthTitle(month)}`}
+              disabled={disabled}
+              onClick={() => {
+                if (disabled) return;
+                setPickerOpen((open) => !open);
+              }}
+            >
+              <span>{formatCalendarMonthTitle(month)}</span>
+              <svg
+                className={styles.monthDisplayIcon}
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="5" width="18" height="16" rx="2" />
+                <line x1="16" y1="3" x2="16" y2="7" />
+                <line x1="8" y1="3" x2="8" y2="7" />
+                <line x1="3" y1="10" x2="21" y2="10" />
+              </svg>
+            </button>
+          </div>
+          <button
+            type="button"
+            className={styles.navButton}
+            aria-label="Bulan berikutnya"
+            disabled={disabled}
+            onClick={() => {
+              setPickerOpen(false);
+              onChange(shiftCalendarMonth(month, 1));
+            }}
+          >
+            ›
+          </button>
         </div>
-        <button
-          type="button"
-          className={styles.navButton}
-          aria-label="Bulan berikutnya"
-          disabled={disabled}
-          onClick={() => onChange(shiftCalendarMonth(month, 1))}
-        >
-          ›
-        </button>
+
+        {popoverMounted && (
+          <div
+            ref={popoverRef}
+            id={popoverId}
+            className={styles.monthPickerPopover}
+            role="dialog"
+            aria-label="Pilih bulan dan tahun"
+          >
+            <div className={styles.monthPickerHeader}>
+              <button
+                type="button"
+                className={styles.monthPickerYearBtn}
+                aria-label="Tahun sebelumnya"
+                onClick={() => handleYearStep(-1)}
+              >
+                ‹
+              </button>
+              <strong className={styles.monthPickerYearLabel}>{pickerYear}</strong>
+              <button
+                type="button"
+                className={styles.monthPickerYearBtn}
+                aria-label="Tahun berikutnya"
+                onClick={() => handleYearStep(1)}
+              >
+                ›
+              </button>
+            </div>
+
+            <div ref={gridRef} className={styles.monthPickerGrid}>
+              {MONTH_SHORT_LABELS.map((shortLabel, idx) => {
+                const candidate = `${pickerYear}-${String(idx + 1).padStart(2, '0')}`;
+                const isSelected = candidate === month;
+                const isCurrent = candidate === currentJakartaMonth;
+                return (
+                  <button
+                    key={candidate}
+                    type="button"
+                    data-gsap-month-cell
+                    aria-pressed={isSelected}
+                    aria-label={`${MONTH_FULL_LABELS[idx]} ${pickerYear}`}
+                    className={[
+                      styles.monthPickerCell,
+                      isCurrent ? styles.monthPickerCellCurrent : '',
+                      isSelected ? styles.monthPickerCellSelected : '',
+                    ].filter(Boolean).join(' ')}
+                    onClick={() => selectMonthValue(candidate)}
+                  >
+                    {shortLabel}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className={styles.monthPickerFooter}>
+              <button
+                type="button"
+                className={styles.monthPickerTodayBtn}
+                onClick={() => selectMonthValue(currentJakartaMonth)}
+              >
+                Bulan ini
+              </button>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

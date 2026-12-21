@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import gsap from 'gsap';
 import {
   NOTIFICATION_CATEGORY_LABELS,
   buildNotificationDetailHref,
@@ -16,7 +17,7 @@ import {
   type NotificationRole,
   type NotificationSeverity,
 } from '../api/notifications';
-import styles from '../styles/components-styles/NotificationBoard.module.css';
+import styles from '../styles/components-reusable/NotificationBoard.module.css';
 
 type NotificationTab = 'all' | 'unread';
 
@@ -24,6 +25,8 @@ type NotificationBoardProps = {
   role: NotificationRole;
   endpoint: string;
 };
+
+const NOTIF_ANIMATION_DURATION = 0.55;
 
 function CategoryIcon({ category }: { category: NotificationCategory }) {
   if (category === 'akun') {
@@ -101,6 +104,11 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
 
   const allTabRef = useRef<HTMLButtonElement>(null);
   const unreadTabRef = useRef<HTMLButtonElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const badgeRef = useRef<HTMLSpanElement>(null);
+  const hasPlayedEntranceRef = useRef(false);
+  const previousTabRef = useRef<NotificationTab>('all');
+  const previousUnreadCountRef = useRef<number | null>(null);
 
   const loadNotifications = useCallback(async () => {
     setLoading(true);
@@ -170,6 +178,156 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
     [visibleItems],
   );
 
+  const hasInitialContent = !(loading && items.length === 0);
+
+  // GSAP Option 1 — Quiet Hierarchical Cascade on initial mount
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const introEl = root.querySelector<HTMLElement>('[data-gsap-intro]');
+      const controlsEl = root.querySelector<HTMLElement>('[data-gsap-controls]');
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out' } });
+      if (introEl) {
+        tl.fromTo(
+          introEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: NOTIF_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+      if (controlsEl) {
+        tl.fromTo(
+          controlsEl,
+          { opacity: 0, y: 8 },
+          { opacity: 1, y: 0, duration: 0.45, clearProps: 'transform,opacity' },
+          0.06,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent || hasPlayedEntranceRef.current) return undefined;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const groupEls = root.querySelectorAll<HTMLElement>('[data-gsap-group]');
+      const rowEls = root.querySelectorAll<HTMLElement>('[data-gsap-row]');
+      const emptyEl = root.querySelector<HTMLElement>('[data-gsap-empty]');
+
+      const tl = gsap.timeline({
+        defaults: { ease: 'power3.out' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+        },
+      });
+
+      if (groupEls.length > 0) {
+        tl.fromTo(
+          groupEls,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: NOTIF_ANIMATION_DURATION, stagger: 0.07, clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+
+      if (rowEls.length > 0) {
+        tl.fromTo(
+          rowEls,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.42, stagger: { amount: 0.24, from: 'start' }, clearProps: 'transform,opacity' },
+          0.14,
+        );
+      }
+
+      if (emptyEl) {
+        tl.fromTo(
+          emptyEl,
+          { opacity: 0, y: 14 },
+          { opacity: 1, y: 0, duration: NOTIF_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [hasInitialContent]);
+
+  // Smooth GSAP panel reveal when switching between Semua and Belum dibaca
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasInitialContent) return undefined;
+    if (previousTabRef.current === activeTab) return undefined;
+    previousTabRef.current = activeTab;
+
+    if (!hasPlayedEntranceRef.current) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const panelEl = root.querySelector<HTMLElement>('[data-gsap-panel]');
+      const rowEls = root.querySelectorAll<HTMLElement>('[data-gsap-row]');
+      const emptyEl = root.querySelector<HTMLElement>('[data-gsap-empty]');
+
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out', overwrite: 'auto' } });
+      if (panelEl) {
+        tl.fromTo(
+          panelEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.34, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+      if (rowEls.length > 0) {
+        tl.fromTo(
+          rowEls,
+          { opacity: 0, y: 8 },
+          { opacity: 1, y: 0, duration: 0.32, stagger: { amount: 0.16, from: 'start' }, clearProps: 'transform,opacity' },
+          0.04,
+        );
+      }
+      if (emptyEl) {
+        tl.fromTo(
+          emptyEl,
+          { opacity: 0, scale: 0.98 },
+          { opacity: 1, scale: 1, duration: 0.32, clearProps: 'transform,opacity' },
+          0.04,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [activeTab, hasInitialContent]);
+
+  // Subtle badge pop when unreadCount changes (e.g. Mark all read)
+  useEffect(() => {
+    if (!hasInitialContent) return;
+    if (previousUnreadCountRef.current === null) {
+      previousUnreadCountRef.current = unreadCount;
+      return;
+    }
+    if (previousUnreadCountRef.current === unreadCount) return;
+    previousUnreadCountRef.current = unreadCount;
+
+    const badgeEl = badgeRef.current;
+    if (!badgeEl || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    gsap.killTweensOf(badgeEl, 'scale');
+    gsap.fromTo(
+      badgeEl,
+      { scale: 0.78 },
+      { scale: 1, duration: 0.28, ease: 'back.out(2)', clearProps: 'transform' },
+    );
+  }, [unreadCount, hasInitialContent]);
+
   function markAllRead() {
     if (!ownerId || unreadCount === 0) return;
     const key = notificationReadStorageKey(role, ownerId);
@@ -237,8 +395,8 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
   }
 
   return (
-    <div className={styles.page}>
-      <section className={styles.intro}>
+    <div ref={pageRef} className={styles.page}>
+      <section className={styles.intro} data-gsap-intro>
         <div className={styles.introCopy}>
           <h1 className={styles.introTitle}>Notifikasi</h1>
         </div>
@@ -266,7 +424,7 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
         </div>
       </section>
 
-      <div className={styles.controlsBar}>
+      <div className={styles.controlsBar} data-gsap-controls>
         <div className={styles.tabs} role="tablist" aria-label="Filter status notifikasi">
           <button
             ref={allTabRef}
@@ -296,6 +454,7 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
           >
             <span>Belum dibaca</span>
             <span
+              ref={badgeRef}
               className={`${styles.tabBadge} ${unreadCount === 0 ? styles.tabBadgeMuted : ''}`}
             >
               {unreadCount}
@@ -317,6 +476,7 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
         id="notif-panel"
         role="tabpanel"
         aria-labelledby={activeTab === 'all' ? 'notif-tab-all' : 'notif-tab-unread'}
+        data-gsap-panel
       >
         {loading && items.length === 0 ? (
           <div className={styles.loadingShell} role="status" aria-live="polite" aria-busy="true">
@@ -341,7 +501,7 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
             </div>
           </div>
         ) : dateGroups.length === 0 ? (
-          <div className={styles.emptyCard}>
+          <div className={styles.emptyCard} data-gsap-empty>
             <span className={styles.emptyIcon} aria-hidden="true">
               <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
                 <polyline points="20 6 9 17 4 12" />
@@ -370,6 +530,7 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
                 key={group.dateKey}
                 className={styles.dateGroup}
                 aria-labelledby={`notif-group-${group.dateKey}`}
+                data-gsap-group
               >
                 <h2 id={`notif-group-${group.dateKey}`} className={styles.groupHeading}>
                   {group.label}
@@ -384,6 +545,7 @@ export default function NotificationBoard({ role, endpoint }: NotificationBoardP
                       <li
                         key={item.id}
                         className={`${styles.row} ${!isRead ? styles.rowUnread : ''}`}
+                        data-gsap-row
                       >
                         <span
                           className={`${styles.categoryIconBox} ${resolveCategoryIconClass(item.severity, isRead, isDefaultPasswordReminder)}`}

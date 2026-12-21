@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
-import '../../../styles/AdminDashboard.css';
+import '../../../styles/AppShell.css';
 
 type Attendance = { name: string; institution_type: string; institution_name: string; program_type: string; phone: string };
 type AbsentParticipant = { name: string; institution_name: string; program_type: string; phone: string };

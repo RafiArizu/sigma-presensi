@@ -1,7 +1,7 @@
 import { useEffect, type ReactNode } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import { formatLateToleranceLabel, formatShiftDaysSummary, type ShiftDay } from './jadwalLokasiCreatePage';
-import '../../../styles/AdminDashboard.css';
+import '../../../styles/AppShell.css';
 
 export type ManagedShiftDetail = {
   shift_id: string;

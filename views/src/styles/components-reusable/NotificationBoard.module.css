@@ -45,9 +45,9 @@
   gap: 8px;
   min-height: 40px;
   padding: 0 14px;
-  border: 1px solid var(--sigma-border-sub);
+  border: 1px solid #d6e2f2;
   border-radius: 10px;
-  background: var(--sigma-card-background);
+  background: #ffffff;
   color: var(--sigma-navy);
   font-size: 0.82rem;
   font-weight: 600;
@@ -58,7 +58,7 @@
 
 .backButton:hover {
   border-color: var(--sigma-navy);
-  background: #ffffff;
+  background: #eef4fc;
 }
 
 .backButton svg {
@@ -74,9 +74,9 @@
   gap: 8px;
   min-height: 40px;
   padding: 0 16px;
-  border: 1px solid var(--sigma-border-sub);
+  border: 1px solid #d6e2f2;
   border-radius: 10px;
-  background: var(--sigma-card-background);
+  background: #ffffff;
   color: var(--sigma-navy);
   font-size: 0.82rem;
   font-weight: 600;
@@ -87,7 +87,7 @@
 
 .markAllButton:hover:not(:disabled) {
   border-color: var(--sigma-navy);
-  background: #ffffff;
+  background: #eef4fc;
 }
 
 .markAllButton:disabled {
@@ -163,8 +163,8 @@
 }
 
 .tabBadgeMuted {
-  background: #cbd8ec;
-  color: #2f4364;
+  background: #e7eefa;
+  color: var(--sigma-navy);
 }
 
 .feedbackError {
@@ -231,9 +231,9 @@
   margin: 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--sigma-border-sub);
+  border: 1px solid #d6e2f2;
   border-radius: 14px;
-  background: var(--sigma-card-background);
+  background: #ffffff;
   overflow: hidden;
   min-width: 0;
 }
@@ -245,24 +245,24 @@
   align-items: center;
   gap: 16px;
   padding: 16px 20px;
-  background: #e9ecf1;
+  background: #eef2f7;
   transition: background-color 140ms ease;
 }
 
 .row + .row {
-  border-top: 1px solid #d5deea;
+  border-top: 1px solid #dde6f2;
 }
 
 .row:hover {
-  background: #dfe4ec;
+  background: #e4eaf2;
 }
 
 .rowUnread {
-  background: var(--sigma-card-background);
+  background: #ffffff;
 }
 
 .rowUnread:hover {
-  background: #e4ecf8;
+  background: #f3f7fd;
 }
 
 .row:has(.rowLink:focus-visible) {
@@ -276,29 +276,29 @@
   width: 40px;
   height: 40px;
   border-radius: 10px;
-  background: #dbe1ea;
-  color: #3b4b66;
+  background: #e2e8f0;
+  color: #5b6b84;
   flex-shrink: 0;
 }
 
 .categoryIconUnread {
-  background: #dce8fa;
+  background: #e7eefa;
   color: var(--sigma-navy);
 }
 
 .categoryIconWarning {
-  background: #faecc3;
-  color: #7c4d08;
+  background: #f0eaf7;
+  color: #7556a4;
 }
 
 .categoryIconSuccess {
-  background: #dff3ea;
-  color: #166847;
+  background: #e4f3ef;
+  color: #147d73;
 }
 
 .categoryIconDanger {
-  background: #fce0e3;
-  color: #9e2431;
+  background: #fbecef;
+  color: #b54755;
 }
 
 .categoryIconBox svg {
@@ -369,15 +369,15 @@
 }
 
 .unreadDotWarning {
-  background: #d7a156;
+  background: #7556a4;
 }
 
 .unreadDotSuccess {
-  background: #39b98c;
+  background: #147d73;
 }
 
 .unreadDotDanger {
-  background: #d9535f;
+  background: #b54755;
 }
 
 .rowSummary {
@@ -431,9 +431,9 @@
   justify-items: center;
   gap: 8px;
   padding: 32px 24px;
-  border: 1px solid var(--sigma-border-sub);
+  border: 1px solid #d6e2f2;
   border-radius: 14px;
-  background: var(--sigma-card-background);
+  background: #ffffff;
   text-align: center;
 }
 
@@ -443,7 +443,7 @@
   height: 44px;
   place-items: center;
   border-radius: 12px;
-  background: #ffffff;
+  background: #e7eefa;
   color: var(--sigma-navy);
 }
 

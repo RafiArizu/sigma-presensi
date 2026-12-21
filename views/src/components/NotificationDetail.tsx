@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import {
   NOTIFICATION_CATEGORY_LABELS,
   fetchNotificationsFeed,
@@ -11,12 +12,14 @@ import {
   type NotificationRole,
 } from '../api/notifications';
 import NotificationSeverityIcon from './NotificationSeverityIcon';
-import styles from '../styles/components-styles/NotificationDetail.module.css';
+import styles from '../styles/components-reusable/NotificationDetail.module.css';
 
 type NotificationDetailProps = {
   role: NotificationRole;
   endpoint: string;
 };
+
+const NOTIF_DETAIL_ANIMATION_DURATION = 0.55;
 
 function readNotificationIdFromLocation(): string {
   if (typeof window === 'undefined') return '';
@@ -31,6 +34,8 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const pageRef = useRef<HTMLDivElement>(null);
+  const hasPlayedEntranceRef = useRef<string | null>(null);
 
   const listHref = role === 'staff_presensi' ? '/staff/notifikasi' : '/peserta/notifikasi';
 
@@ -113,10 +118,73 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
           ? styles.severityDanger
           : styles.severityInfo
     : styles.severityInfo;
+  const hasInitialContent = !(loading && !item);
+
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const introEl = root.querySelector<HTMLElement>('[data-gsap-intro]');
+      if (introEl) {
+        gsap.fromTo(
+          introEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: NOTIF_DETAIL_ANIMATION_DURATION, ease: 'power3.out', clearProps: 'transform,opacity' },
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    const animKey = `${notificationId}:${item ? 'item' : 'empty'}`;
+    if (!root || !hasInitialContent || hasPlayedEntranceRef.current === animKey) return undefined;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = animKey;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const cardEl = root.querySelector<HTMLElement>('[data-gsap-detail-card]');
+      const itemEls = root.querySelectorAll<HTMLElement>('[data-gsap-detail-item]');
+
+      const tl = gsap.timeline({
+        defaults: { duration: NOTIF_DETAIL_ANIMATION_DURATION, ease: 'power3.out' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = animKey;
+        },
+      });
+
+      if (cardEl) {
+        tl.fromTo(
+          cardEl,
+          { opacity: 0, y: 16 },
+          { opacity: 1, y: 0, duration: NOTIF_DETAIL_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0.04,
+        );
+      }
+
+      if (itemEls.length > 0) {
+        tl.fromTo(
+          itemEls,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.42, stagger: 0.06, clearProps: 'transform,opacity' },
+          0.14,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [hasInitialContent, notificationId, item]);
 
   return (
-    <div className={styles.page}>
-      <section className={styles.intro}>
+    <div ref={pageRef} className={styles.page}>
+      <section className={styles.intro} data-gsap-intro>
         <div className={styles.introCopy}>
           <h1 className={styles.introTitle}>Detail Notifikasi</h1>
         </div>
@@ -149,7 +217,7 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
           <span className={`${styles.skeletonBox} ${styles.skeletonBody}`} aria-hidden="true" />
         </section>
       ) : !item ? (
-        <section className={styles.stateCard}>
+        <section className={styles.stateCard} data-gsap-detail-card>
           <span className={`${styles.stateIcon} ${styles.severityInfo}`} aria-hidden="true">
             <NotificationSeverityIcon severity="info" />
           </span>
@@ -162,8 +230,8 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
           </a>
         </section>
       ) : (
-        <article className={styles.detailCard}>
-          <header className={styles.detailHeader}>
+        <article className={styles.detailCard} data-gsap-detail-card>
+          <header className={styles.detailHeader} data-gsap-detail-item>
             <span className={`${styles.iconWrap} ${severityClass}`} aria-hidden="true">
               <NotificationSeverityIcon severity={item.severity} />
             </span>
@@ -195,12 +263,12 @@ export default function NotificationDetail({ role, endpoint }: NotificationDetai
             </div>
           </header>
 
-          <section className={styles.messageBox} aria-label="Isi detail notifikasi">
+          <section className={styles.messageBox} aria-label="Isi detail notifikasi" data-gsap-detail-item>
             <p className={styles.messageText}>{item.message}</p>
           </section>
 
           {item.action_href && item.action_label && (
-            <footer className={styles.actions}>
+            <footer className={styles.actions} data-gsap-detail-item>
               <a className={styles.primaryButton} href={item.action_href}>
                 <span>{item.action_label}</span>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

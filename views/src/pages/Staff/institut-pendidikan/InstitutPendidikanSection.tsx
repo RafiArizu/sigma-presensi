@@ -3,7 +3,7 @@ import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
 import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
-import styles from '../../../styles/institutPendidikanPage.module.css';
+import styles from '../../../styles/staffPage/institutPendidikanPage.module.css';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import searchIcon from '../../../assets/icons/icons-search.svg';

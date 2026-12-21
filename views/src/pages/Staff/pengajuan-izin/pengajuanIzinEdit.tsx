@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import EvidencePreviewModal, { type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
-import '../../../styles/AdminDashboard.css';
-import styles from './PengajuanIzinEdit.module.css';
+import '../../../styles/AppShell.css';
+import styles from '../../../styles/staffPage/PengajuanIzinEdit.module.css';
 
 type RequestStatus = 'Menunggu' | 'Disetujui' | 'Ditolak';
 

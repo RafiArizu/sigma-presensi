@@ -85,9 +85,9 @@
   align-items: center;
   gap: 16px;
   padding: 16px;
-  border: 1px solid var(--sigma-border-sub);
+  border: 1px solid #d6e2f2;
   border-radius: 12px;
-  background: var(--sigma-card-background);
+  background: #ffffff;
 }
 
 .metricIcon {
@@ -97,7 +97,6 @@
   flex: 0 0 40px;
   place-items: center;
   border-radius: 10px;
-  color: #ffffff;
 }
 
 .metricIcon svg {
@@ -105,16 +104,19 @@
   height: 20px;
 }
 
-.tonePurple {
-  background: var(--sigma-purple);
+.toneShift {
+  background: #e7eefa;
+  color: var(--sigma-navy);
 }
 
-.toneTeal {
-  background: #39b98c;
+.toneDays {
+  background: #e4f3ef;
+  color: #147d73;
 }
 
-.toneGold {
-  background: #d7a156;
+.toneTolerance {
+  background: #f0eaf7;
+  color: #7556a4;
 }
 
 .metricBody {
@@ -124,7 +126,7 @@
 
 .metricLabel {
   display: block;
-  color: #4b5c78;
+  color: var(--sigma-text-card);
   font-size: 0.76rem;
   font-weight: 500;
   line-height: 1.3;

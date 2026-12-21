@@ -391,42 +391,7 @@
 }
 
 .statusSelectWrap {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-}
-
-.statusSelect {
-  height: 40px;
-  padding: 0 36px 0 12px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 10px;
-  background: var(--sigma-background);
-  color: var(--sigma-navy);
-  font-size: 0.78rem;
-  font-weight: 600;
-  appearance: none;
-  cursor: pointer;
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.statusSelectChevron {
-  position: absolute;
-  right: 12px;
-  width: 14px;
-  height: 14px;
-  color: var(--sigma-navy);
-  pointer-events: none;
-}
-
-.statusSelect:hover:not(:disabled) {
-  border-color: var(--sigma-navy);
-  background: rgba(36, 78, 150, 0.1);
-}
-
-.statusSelect:focus {
-  border-color: var(--sigma-navy);
-  background: #ffffff;
+  min-width: 204px;
 }
 
 .monthControlWrap {
@@ -436,8 +401,7 @@
 .cameraActionButton:focus-visible,
 .photoLinkButton:focus-visible,
 .photoThumbButton:focus-visible,
-.modalCloseButton:focus-visible,
-.statusSelect:focus-visible {
+.modalCloseButton:focus-visible {
   outline: 2px solid var(--sigma-navy);
   outline-offset: 2px;
 }
@@ -1009,11 +973,7 @@
   .statusSelectWrap,
   .monthControlWrap {
     width: 100%;
-  }
-
-  .statusSelect {
-    width: 100%;
-    height: 44px;
+    min-width: 0;
   }
 
   .tableWrap {
@@ -1050,7 +1010,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .cameraActionButton,
-  .statusSelect,
   .photoThumbButton,
   .photoLinkButton {
     transition: none;

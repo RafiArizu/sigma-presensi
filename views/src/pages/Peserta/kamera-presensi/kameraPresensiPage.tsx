@@ -1,62 +1,21 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
+import PageLoadingState from '../../../components/PageLoadingState';
 import AttendanceCameraCapture, {
   formatWibClock,
   type AttendanceCameraActionMode,
   type AttendanceCameraPayload,
 } from '../../../components/AttendanceCameraCapture';
+import { getCurrentJakartaMonth } from '../../../components/AttendanceCalendarBoard';
 import { savePresensiFeedbackFlash } from '../../../components/PresensiFeedback';
+import {
+  fetchPesertaPresensiOverview,
+  submitPesertaAttendance,
+  type PresensiOverview,
+} from '../../../api/pesertaPresensi';
 import logoIcon from '../../../assets/icons/logo-sementara.svg';
-import styles from '../../../styles/KameraPresensiPage.module.css';
+import styles from '../../../styles/pesertaPage/KameraPresensiPage.module.css';
 import { formatLateDurationHms } from '../../../utils/lateDuration';
-
-type ShiftInfo = {
-  shift_id: string;
-  nama_shift: string;
-  check_in_open_time?: string;
-  start_shift: string;
-  end_shift: string;
-  hari: string[];
-  late_tolerance_minutes: number;
-  allow_checkout_outside_radius: boolean;
-  alamat: string;
-  radius_meters: string;
-  location_latitude?: string;
-  location_longitude?: string;
-};
-
-type MissedCheckoutInfo = {
-  work_date: string;
-  check_in_at: string;
-  allow_checkout_outside_radius: boolean;
-  location: {
-    id: string;
-    alamat: string;
-    latitude: string;
-    longitude: string;
-    radius_meters: number;
-  };
-};
-
-type PresensiOverviewResponse = {
-  month: string;
-  today_date: string;
-  today: {
-    work_date: string;
-    status: string;
-    is_open_today: boolean;
-    check_in_window_open?: boolean;
-    check_in_window_status?: 'open' | 'not_open' | 'closed';
-    active_shift: ShiftInfo | null;
-    check_in_at: string | null;
-    check_out_at: string | null;
-  };
-  missedCheckout?: MissedCheckoutInfo | null;
-};
-
-function currentJakartaMonth(): string {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date()).slice(0, 7);
-}
 
 function navigateToPresensi() {
   window.history.pushState({}, '', '/peserta/presensi');
@@ -66,14 +25,14 @@ function navigateToPresensi() {
 
 function BackIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m15 18-6-6 6-6" />
     </svg>
   );
 }
 
 export default function PesertaKameraPresensiPage() {
-  const [data, setData] = useState<PresensiOverviewResponse | null>(null);
+  const [data, setData] = useState<PresensiOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
 
@@ -81,15 +40,7 @@ export default function PesertaKameraPresensiPage() {
     setLoading(true);
     setLoadError('');
     try {
-      const response = await fetch(`/api/peserta/presensi?month=${encodeURIComponent(currentJakartaMonth())}`, {
-        credentials: 'include',
-        cache: 'no-store',
-      });
-      const json = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(typeof json.message === 'string' ? json.message : 'Status presensi gagal dimuat.');
-      }
-      setData(json as PresensiOverviewResponse);
+      setData(await fetchPesertaPresensiOverview(getCurrentJakartaMonth(), 'Status presensi gagal dimuat.'));
     } catch (reason) {
       setLoadError(reason instanceof Error ? reason.message : 'Status presensi gagal dimuat.');
     } finally {
@@ -114,58 +65,8 @@ export default function PesertaKameraPresensiPage() {
   const handleSubmit = useCallback(async (payload: AttendanceCameraPayload) => {
     if (!actionMode || !data) return;
     const isMissedCheckout = actionMode === 'missed_checkout';
-    const endpoint = isMissedCheckout
-      ? '/api/peserta/missed-checkout'
-      : actionMode === 'check_in'
-        ? '/api/peserta/presensi/check-in'
-        : '/api/peserta/presensi/check-out';
+    const attendance = await submitPesertaAttendance(actionMode, payload, data.missedCheckout?.work_date);
 
-    const payloadBody = isMissedCheckout
-      ? {
-          workDate: data.missedCheckout?.work_date,
-          photoDataUrl: payload.photoDataUrl,
-          capturedAt: payload.capturedAt,
-          latitude: payload.latitude,
-          longitude: payload.longitude,
-          accuracyMeters: payload.accuracyMeters,
-        }
-      : {
-          photoDataUrl: payload.photoDataUrl,
-          capturedAt: payload.capturedAt,
-          latitude: payload.latitude,
-          longitude: payload.longitude,
-          accuracyMeters: payload.accuracyMeters,
-          lateReason: payload.lateReason,
-          idempotencyKey: payload.idempotencyKey,
-        };
-
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(isMissedCheckout ? {} : { 'Idempotency-Key': payload.idempotencyKey }),
-      },
-      body: JSON.stringify(payloadBody),
-    });
-    const json = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw Object.assign(
-        new Error(typeof json.message === 'string' ? json.message : 'Presensi gagal disimpan.'),
-        { code: typeof json.code === 'string' ? json.code : undefined },
-      );
-    }
-
-    const attendance = json?.attendance as {
-      occurred_at?: string;
-      check_out_at?: string;
-      work_date?: string;
-      is_late?: boolean;
-      late_minutes?: number;
-      late_seconds?: number;
-      late_duration_label?: string;
-      checkout_outside_radius?: boolean;
-    } | undefined;
     const recordedClock = attendance?.occurred_at
       ? formatWibClock(new Date(attendance.occurred_at))
       : attendance?.check_out_at
@@ -231,10 +132,10 @@ export default function PesertaKameraPresensiPage() {
         </div>
 
         {loading ? (
-          <section className={styles.stateCard} role="status">
-            <h2>Memuat kamera presensi...</h2>
-            <p>Memeriksa jadwal shift dan status presensi hari ini.</p>
-          </section>
+          <PageLoadingState
+            title="Memuat kamera presensi..."
+            description="Memeriksa jadwal shift dan status presensi hari ini."
+          />
         ) : loadError ? (
           <section className={styles.stateCard} role="alert">
             <h2>Gagal memuat status presensi</h2>

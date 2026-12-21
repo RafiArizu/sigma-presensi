@@ -1,5 +1,5 @@
 import { useId, type ClipboardEvent, type InputHTMLAttributes } from 'react';
-import styles from '../styles/components-styles/FormInputField.module.css';
+import styles from '../styles/components-reusable/FormInputField.module.css';
 
 type LeadingIconType = 'user' | 'email' | 'phone';
 

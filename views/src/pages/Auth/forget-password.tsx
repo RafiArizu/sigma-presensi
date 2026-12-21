@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import '../../styles/Login.css';
+import '../../styles/authPage/Login.css';
 import AuthMessage from '../../components/AuthMessage';
 
 export default function ForgetPasswordPage() {

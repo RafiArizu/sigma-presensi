@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationMap from '../../../components/LocationMap';
-import styles from '../../../styles/lokasiPage.module.css';
-import formStyles from '../../../styles/lokasiForm.module.css';
-import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
+import styles from '../../../styles/staffPage/lokasiPage.module.css';
+import formStyles from '../../../styles/staffPage/lokasiForm.module.css';
+import extStyles from '../../../styles/staffPage/ShiftScheduleExtension.module.css';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import searchIcon from '../../../assets/icons/icons-search.svg';

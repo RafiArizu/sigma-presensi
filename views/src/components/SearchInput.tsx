@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react';
-import styles from '../styles/components-styles/SearchInput.module.css';
+import styles from '../styles/components-reusable/SearchInput.module.css';
 
 export type SearchInputProps = {
   id?: string;

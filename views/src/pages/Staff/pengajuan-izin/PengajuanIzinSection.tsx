@@ -3,7 +3,7 @@ import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
 import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
-import '../../../styles/AdminDashboard.css';
+import '../../../styles/AppShell.css';
 import PengajuanIzinEdit, { type LeaveRequest } from './pengajuanIzinEdit';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 

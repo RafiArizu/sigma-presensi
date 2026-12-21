@@ -1,0 +1,372 @@
+/* Reusable floating modals (extracted from AppShell.css) */
+
+.user-form label {
+  display: grid;
+  gap: 7px;
+  color: #58635d;
+  font-size: .72rem;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+.user-form input,
+.user-form select {
+  width: 100%;
+  border: 1px solid #cfc5b5;
+  border-radius: 0;
+  background: #f5f1e8;
+  color: #17251f;
+  padding: 12px;
+  font: inherit;
+  font-size: .82rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.user-form {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+  margin-top: 24px;
+}
+
+@media(max-width: 700px) {
+.user-form {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+}
+.user-form button:disabled {
+  cursor: wait;
+  opacity: .6;
+}
+
+.user-form label {
+  color: #244e96;
+  font-size: .64rem;
+  letter-spacing: .06em;
+}
+
+.user-form input,
+.user-form select {
+  min-height: 44px;
+  border: 1px solid #c5c5c5;
+  border-radius: 7px;
+  background: #dadada;
+  color: #535151;
+  padding: 10px 12px;
+  font-size: .76rem;
+}
+
+.user-form input:focus,
+.user-form select:focus {
+  outline: 2px solid #d7a156;
+  outline-offset: 2px;
+}
+
+.user-form label {
+  color: #535151;
+  letter-spacing: .06em;
+}
+
+.user-form input,
+.user-form select {
+  border: 1px solid #c5c5c5;
+  border-radius: 7px;
+  background: #dadada;
+  color: #535151;
+}
+
+.user-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 18px;
+}
+
+.user-form label {
+  display: grid;
+  gap: 8px;
+  color: var(--sigma-navy);
+  font-size: .68rem;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+}
+
+.user-form input,
+.user-form select {
+  width: 100%;
+  min-height: 46px;
+  padding: 11px 13px;
+  border: 1px solid var(--sigma-border-sub) !important;
+  border-radius: 7px !important;
+  background: var(--sigma-background) !important;
+  color: var(--sigma-text-card) !important;
+}
+
+.user-form input::placeholder {
+  color: var(--sigma-text-card);
+  opacity: .68;
+}
+
+.user-form input:focus,
+.user-form select:focus {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.user-form .form-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 14px;
+  margin-top: 10px;
+}
+
+.user-form .primary-action {
+  border: 0;
+  border-radius: 7px;
+  background: var(--sigma-navy);
+  cursor: pointer;
+}
+
+.user-form .primary-action:hover {
+  background: var(--sigma-sub-navy);
+}
+
+.user-form .secondary-action {
+  color: var(--sigma-navy);
+  font-size: .72rem;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+.user-form {
+    grid-template-columns: 1fr;
+  }
+
+.user-form .form-actions {
+    grid-column: auto;
+    justify-content: stretch;
+  }
+
+.user-form .primary-action {
+    flex: 1;
+  }
+}
+.user-form {
+  grid-template-columns: 1fr !important;
+}
+
+.user-form .form-actions {
+  grid-column: auto !important;
+}
+
+.user-form {
+  width: min(100%, 760px);
+  grid-template-columns: 1fr !important;
+  gap: 18px;
+}
+
+.profile-settings-grid .user-form {
+  width: 100% !important;
+  max-width: none !important;
+}
+
+.user-delete-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 42, 76, .52);
+  -webkit-backdrop-filter: blur(7px);
+  backdrop-filter: blur(7px);
+  animation: sigma-modal-backdrop-in 160ms ease-out both;
+}
+
+.user-delete-modal {
+  width: min(100%, 430px);
+  padding: 30px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 12px;
+  background: var(--sigma-card-background);
+  box-shadow: 0 18px 42px rgba(36, 78, 150, .2);
+  color: var(--sigma-text-card);
+  font-family: Poppins, 'Plus Jakarta Sans', sans-serif;
+  animation: sigma-modal-in 180ms ease-out both;
+}
+
+.user-delete-modal .admin-kicker {
+  margin-bottom: 8px;
+  color: var(--sigma-navy);
+}
+
+.user-delete-modal h2 {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: .05em;
+}
+
+.user-delete-modal p:not(.admin-kicker) {
+  margin: 12px 0 0;
+  color: var(--sigma-text-card);
+  font-size: .8rem;
+  line-height: 1.65;
+  letter-spacing: .03em;
+}
+
+.user-delete-modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 26px;
+}
+
+.user-delete-modal-actions button {
+  min-height: 40px;
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: .74rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.user-delete-modal-actions button:hover:not(:disabled) {
+  opacity: .86;
+}
+
+.user-delete-modal-actions button:disabled {
+  cursor: wait;
+  opacity: .58;
+}
+
+@media (prefers-reduced-motion: reduce) {
+.user-delete-modal-backdrop,
+.user-delete-modal {
+    animation: none;
+  }
+}
+
+@media (max-width: 480px) {
+.user-delete-modal {
+    padding: 24px;
+  }
+
+.user-delete-modal-actions {
+    flex-direction: column-reverse;
+  }
+
+.user-delete-modal-actions button {
+    width: 100%;
+  }
+}
+.user-create-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(20, 42, 76, .52);
+  backdrop-filter: blur(7px);
+  animation: sigma-modal-backdrop-in 160ms ease-out both;
+}
+
+.user-create-modal {
+  width: min(100%, 720px);
+  max-height: min(760px, calc(100vh - 48px));
+  overflow-y: auto;
+  border-radius: 14px;
+  background: var(--sigma-card-background);
+  box-shadow: 0 18px 42px rgba(36, 78, 150, .2);
+  animation: sigma-modal-in 180ms ease-out both;
+}
+
+.user-create-modal .form-actions {
+  margin-top: 24px;
+}
+
+.user-create-modal .secondary-action,
+.user-create-modal .primary-action {
+  min-height: 44px;
+  border-radius: 8px;
+}
+
+.user-create-modal .secondary-action {
+  border: 1px solid var(--sigma-border-sub);
+  background: transparent;
+  color: var(--sigma-navy);
+  cursor: pointer;
+}
+
+.user-create-modal .primary-action {
+  border: 0;
+  background: var(--sigma-navy);
+  color: #fff;
+  cursor: pointer;
+}
+
+.user-create-modal .primary-action:hover {
+  background: var(--sigma-sub-navy);
+}
+
+.user-create-modal .secondary-action:focus-visible,
+.user-create-modal .primary-action:focus-visible,
+.user-create-modal input:focus-visible,
+.user-create-modal select:focus-visible {
+  outline: 3px solid rgba(44, 88, 162, .28);
+  outline-offset: 2px;
+}
+
+@media (max-width: 620px) {
+.user-create-modal-backdrop {
+    padding: 12px;
+    place-items: end center;
+  }
+
+.user-create-modal {
+    max-height: calc(100vh - 24px);
+    max-height: calc(100dvh - 24px);
+    border-radius: 14px 14px 0 0;
+  }
+
+.user-create-modal .form-actions {
+    flex-direction: column-reverse;
+  }
+
+.user-create-modal .secondary-action,
+.user-create-modal .primary-action {
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+.user-create-modal-backdrop,
+.user-create-modal {
+    animation: none;
+  }
+}
+.user-create-modal .table-edit-action:focus-visible {
+  outline: 3px solid rgba(44, 88, 162, .28);
+  outline-offset: 2px;
+}
+
+.user-create-modal-backdrop .user-create-modal {
+  padding: 0
+}
+
+.user-form .staff-field-helper {
+  color: #7b8798;
+  font-size: .62rem;
+  font-weight: 500;
+  letter-spacing: .01em;
+  white-space: nowrap;
+}

@@ -2,181 +2,41 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
-import SearchSelectDropdown, { type SearchSelectOption } from '../../../components/SearchSelectDropdown';
+import { type SearchSelectOption } from '../../../components/SearchSelectDropdown';
 import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
 import UsersPageShell from '../../../components/usersPageShell';
+import {
+  deleteStaffEvaluation,
+  fetchEvaluationSuggestion,
+  fetchStaffEvaluationsOverview,
+  saveStaffEvaluation,
+  type AttendanceSuggestion,
+  type EvaluationItem,
+  type EvaluationSortOrder,
+  type ParticipantOption,
+} from '../../../api/staffPenilaian';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import searchIcon from '../../../assets/icons/icons-search.svg';
-import '../../../styles/AdminDashboard.css';
-import locationStyles from '../../../styles/lokasiPage.module.css';
-import styles from './penilaianPage.module.css';
-
-type EvaluationSortOrder = 'average_desc' | 'name_asc' | 'updated_desc';
-
-type EvaluationScoreKey =
-  | 'kehadiran'
-  | 'disiplin'
-  | 'skill_teknis'
-  | 'komunikasi'
-  | 'inisiatif'
-  | 'kerjasama'
-  | 'problem_solving'
-  | 'sikap_kerja'
-  | 'hasil_kerja';
-
-type EvaluationScores = Record<EvaluationScoreKey, number>;
-
-type ParticipantOption = {
-  placement_id: string;
-  participant_user_id: string;
-  participant_name: string;
-  institution_name: string;
-  program_type: string;
-  jurusan: string | null;
-  divisi: string | null;
-  start_date: string;
-  end_date: string;
-  placement_status: 'Aktif' | 'Selesai';
-};
-
-type EvaluationItem = EvaluationScores & {
-  id: string;
-  placement_id: string;
-  participant_user_id: string;
-  participant_name: string;
-  user_name: string;
-  institution_name: string;
-  institution_type: string;
-  program_type: string;
-  jurusan: string | null;
-  divisi: string | null;
-  start_date: string;
-  end_date: string;
-  placement_status: 'Aktif' | 'Selesai';
-  evaluator_user_id: string;
-  evaluator_name: string;
-  average_score: number;
-  posisi_sesuai: string | null;
-  catatan: string | null;
-  created_at: string;
-  updated_at: string;
-};
-
-type AttendanceSuggestion = {
-  total_sessions: number;
-  present_days: number;
-  on_time_days: number;
-  late_days: number;
-  leave_days: number;
-  absent_days: number;
-  attendance_rate: number | null;
-  on_time_rate: number | null;
-  suggested_kehadiran: number;
-  suggested_disiplin: number;
-  range_start: string;
-  range_end: string;
-};
-
-type FormState = EvaluationScores & {
-  placementId: string;
-  posisiSesuai: string;
-  catatan: string;
-};
-
-type ScoreCriterionMeta = {
-  key: EvaluationScoreKey;
-  shortLabel: string;
-  label: string;
-  hint: string;
-  group: 'discipline' | 'performance';
-};
-
-const SCORE_CRITERIA: ReadonlyArray<ScoreCriterionMeta> = [
-  { key: 'kehadiran', shortLabel: 'H', label: 'Kehadiran', hint: 'Konsistensi hadir sesuai jadwal', group: 'discipline' },
-  { key: 'disiplin', shortLabel: 'D', label: 'Disiplin', hint: 'Ketepatan waktu & kepatuhan aturan', group: 'discipline' },
-  { key: 'skill_teknis', shortLabel: 'T', label: 'Skill Teknis', hint: 'Penguasaan tugas, metode & tools kerja', group: 'performance' },
-  { key: 'komunikasi', shortLabel: 'K', label: 'Komunikasi', hint: 'Kejelasan laporan & koordinasi tim', group: 'performance' },
-  { key: 'inisiatif', shortLabel: 'I', label: 'Inisiatif', hint: 'Proaktif membantu & kemauan belajar', group: 'performance' },
-  { key: 'kerjasama', shortLabel: 'KS', label: 'Kerjasama', hint: 'Kontribusi dalam tim & lintas divisi', group: 'performance' },
-  { key: 'problem_solving', shortLabel: 'PS', label: 'Problem Solving', hint: 'Kemampuan analisis & mencari solusi', group: 'performance' },
-  { key: 'sikap_kerja', shortLabel: 'SK', label: 'Sikap Kerja', hint: 'Etika profesional, sopan santun & fokus', group: 'performance' },
-  { key: 'hasil_kerja', shortLabel: 'HK', label: 'Hasil Kerja', hint: 'Kualitas, kerapian & ketuntasan output', group: 'performance' },
-];
-
-const DISCIPLINE_CRITERIA = SCORE_CRITERIA.filter((item) => item.group === 'discipline');
-const PERFORMANCE_CRITERIA = SCORE_CRITERIA.filter((item) => item.group === 'performance');
-
-const SORT_OPTIONS: readonly SelectDropdownOption<EvaluationSortOrder>[] = [
-  { value: 'average_desc', label: 'Skor Tertinggi' },
-  { value: 'name_asc', label: 'Nama (A-Z)' },
-  { value: 'updated_desc', label: 'Terbaru Diubah' },
-];
-
-const PT_VAIOTECH_DIVISIONS = [
-  'NOC (Network Operational Center)',
-  'Digital Marketing',
-  'Teknisi',
-  'Sales',
-  'Admin',
-  'Customer Service',
-  'RND (Research and Development)',
-] as const;
-
-const POSISI_SESUAI_OPTIONS: readonly SelectDropdownOption[] = [
-  { value: '', label: 'Belum ditentukan' },
-  ...PT_VAIOTECH_DIVISIONS.map((divisi) => ({ value: divisi, label: divisi })),
-];
-
-function isKnownDivision(value: string | null | undefined): boolean {
-  return Boolean(value && (PT_VAIOTECH_DIVISIONS as readonly string[]).includes(value));
-}
-
-function createBlankForm(): FormState {
-  return {
-    placementId: '',
-    kehadiran: 3,
-    disiplin: 3,
-    skill_teknis: 3,
-    komunikasi: 3,
-    inisiatif: 3,
-    kerjasama: 3,
-    problem_solving: 3,
-    sikap_kerja: 3,
-    hasil_kerja: 3,
-    posisiSesuai: '',
-    catatan: '',
-  };
-}
-
-function formatDate(value: string): string {
-  const date = new Date(value.includes('T') ? value : `${value}T00:00:00`);
-  if (Number.isNaN(date.getTime())) return '-';
-  return new Intl.DateTimeFormat('id-ID', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-  }).format(date);
-}
-
-function computeClientAverage(scores: EvaluationScores): number {
-  const sum = SCORE_CRITERIA.reduce((acc, item) => acc + Number(scores[item.key] || 0), 0);
-  return Number((sum / SCORE_CRITERIA.length).toFixed(2));
-}
-
-function scoreLabelText(score: number): string {
-  if (score >= 5) return 'Sangat Baik';
-  if (score === 4) return 'Baik';
-  if (score === 3) return 'Cukup';
-  if (score === 2) return 'Kurang';
-  return 'Sangat Kurang';
-}
-
-function ratingBadgeClass(score: number): string {
-  if (score >= 4) return styles.ratingHigh;
-  if (score === 3) return styles.ratingMid;
-  return styles.ratingLow;
-}
+import '../../../styles/AppShell.css';
+import locationStyles from '../../../styles/staffPage/lokasiPage.module.css';
+import styles from '../../../styles/staffPage/PenilaianPage.module.css';
+import {
+  PT_VAIOTECH_DIVISIONS,
+  SCORE_CRITERIA,
+  SORT_OPTIONS,
+  computeClientAverage,
+  createBlankForm,
+  formatPenilaianDate,
+  isKnownDivision,
+  type PenilaianFormState,
+} from './penilaianUtils';
+import {
+  PenilaianDeleteModal,
+  PenilaianDetailContent,
+  PenilaianFormContent,
+  PenilaianModalShell,
+} from './PenilaianComponents';
 
 function ClipboardCheckIcon() {
   return (
@@ -206,45 +66,25 @@ function BriefcaseCheckIcon() {
   );
 }
 
-async function readJson<T>(response: Response): Promise<T> {
-  const text = await response.text();
-  let data: Record<string, unknown> = {};
-  if (text.trim()) {
-    try {
-      data = JSON.parse(text) as Record<string, unknown>;
-    } catch {
-      // non-JSON response
-    }
-  }
-  if (!response.ok) {
-    throw new Error(typeof data.message === 'string' ? data.message : `Server error (${response.status})`);
-  }
-  return data as T;
-}
-
 export default function StaffEvaluationPage() {
   const [evaluations, setEvaluations] = useState<EvaluationItem[]>([]);
   const [participants, setParticipants] = useState<ParticipantOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
-  // Filter states
   const [search, setSearch] = useState('');
   const [divisiFilter, setDivisiFilter] = useState('all');
   const [sortOrder, setSortOrder] = useState<EvaluationSortOrder>('average_desc');
 
-  // Modal states
   const [modalMode, setModalMode] = useState<'create' | 'edit' | 'detail' | null>(null);
   const [selected, setSelected] = useState<EvaluationItem | null>(null);
-  const [form, setForm] = useState<FormState>(createBlankForm);
+  const [form, setForm] = useState<PenilaianFormState>(createBlankForm);
   const [formError, setFormError] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Auto-suggest state
   const [suggestion, setSuggestion] = useState<AttendanceSuggestion | null>(null);
   const [loadingSuggest, setLoadingSuggest] = useState(false);
 
-  // Delete & feedback states
   const [pendingDelete, setPendingDelete] = useState<EvaluationItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
@@ -257,14 +97,9 @@ export default function StaffEvaluationPage() {
     setLoading(true);
     setError('');
     try {
-      const [evalRes, participantsRes] = await Promise.all([
-        fetch('/api/staff/evaluations', { credentials: 'include', cache: 'no-store' }),
-        fetch('/api/staff/participants', { credentials: 'include', cache: 'no-store' }),
-      ]);
-      const evalData = await readJson<{ evaluations?: EvaluationItem[] }>(evalRes);
-      const participantsData = await readJson<{ participants?: ParticipantOption[] }>(participantsRes);
-      setEvaluations(evalData.evaluations ?? []);
-      setParticipants(participantsData.participants ?? []);
+      const overview = await fetchStaffEvaluationsOverview();
+      setEvaluations(overview.evaluations);
+      setParticipants(overview.participants);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Data penilaian gagal dimuat');
     } finally {
@@ -277,42 +112,31 @@ export default function StaffEvaluationPage() {
   }, [loadData]);
 
   useEffect(() => {
-    if (!pendingDelete && !modalMode) return;
+    if (!pendingDelete && !modalMode) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (pendingDelete && !deletingId) {
         setPendingDelete(null);
         return;
       }
-      if (modalMode && !saving) {
-        setModalMode(null);
-      }
+      if (modalMode && !saving) setModalMode(null);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [pendingDelete, deletingId, modalMode, saving]);
 
   useEffect(() => {
-    if (modalMode !== 'create' && modalMode !== 'edit') return;
+    if (modalMode !== 'create' && modalMode !== 'edit') return undefined;
     if (!form.placementId) {
       setSuggestion(null);
-      return;
+      return undefined;
     }
 
     let cancelled = false;
     setLoadingSuggest(true);
-    const params = new URLSearchParams({
-      placementId: form.placementId,
-      type: 'final',
-    });
-
-    fetch(`/api/staff/evaluations/suggest?${params.toString()}`, {
-      credentials: 'include',
-      cache: 'no-store',
-    })
-      .then((res) => readJson<{ suggestion?: AttendanceSuggestion }>(res))
-      .then((data) => {
-        if (!cancelled) setSuggestion(data.suggestion ?? null);
+    fetchEvaluationSuggestion(form.placementId)
+      .then((nextSuggestion) => {
+        if (!cancelled) setSuggestion(nextSuggestion);
       })
       .catch(() => {
         if (!cancelled) setSuggestion(null);
@@ -328,12 +152,8 @@ export default function StaffEvaluationPage() {
 
   const divisiOptions = useMemo<SelectDropdownOption[]>(() => {
     const unique = new Set<string>(PT_VAIOTECH_DIVISIONS);
-    for (const item of evaluations) {
-      if (item.divisi) unique.add(item.divisi);
-    }
-    for (const item of participants) {
-      if (item.divisi) unique.add(item.divisi);
-    }
+    for (const item of evaluations) if (item.divisi) unique.add(item.divisi);
+    for (const item of participants) if (item.divisi) unique.add(item.divisi);
     return [{ value: 'all', label: 'Semua divisi' }, ...Array.from(unique).map((divisi) => ({ value: divisi, label: divisi }))];
   }, [evaluations, participants]);
 
@@ -353,15 +173,7 @@ export default function StaffEvaluationPage() {
     const filtered = evaluations.filter((item) => {
       if (divisiFilter !== 'all' && (item.divisi ?? '').toLowerCase() !== divisiFilter.toLowerCase()) return false;
       if (query) {
-        const haystack = [
-          item.participant_name,
-          item.institution_name,
-          item.jurusan ?? '',
-          item.divisi ?? '',
-          item.posisi_sesuai ?? '',
-        ]
-          .join(' ')
-          .toLowerCase();
+        const haystack = [item.participant_name, item.institution_name, item.jurusan ?? '', item.divisi ?? '', item.posisi_sesuai ?? ''].join(' ').toLowerCase();
         if (!haystack.includes(query)) return false;
       }
       return true;
@@ -370,29 +182,22 @@ export default function StaffEvaluationPage() {
     return [...filtered].sort((a, b) => {
       if (sortOrder === 'name_asc') {
         const byName = a.participant_name.localeCompare(b.participant_name, 'id', { sensitivity: 'base' });
-        if (byName !== 0) return byName;
-        return Number(b.average_score) - Number(a.average_score);
+        return byName !== 0 ? byName : Number(b.average_score) - Number(a.average_score);
       }
-      if (sortOrder === 'updated_desc') {
-        return Date.parse(b.updated_at) - Date.parse(a.updated_at);
-      }
+      if (sortOrder === 'updated_desc') return Date.parse(b.updated_at) - Date.parse(a.updated_at);
       const byScore = Number(b.average_score) - Number(a.average_score);
-      if (byScore !== 0) return byScore;
-      return a.participant_name.localeCompare(b.participant_name, 'id', { sensitivity: 'base' });
+      return byScore !== 0 ? byScore : a.participant_name.localeCompare(b.participant_name, 'id', { sensitivity: 'base' });
     });
   }, [divisiFilter, evaluations, search, sortOrder]);
 
   const summaryMetrics = useMemo(() => {
     const total = evaluations.length;
-    if (total === 0) {
-      return { total: 0, averageText: '0.00', recruitmentPotential: 0 };
-    }
+    if (total === 0) return { total: 0, averageText: '0.00', recruitmentPotential: 0 };
     const avgSum = evaluations.reduce((sum, item) => sum + Number(item.average_score || 0), 0);
-    const recruitmentPotential = evaluations.filter((item) => Number(item.average_score) >= 4).length;
     return {
       total,
       averageText: (avgSum / total).toFixed(2),
-      recruitmentPotential,
+      recruitmentPotential: evaluations.filter((item) => Number(item.average_score) >= 4).length,
     };
   }, [evaluations]);
 
@@ -472,7 +277,6 @@ export default function StaffEvaluationPage() {
   async function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError('');
-
     if (modalMode === 'create' && !form.placementId) {
       setFormError('Pilih peserta yang akan dinilai terlebih dahulu.');
       return;
@@ -481,7 +285,6 @@ export default function StaffEvaluationPage() {
     setSaving(true);
     try {
       const isEdit = modalMode === 'edit' && selected;
-      const endpoint = isEdit ? `/api/staff/evaluations/${selected.id}` : '/api/staff/evaluations';
       const baseScoresAndNotes = {
         evaluationType: 'final' as const,
         kehadiran: form.kehadiran,
@@ -496,37 +299,20 @@ export default function StaffEvaluationPage() {
         posisiSesuai: form.posisiSesuai.trim() || null,
         catatan: form.catatan.trim() || null,
       };
-      const bodyPayload = isEdit
-        ? baseScoresAndNotes
-        : { placementId: form.placementId, ...baseScoresAndNotes };
-
-      const res = await fetch(endpoint, {
-        method: isEdit ? 'PUT' : 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(bodyPayload),
-      });
-      const savedPayload = await readJson<{ evaluation?: EvaluationItem }>(res);
-      const saved = savedPayload.evaluation;
+      const saved = await saveStaffEvaluation(
+        isEdit ? baseScoresAndNotes : { placementId: form.placementId, ...baseScoresAndNotes },
+        isEdit ? selected.id : undefined,
+      );
       if (saved) {
         if (divisiFilter !== 'all' && (saved.divisi ?? '').toLowerCase() !== divisiFilter.toLowerCase()) setDivisiFilter('all');
         const q = search.trim().toLowerCase();
-        if (
-          q &&
-          ![saved.participant_name, saved.institution_name, saved.jurusan ?? '', saved.divisi ?? '', saved.posisi_sesuai ?? '']
-            .join(' ')
-            .toLowerCase()
-            .includes(q)
-        ) {
+        if (q && ![saved.participant_name, saved.institution_name, saved.jurusan ?? '', saved.divisi ?? '', saved.posisi_sesuai ?? ''].join(' ').toLowerCase().includes(q)) {
           setSearch('');
         }
       }
       await loadData();
       setModalMode(null);
-      setFeedback({
-        message: isEdit ? 'Penilaian Berhasil Diperbarui' : 'Penilaian Peserta Berhasil Disimpan',
-        variant: 'success',
-      });
+      setFeedback({ message: isEdit ? 'Penilaian Berhasil Diperbarui' : 'Penilaian Peserta Berhasil Disimpan', variant: 'success' });
     } catch (reason) {
       setFormError(reason instanceof Error ? reason.message : 'Gagal menyimpan penilaian');
     } finally {
@@ -539,13 +325,7 @@ export default function StaffEvaluationPage() {
     setDeletingId(pendingDelete.id);
     setError('');
     try {
-      const res = await fetch(`/api/staff/evaluations/${pendingDelete.id}`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-      if (!res.ok) {
-        await readJson(res);
-      }
+      await deleteStaffEvaluation(pendingDelete.id);
       await loadData();
       setPendingDelete(null);
       setFeedback({
@@ -558,59 +338,6 @@ export default function StaffEvaluationPage() {
     } finally {
       setDeletingId(null);
     }
-  }
-
-  function renderEditableRubricRow(criterion: ScoreCriterionMeta, suggestedScore?: number | null) {
-    const currentScore = form[criterion.key];
-    return (
-      <div key={criterion.key} className={styles.rubricRow}>
-        <div className={styles.criterionInfo}>
-          <div className={styles.criterionTitleLine}>
-            <strong>{criterion.label}</strong>
-            {suggestedScore != null && (
-              <span className={styles.suggestTag}>Saran sistem: {suggestedScore}/5</span>
-            )}
-          </div>
-          <p className={styles.criterionHint}>{criterion.hint}</p>
-        </div>
-
-        <div className={styles.segmentedTrack} role="group" aria-label={`Nilai ${criterion.label}`}>
-          {[1, 2, 3, 4, 5].map((value) => (
-            <button
-              key={value}
-              type="button"
-              className={`${styles.segmentBtn} ${currentScore === value ? styles.segmentBtnActive : ''}`}
-              aria-pressed={currentScore === value}
-              aria-label={`${criterion.label}: ${value} dari 5 (${scoreLabelText(value)})`}
-              onClick={() => setForm((current) => ({ ...current, [criterion.key]: value }))}
-            >
-              {value}
-            </button>
-          ))}
-        </div>
-
-        <span className={`${styles.ratingBadge} ${ratingBadgeClass(currentScore)}`}>
-          {scoreLabelText(currentScore)}
-        </span>
-      </div>
-    );
-  }
-
-  function renderReadOnlyRubricRow(criterion: ScoreCriterionMeta, val: number) {
-    return (
-      <div key={criterion.key} className={styles.rubricRow}>
-        <div className={styles.criterionInfo}>
-          <div className={styles.criterionTitleLine}>
-            <strong>{criterion.label}</strong>
-          </div>
-          <p className={styles.criterionHint}>{criterion.hint}</p>
-        </div>
-        <span className={styles.detailScoreNum}>{val} / 5</span>
-        <span className={`${styles.ratingBadge} ${ratingBadgeClass(val)}`}>
-          {scoreLabelText(val)}
-        </span>
-      </div>
-    );
   }
 
   return (
@@ -635,49 +362,22 @@ export default function StaffEvaluationPage() {
         <section className={styles.metrics} aria-label="Ringkasan penilaian peserta">
           <article className={`${styles.metricCard} ${styles.metricBlue}`}>
             <span className={styles.metricIcon}><ClipboardCheckIcon /></span>
-            <div>
-              <span className={styles.metricLabel}>Total penilaian</span>
-              <strong className={styles.metricValue}>{summaryMetrics.total}</strong>
-            </div>
+            <div><span className={styles.metricLabel}>Total penilaian</span><strong className={styles.metricValue}>{summaryMetrics.total}</strong></div>
           </article>
           <article className={`${styles.metricCard} ${styles.metricGold}`}>
             <span className={styles.metricIcon}><StarMetricIcon /></span>
-            <div>
-              <span className={styles.metricLabel}>Rata-rata skor (1–5)</span>
-              <strong className={styles.metricValue}>{summaryMetrics.averageText}</strong>
-            </div>
+            <div><span className={styles.metricLabel}>Rata-rata skor (1–5)</span><strong className={styles.metricValue}>{summaryMetrics.averageText}</strong></div>
           </article>
           <article className={`${styles.metricCard} ${styles.metricTeal}`}>
             <span className={styles.metricIcon}><BriefcaseCheckIcon /></span>
-            <div>
-              <span className={styles.metricLabel}>Potensi rekrutmen (≥ 4.00)</span>
-              <strong className={styles.metricValue}>{summaryMetrics.recruitmentPotential}</strong>
-            </div>
+            <div><span className={styles.metricLabel}>Potensi rekrutmen (≥ 4.00)</span><strong className={styles.metricValue}>{summaryMetrics.recruitmentPotential}</strong></div>
           </article>
         </section>
 
         <section className={styles.filtersCard} aria-label="Filter penilaian peserta">
-          <SearchInput
-            label="Cari Peserta / Sekolah / Posisi"
-            value={search}
-            onChange={setSearch}
-            placeholder="Ketik nama, sekolah, jurusan, atau posisi..."
-            size="md"
-          />
-          <SelectDropdown
-            label="Divisi"
-            value={divisiFilter}
-            options={divisiOptions}
-            onChange={setDivisiFilter}
-            size="md"
-          />
-          <SelectDropdown
-            label="Urutkan"
-            value={sortOrder}
-            options={SORT_OPTIONS}
-            onChange={setSortOrder}
-            size="md"
-          />
+          <SearchInput label="Cari Peserta / Sekolah / Posisi" value={search} onChange={setSearch} placeholder="Ketik nama, sekolah, jurusan, atau posisi..." size="md" />
+          <SelectDropdown label="Divisi" value={divisiFilter} options={divisiOptions} onChange={setDivisiFilter} size="md" />
+          <SelectDropdown label="Urutkan" value={sortOrder} options={SORT_OPTIONS} onChange={setSortOrder} size="md" />
         </section>
 
         {error && <p className={styles.errorBox} role="alert">{error}</p>}
@@ -692,9 +392,7 @@ export default function StaffEvaluationPage() {
               <span className={styles.scaleHint}>Skala: 1 = Sangat Kurang · 5 = Sangat Baik</span>
               <span>{visibleEvaluations.length} dari {evaluations.length} data ditampilkan</span>
               {hasActiveFilter && (
-                <button type="button" className={styles.resetFilterBtn} onClick={resetAllFilters}>
-                  Reset Filter
-                </button>
+                <button type="button" className={styles.resetFilterBtn} onClick={resetAllFilters}>Reset Filter</button>
               )}
             </div>
           </div>
@@ -709,9 +407,7 @@ export default function StaffEvaluationPage() {
                     <th>Divisi</th>
                     <th>Periode</th>
                     {SCORE_CRITERIA.map((criterion) => (
-                      <th key={criterion.key} className={styles.thCenter} title={criterion.label}>
-                        {criterion.shortLabel}
-                      </th>
+                      <th key={criterion.key} className={styles.thCenter} title={criterion.label}>{criterion.shortLabel}</th>
                     ))}
                     <th className={styles.thCenter}>Rata-rata</th>
                     <th>Posisi Sesuai</th>
@@ -721,18 +417,14 @@ export default function StaffEvaluationPage() {
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr>
-                      <td className={styles.emptyCell} colSpan={17}>Memuat data penilaian peserta...</td>
-                    </tr>
+                    <tr><td className={styles.emptyCell} colSpan={17}>Memuat data penilaian peserta...</td></tr>
                   ) : visibleEvaluations.length === 0 ? (
                     <tr>
                       <td className={styles.emptyCell} colSpan={17}>
                         {evaluations.length ? (
                           <div className={styles.emptyFilteredBox}>
                             <span>Tidak ada penilaian yang sesuai dengan filter ({evaluations.length} data tersimpan).</span>
-                            <button type="button" className={styles.resetFilterBtn} onClick={resetAllFilters}>
-                              Tampilkan Semua Data
-                            </button>
+                            <button type="button" className={styles.resetFilterBtn} onClick={resetAllFilters}>Tampilkan Semua Data</button>
                           </div>
                         ) : (
                           'Belum ada data penilaian peserta. Klik "+ Tambah Penilaian" untuk mulai menilai.'
@@ -745,21 +437,13 @@ export default function StaffEvaluationPage() {
                       const avgClass = avg >= 4 ? styles.avgHigh : avg >= 3 ? styles.avgMid : styles.avgLow;
                       return (
                         <tr key={item.id}>
-                          <td className={styles.primaryCell}>
-                            <strong>{item.participant_name}</strong>
-                            <small>{item.program_type}</small>
-                          </td>
-                          <td className={styles.primaryCell}>
-                            <strong>{item.institution_name}</strong>
-                            <small>{item.jurusan || 'Jurusan belum diisi'}</small>
-                          </td>
+                          <td className={styles.primaryCell}><strong>{item.participant_name}</strong><small>{item.program_type}</small></td>
+                          <td className={styles.primaryCell}><strong>{item.institution_name}</strong><small>{item.jurusan || 'Jurusan belum diisi'}</small></td>
                           <td>{item.divisi || '-'}</td>
-                          <td>{formatDate(item.start_date)} – {formatDate(item.end_date)}</td>
+                          <td>{formatPenilaianDate(item.start_date)} – {formatPenilaianDate(item.end_date)}</td>
                           {SCORE_CRITERIA.map((criterion) => (
                             <td key={criterion.key} className={styles.tdCenter}>
-                              <span className={styles.scoreChip} title={`${criterion.label}: ${item[criterion.key]}/5`}>
-                                {item[criterion.key]}
-                              </span>
+                              <span className={styles.scoreChip} title={`${criterion.label}: ${item[criterion.key]}/5`}>{item[criterion.key]}</span>
                             </td>
                           ))}
                           <td className={styles.tdCenter}>
@@ -767,41 +451,16 @@ export default function StaffEvaluationPage() {
                             {avg >= 4 && <span className={styles.recruitFlag}>Potensi</span>}
                           </td>
                           <td>{item.posisi_sesuai || '-'}</td>
-                          <td>
-                            <div className={styles.notePreview} title={item.catatan ?? '-'}>
-                              {item.catatan || '-'}
-                            </div>
-                          </td>
+                          <td><div className={styles.notePreview} title={item.catatan ?? '-'}>{item.catatan || '-'}</div></td>
                           <td>
                             <div className="staff-participant-actions">
-                              <button
-                                type="button"
-                                className="staff-action-icon-btn staff-action-detail-icon"
-                                onClick={() => {
-                                  setSelected(item);
-                                  setModalMode('detail');
-                                }}
-                                aria-label={`Detail penilaian ${item.participant_name}`}
-                                title="Detail"
-                              >
+                              <button type="button" className="staff-action-icon-btn staff-action-detail-icon" onClick={() => { setSelected(item); setModalMode('detail'); }} aria-label={`Detail penilaian ${item.participant_name}`} title="Detail">
                                 <img src={searchIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
                               </button>
-                              <button
-                                type="button"
-                                className="staff-action-icon-btn staff-action-edit-icon"
-                                onClick={() => openEditModal(item)}
-                                aria-label={`Edit penilaian ${item.participant_name}`}
-                                title="Edit"
-                              >
+                              <button type="button" className="staff-action-icon-btn staff-action-edit-icon" onClick={() => openEditModal(item)} aria-label={`Edit penilaian ${item.participant_name}`} title="Edit">
                                 <img src={editOrUpdateIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
                               </button>
-                              <button
-                                type="button"
-                                className="staff-action-icon-btn staff-action-delete-icon"
-                                onClick={() => setPendingDelete(item)}
-                                aria-label={`Hapus penilaian ${item.participant_name}`}
-                                title="Hapus"
-                              >
+                              <button type="button" className="staff-action-icon-btn staff-action-delete-icon" onClick={() => setPendingDelete(item)} aria-label={`Hapus penilaian ${item.participant_name}`} title="Hapus">
                                 <img src={deleteIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
                               </button>
                             </div>
@@ -818,363 +477,36 @@ export default function StaffEvaluationPage() {
       </div>
 
       {modalMode && (
-        <div
-          className="user-create-modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !saving) setModalMode(null);
-          }}
-        >
-          <BlueScrollArea className={styles.modalScroll}>
-            <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="evaluation-modal-title">
-              <div className={styles.modalHeader}>
-                <div>
-                  <span className={styles.kicker}>
-                    {modalMode === 'detail'
-                      ? 'DETAIL PENILAIAN PESERTA'
-                      : modalMode === 'edit'
-                        ? 'PERBARUI PENILAIAN'
-                        : 'PENILAIAN PESERTA BARU'}
-                  </span>
-                  <h2 id="evaluation-modal-title">
-                    {modalMode === 'detail'
-                      ? selected?.participant_name
-                      : modalMode === 'edit'
-                        ? `Edit Penilaian — ${selected?.participant_name}`
-                        : 'Input Penilaian Peserta PKL / Magang'}
-                  </h2>
-                  {modalMode !== 'detail' && (
-                    <p className={styles.modalSubtitle}>
-                      Evaluasi Akhir menilai keseluruhan performa peserta selama periode penempatan.
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className={styles.closeButton}
-                  onClick={() => !saving && setModalMode(null)}
-                  aria-label="Tutup modal penilaian"
-                >
-                  ×
-                </button>
-              </div>
-
-              {modalMode === 'detail' && selected ? (
-                <div className={styles.formBody}>
-                  <div className={styles.detailMetaGrid}>
-                    <div>
-                      <small>Sekolah / Kampus</small>
-                      <strong>{selected.institution_name}</strong>
-                    </div>
-                    <div>
-                      <small>Jurusan</small>
-                      <strong>{selected.jurusan || 'Belum diisi'}</strong>
-                    </div>
-                    <div>
-                      <small>Divisi</small>
-                      <strong>{selected.divisi || 'Belum diisi'}</strong>
-                    </div>
-                    <div>
-                      <small>Program</small>
-                      <strong>{selected.program_type}</strong>
-                    </div>
-                  </div>
-
-                  <div className={styles.rubricPanel}>
-                    <div className={styles.rubricHeader}>
-                      <div className={styles.rubricTitleBlock}>
-                        <h3>Rincian 9 Kriteria Nilai</h3>
-                        <p className={styles.rubricLegend}>1 Sangat Kurang · 2 Kurang · 3 Cukup · 4 Baik · 5 Sangat Baik</p>
-                      </div>
-                      <span className={`${styles.liveAvgPill} ${Number(selected.average_score) >= 4 ? styles.liveAvgPillHigh : ''}`}>
-                        Rata-rata: {Number(selected.average_score).toFixed(2)} / 5.00
-                        {Number(selected.average_score) >= 4 ? ' · Potensi Rekrutmen' : ''}
-                      </span>
-                    </div>
-
-                    <div className={styles.rubricSectionLabel}>
-                      <span>A. Kehadiran &amp; Kedisiplinan (2 Kriteria)</span>
-                    </div>
-                    {DISCIPLINE_CRITERIA.map((criterion) => renderReadOnlyRubricRow(criterion, selected[criterion.key]))}
-
-                    <div className={styles.rubricSectionLabel}>
-                      <span>B. Kompetensi, Kolaborasi &amp; Output (7 Kriteria)</span>
-                    </div>
-                    {PERFORMANCE_CRITERIA.map((criterion) => renderReadOnlyRubricRow(criterion, selected[criterion.key]))}
-                  </div>
-
-                  <div className={styles.detailNotesBox}>
-                    <small>Posisi yang Sesuai (Rekomendasi Rekrutmen)</small>
-                    <p>{selected.posisi_sesuai || 'Belum ditentukan'}</p>
-                  </div>
-
-                  <div className={styles.detailNotesBox}>
-                    <small>Catatan Pembimbing Lapangan</small>
-                    <p>{selected.catatan || 'Tidak ada catatan tambahan.'}</p>
-                  </div>
-
-                  <div className={styles.detailMetaGrid}>
-                    <div>
-                      <small>Periode Prakerin</small>
-                      <strong>{formatDate(selected.start_date)} – {formatDate(selected.end_date)}</strong>
-                    </div>
-                    <div>
-                      <small>Penilai</small>
-                      <strong>{selected.evaluator_name}</strong>
-                    </div>
-                    <div>
-                      <small>Diperbarui Pada</small>
-                      <strong>{formatDate(selected.updated_at)}</strong>
-                    </div>
-                    <div>
-                      <small>Status Penempatan</small>
-                      <strong>{selected.placement_status}</strong>
-                    </div>
-                  </div>
-
-                  <div className={styles.modalFooter}>
-                    <div className={styles.footerScoreSummary}>
-                      <span>Skor akhir:</span>
-                      <strong>{Number(selected.average_score).toFixed(2)} / 5.00</strong>
-                    </div>
-                    <div className={styles.modalActions}>
-                      <button type="button" className={styles.secondaryBtn} onClick={() => setModalMode(null)}>
-                        Tutup
-                      </button>
-                      <button type="button" className={styles.primaryBtn} onClick={() => openEditModal(selected)}>
-                        Edit Penilaian
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ) : (
-                <form className={styles.formBody} onSubmit={submitForm}>
-                  <div className={styles.topFieldsSingle}>
-                    <SearchSelectDropdown
-                      label="Pilih Peserta"
-                      required
-                      size="lg"
-                      value={form.placementId}
-                      options={participantSelectOptions}
-                      disabled={modalMode === 'edit'}
-                      placeholder="Pilih peserta PKL / Magang"
-                      searchPlaceholder="Cari nama, sekolah, jurusan, divisi..."
-                      emptyText="Belum ada data peserta dalam penempatan"
-                      onChange={(nextPlacementId) => {
-                        setForm((current) => ({ ...current, placementId: nextPlacementId }));
-                      }}
-                    />
-                  </div>
-
-                  {selectedParticipantProfile && (
-                    <div className={styles.participantContextBar}>
-                      <div className={styles.participantContextMeta}>
-                        <span className={styles.contextItem}>
-                          <span className={styles.contextLabel}>Institusi:</span>
-                          <span className={styles.contextValue}>{selectedParticipantProfile.institution_name}</span>
-                        </span>
-                        <span className={styles.contextDot} aria-hidden="true">·</span>
-                        <span className={styles.contextItem}>
-                          <span className={styles.contextLabel}>Jurusan:</span>
-                          <span className={selectedParticipantProfile.jurusan ? styles.contextValue : styles.contextMuted}>
-                            {selectedParticipantProfile.jurusan || 'Belum diisi'}
-                          </span>
-                        </span>
-                        <span className={styles.contextDot} aria-hidden="true">·</span>
-                        <span className={styles.contextItem}>
-                          <span className={styles.contextLabel}>Divisi:</span>
-                          <span className={selectedParticipantProfile.divisi ? styles.contextValue : styles.contextMuted}>
-                            {selectedParticipantProfile.divisi || 'Belum diisi'}
-                          </span>
-                        </span>
-                        <span className={styles.contextDot} aria-hidden="true">·</span>
-                        <span className={styles.contextItem}>
-                          <span className={styles.contextLabel}>Periode:</span>
-                          <span className={styles.contextValue}>
-                            {formatDate(selectedParticipantProfile.start_date)} – {formatDate(selectedParticipantProfile.end_date)}
-                          </span>
-                        </span>
-                      </div>
-                      <span className={styles.programTag}>{selectedParticipantProfile.program_type}</span>
-                    </div>
-                  )}
-
-                  <div className={styles.rubricPanel}>
-                    <div className={styles.rubricHeader}>
-                      <div className={styles.rubricTitleBlock}>
-                        <h3>Rubrik Penilaian (9 Kriteria)</h3>
-                        <p className={styles.rubricLegend}>1 Sangat Kurang · 2 Kurang · 3 Cukup · 4 Baik · 5 Sangat Baik</p>
-                      </div>
-                      <span className={`${styles.liveAvgPill} ${liveAverage >= 4 ? styles.liveAvgPillHigh : ''}`}>
-                        Rata-rata: {liveAverage.toFixed(2)} / 5.00
-                        {liveAverage >= 4 ? ' · Potensi Rekrutmen' : ''}
-                      </span>
-                    </div>
-
-                    <div className={styles.rubricSectionLabel}>
-                      <span>A. Kehadiran &amp; Kedisiplinan</span>
-                      <span>2 Kriteria</span>
-                    </div>
-
-                    {form.placementId && (
-                      <div className={styles.suggestInlineBar}>
-                        <div className={styles.suggestInlineText}>
-                          {loadingSuggest ? (
-                            <span>Menghitung rekomendasi Kehadiran &amp; Disiplin dari data presensi...</span>
-                          ) : suggestion ? (
-                            <>
-                              <strong>Rekomendasi Presensi:</strong>{' '}
-                              Kehadiran <b>{suggestion.suggested_kehadiran}/5</b> (
-                              {suggestion.attendance_rate !== null ? `${suggestion.attendance_rate}%` : 'belum ada sesi'}), Disiplin{' '}
-                              <b>{suggestion.suggested_disiplin}/5</b> (
-                              {suggestion.on_time_rate !== null ? `${suggestion.on_time_rate}% tepat waktu` : 'belum ada hadir'}) ·{' '}
-                              {suggestion.present_days} hadir, {suggestion.late_days} telat, {suggestion.leave_days} izin, {suggestion.absent_days} alpha.
-                            </>
-                          ) : (
-                            <span>Belum ada rekaman sesi presensi pada periode ini (nilai awal netral 3/5).</span>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          className={`${styles.suggestApplyBtn} ${isSuggestionApplied ? styles.suggestApplyBtnApplied : ''}`}
-                          disabled={loadingSuggest || !suggestion || isSuggestionApplied}
-                          onClick={applySuggestion}
-                        >
-                          {isSuggestionApplied ? 'Saran Diterapkan' : 'Terapkan Saran'}
-                        </button>
-                      </div>
-                    )}
-
-                    {DISCIPLINE_CRITERIA.map((criterion) => {
-                      const suggestedScore = suggestion
-                        ? criterion.key === 'kehadiran'
-                          ? suggestion.suggested_kehadiran
-                          : suggestion.suggested_disiplin
-                        : null;
-                      return renderEditableRubricRow(criterion, suggestedScore);
-                    })}
-
-                    <div className={styles.rubricSectionLabel}>
-                      <span>B. Kompetensi Teknis, Kolaborasi &amp; Output</span>
-                      <span>7 Kriteria</span>
-                    </div>
-
-                    {PERFORMANCE_CRITERIA.map((criterion) => renderEditableRubricRow(criterion))}
-                  </div>
-
-                  <div className={styles.bottomNotesGrid}>
-                    <SelectDropdown
-                      label="Posisi yang Sesuai (Opsional)"
-                      size="lg"
-                      value={form.posisiSesuai}
-                      options={POSISI_SESUAI_OPTIONS}
-                      onChange={(nextValue) => setForm((current) => ({ ...current, posisiSesuai: nextValue }))}
-                    />
-                    <div className={styles.fieldGroup}>
-                      <div className={styles.fieldLabelRow}>
-                        <label htmlFor="eval-notes-input" className={styles.fieldLabel}>
-                          Catatan Pembimbing Lapangan (Opsional)
-                        </label>
-                        <span className={styles.charCounter}>{form.catatan.length}/2000</span>
-                      </div>
-                      <textarea
-                        id="eval-notes-input"
-                        className={styles.textareaInput}
-                        maxLength={2000}
-                        placeholder="Tuliskan evaluasi kualitas kerja, kekuatan utama, area pengembangan, dan pertimbangan rekrutmen..."
-                        value={form.catatan}
-                        onChange={(event) => setForm((current) => ({ ...current, catatan: event.target.value }))}
-                      />
-                    </div>
-                  </div>
-
-                  {formError && <p className={styles.errorBox} role="alert">{formError}</p>}
-
-                  <div className={styles.modalFooter}>
-                    <div className={styles.footerScoreSummary}>
-                      <span>Rata-rata akhir:</span>
-                      <strong>{liveAverage.toFixed(2)} / 5.00</strong>
-                      {liveAverage >= 4 && <span className={`${styles.ratingBadge} ${styles.ratingHigh}`}>Potensi Rekrutmen</span>}
-                    </div>
-                    <div className={styles.modalActions}>
-                      <button
-                        type="button"
-                        className={styles.secondaryBtn}
-                        disabled={saving}
-                        onClick={() => setModalMode(null)}
-                      >
-                        Batal
-                      </button>
-                      <button type="submit" className={styles.primaryBtn} disabled={saving}>
-                        {saving ? 'Menyimpan...' : modalMode === 'edit' ? 'Simpan Perubahan' : 'Simpan Penilaian'}
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              )}
-            </section>
-          </BlueScrollArea>
-        </div>
+        <PenilaianModalShell modalMode={modalMode} selected={selected} saving={saving} onClose={() => setModalMode(null)}>
+          {modalMode === 'detail' && selected ? (
+            <PenilaianDetailContent selected={selected} onClose={() => setModalMode(null)} onEdit={openEditModal} />
+          ) : (
+            <PenilaianFormContent
+              modalMode={modalMode === 'edit' ? 'edit' : 'create'}
+              form={form}
+              participantSelectOptions={participantSelectOptions}
+              selectedParticipantProfile={selectedParticipantProfile}
+              suggestion={suggestion}
+              loadingSuggest={loadingSuggest}
+              isSuggestionApplied={isSuggestionApplied}
+              liveAverage={liveAverage}
+              formError={formError}
+              saving={saving}
+              onFormChange={setForm}
+              onApplySuggestion={applySuggestion}
+              onClose={() => setModalMode(null)}
+              onSubmit={submitForm}
+            />
+          )}
+        </PenilaianModalShell>
       )}
 
       {feedback && (
-        <LocationFeedback
-          message={feedback.message}
-          subtitle={feedback.subtitle}
-          variant={feedback.variant}
-          resource="evaluation"
-          onClose={() => setFeedback(null)}
-        />
+        <LocationFeedback message={feedback.message} subtitle={feedback.subtitle} variant={feedback.variant} resource="evaluation" onClose={() => setFeedback(null)} />
       )}
 
       {pendingDelete && (
-        <div
-          className={locationStyles.deleteModalBackdrop}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !deletingId) setPendingDelete(null);
-          }}
-        >
-          <section
-            className={locationStyles.deleteModal}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-evaluation-title"
-            aria-describedby="delete-evaluation-desc"
-          >
-            <div className={locationStyles.deleteModalIcon} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3 2.8 20h18.4L12 3Z" />
-                <path d="M12 9v4m0 4h.01" />
-              </svg>
-            </div>
-            <div className={locationStyles.deleteModalContent}>
-              <span className={locationStyles.kicker}>KONFIRMASI TINDAKAN</span>
-              <h2 id="delete-evaluation-title">Hapus penilaian peserta?</h2>
-              <p id="delete-evaluation-desc">
-                Data evaluasi akhir untuk <strong>{pendingDelete.participant_name}</strong> akan dihapus.
-              </p>
-            </div>
-            <div className={locationStyles.deleteModalActions}>
-              <button
-                className={locationStyles.deleteCancel}
-                type="button"
-                disabled={Boolean(deletingId)}
-                onClick={() => setPendingDelete(null)}
-              >
-                Batal
-              </button>
-              <button
-                className={locationStyles.deleteConfirm}
-                type="button"
-                disabled={Boolean(deletingId)}
-                onClick={() => void confirmDelete()}
-              >
-                {deletingId ? 'Menghapus...' : 'Hapus penilaian'}
-              </button>
-            </div>
-          </section>
-        </div>
+        <PenilaianDeleteModal target={pendingDelete} deletingId={deletingId} onClose={() => setPendingDelete(null)} onConfirm={() => void confirmDelete()} />
       )}
     </UsersPageShell>
   );

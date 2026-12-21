@@ -10,7 +10,7 @@ import AttendanceCalendarBoard, {
 import EvidencePreviewModal, { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import type { PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
-import styles from '../../../styles/components-styles/AttendanceCalendarCard.module.css';
+import styles from '../../../styles/components-reusable/AttendanceCalendarCard.module.css';
 
 type CalendarParticipantOption = {
   participant_user_id: string;

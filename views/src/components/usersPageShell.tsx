@@ -4,7 +4,13 @@ import Sidebar from './sidebar';
 import type { UserRole } from './sidebar';
 import Header from './header';
 import PasswordReminderModal from './PasswordReminderModal';
-import '../styles/AdminDashboard.css';
+import '../styles/AppShell.css';
+import '../styles/components-reusable/Modal.css';
+import '../styles/staffPage/StaffDashboard.css';
+import '../styles/staffPage/PantauPresensi.css';
+import '../styles/staffPage/PesertaPenempatan.css';
+import '../styles/staffPage/PengajuanIzinStaff.css';
+import '../styles/components-reusable/Header.css';
 import {
   cacheUser,
   dismissPasswordReminder,

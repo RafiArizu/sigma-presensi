@@ -1,6 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import BlueScrollArea from './BlueScrollArea';
-import styles from '../styles/components-styles/SearchSelectDropdown.module.css';
+import styles from '../styles/components-reusable/SearchSelectDropdown.module.css';
 
 export type SearchSelectOption<T extends string = string> = {
   value: T;

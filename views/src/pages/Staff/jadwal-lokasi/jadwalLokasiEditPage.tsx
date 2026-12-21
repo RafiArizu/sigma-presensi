@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import TimePickerDropdown from '../../../components/TimePickerDropdown';
-import scheduleStyles from '../../../styles/ShiftScheduleExtension.module.css';
+import scheduleStyles from '../../../styles/staffPage/ShiftScheduleExtension.module.css';
 import {
   DEFAULT_SHIFT_DAYS,
   LateToleranceDurationField,
@@ -9,7 +9,7 @@ import {
   validateShiftScheduleInput,
   type ShiftDay,
 } from './jadwalLokasiCreatePage';
-import '../../../styles/AdminDashboard.css';
+import '../../../styles/AppShell.css';
 
 type Shift = {
   shift_id: string;
