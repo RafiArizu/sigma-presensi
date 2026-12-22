@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import gsap from 'gsap';
 import { formatLateDurationHms } from '../../../utils/lateDuration';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
@@ -50,6 +51,8 @@ function MonitorIcon({ type }: { type: 'users' | 'check' | 'clock' }) {
 
 export type MonitorTab = 'presensi' | 'izin';
 
+const MONITOR_ANIMATION_DURATION = 0.5;
+
 export default function StaffAttendanceMonitorPage({
   initialTab = 'presensi',
 }: {
@@ -84,6 +87,9 @@ export default function StaffAttendanceMonitorPage({
   const [calendarRefreshTrigger, setCalendarRefreshTrigger] = useState(0);
   const [calendarFocus, setCalendarFocus] = useState<{ participantId: string; seq: number } | null>(null);
   const [selectedCalendarParticipantId, setSelectedCalendarParticipantId] = useState('');
+  const pageRef = useRef<HTMLDivElement | null>(null);
+  const hasPlayedEntranceRef = useRef(false);
+  const previousTabRef = useRef<MonitorTab>(initialTab);
 
   const loadStats = useCallback(async (targetDate: string = selectedDate) => {
     try {
@@ -238,8 +244,59 @@ export default function StaffAttendanceMonitorPage({
 
   const checkedIn = stats?.checkedIn ?? 0;
   const participants = stats?.participants ?? 0;
-  const progress = participants ? Math.min(100, Math.round((checkedIn / participants) * 100)) : 0;
   const isPresensiTab = activeTab === 'presensi';
+
+  // GSAP Quiet Hierarchical Cascade on initial page mount
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || hasPlayedEntranceRef.current) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const headingEl = root.querySelector<HTMLElement>('[data-gsap-heading]');
+      const tabsEl = root.querySelector<HTMLElement>('[data-gsap-tabs]');
+      const metricEls = root.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+      const panelEl = root.querySelector<HTMLElement>('[data-gsap-panel]');
+      const calendarEl = root.querySelector<HTMLElement>('[data-gsap-calendar-section]');
+
+      const tl = gsap.timeline({
+        defaults: { duration: MONITOR_ANIMATION_DURATION, ease: 'power3.out' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+        },
+      });
+
+      if (headingEl) tl.fromTo(headingEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+      if (tabsEl) tl.fromTo(tabsEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.06);
+      if (metricEls.length > 0) tl.fromTo(metricEls, { opacity: 0, y: 14 }, { opacity: 1, y: 0, stagger: 0.06, clearProps: 'transform,opacity' }, 0.1);
+      if (panelEl) tl.fromTo(panelEl, { opacity: 0, y: 16 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.18);
+      if (calendarEl) tl.fromTo(calendarEl, { opacity: 0, y: 16 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.24);
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  // GSAP smooth transition when switching between Pantau Presensi & Pengajuan Izin tabs
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || previousTabRef.current === activeTab) return undefined;
+    previousTabRef.current = activeTab;
+    if (!hasPlayedEntranceRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const metricEls = root.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+      const panelEl = root.querySelector<HTMLElement>('[data-gsap-panel]');
+      const tl = gsap.timeline({ defaults: { duration: 0.38, ease: 'power3.out', overwrite: 'auto' } });
+
+      if (metricEls.length > 0) tl.fromTo(metricEls, { opacity: 0.45, y: 8 }, { opacity: 1, y: 0, stagger: 0.04, clearProps: 'transform,opacity' }, 0);
+      if (panelEl) tl.fromTo(panelEl, { opacity: 0, y: 12 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.04);
+    }, root);
+
+    return () => ctx.revert();
+  }, [activeTab]);
 
   return (
     <UsersPageShell
@@ -250,9 +307,9 @@ export default function StaffAttendanceMonitorPage({
         ? 'Pantau status kehadiran peserta pada hari berjalan.'
         : 'Tinjau dan kelola pengajuan izin kehadiran peserta.'}
     >
-      <div className="staff-monitor-page">
-        <section className="staff-monitor-heading">
-          <div><h1>{isPresensiTab ? 'Absensi peserta hari ini' : 'Pengajuan izin peserta'}</h1></div>
+      <div ref={pageRef} className="staff-monitor-page">
+        <section className="staff-monitor-heading" data-gsap-heading>
+          <div><h1>{isPresensiTab ? 'Pantau Presensi' : 'Pengajuan Izin'}</h1></div>
           {stats && (
             <span
               className={`${extStyles.systemPill} ${
@@ -264,33 +321,17 @@ export default function StaffAttendanceMonitorPage({
               }`}
             >
               {!activeShift
-                ? 'Sistem Presensi Non Aktif'
+                ? 'Presensi Non Aktif'
                 : activeShift.is_open_today
-                  ? `Aktif · ${activeShift.nama_shift} (${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)})`
-                  : `Hari ini (${activeShift.today_day}) di luar jadwal (${formatShiftDaysSummary(activeShift.hari)})`}
+                  ? `${activeShift.nama_shift} · ${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)}`
+                  : `Di luar jadwal · ${formatShiftDaysSummary(activeShift.hari)}`}
             </span>
           )}
         </section>
 
         {error && <p className="dashboard-stats-note" role="alert">{error}. Coba muat ulang halaman.</p>}
 
-        <section className="staff-monitor-metrics" aria-label={isPresensiTab ? 'Ringkasan presensi' : 'Ringkasan pengajuan izin'}>
-          {isPresensiTab ? (
-            <>
-              <article><span className="staff-monitor-icon staff-monitor-icon-navy"><MonitorIcon type="users" /></span><div><span>Peserta aktif</span><strong>{participants}</strong></div></article>
-              <article><span className="staff-monitor-icon staff-monitor-icon-teal"><MonitorIcon type="check" /></span><div><span>Sudah Absensi</span><strong>{checkedIn}</strong></div></article>
-              <article><span className="staff-monitor-icon staff-monitor-icon-red"><MonitorIcon type="clock" /></span><div><span>Belum Absensi</span><strong>{stats?.notPresent ?? 0}</strong></div></article>
-            </>
-          ) : (
-            <>
-              <article><span className="staff-monitor-icon staff-monitor-icon-navy"><MonitorIcon type="users" /></span><div><span>Total pengajuan</span><strong>{leaveMetrics.total}</strong></div></article>
-              <article><span className="staff-monitor-icon staff-monitor-icon-red"><MonitorIcon type="clock" /></span><div><span>Menunggu ditinjau</span><strong>{leaveMetrics.pending}</strong></div></article>
-              <article><span className="staff-monitor-icon staff-monitor-icon-teal"><MonitorIcon type="check" /></span><div><span>Disetujui</span><strong>{leaveMetrics.approved}</strong></div></article>
-            </>
-          )}
-        </section>
-
-        <div className={extStyles.tabBar} role="tablist" aria-label="Pantau presensi dan pengajuan izin">
+        <div className={extStyles.tabBar} role="tablist" aria-label="Pantau presensi dan pengajuan izin" data-gsap-tabs>
           <button type="button" role="tab" id="tab-presensi" aria-selected={isPresensiTab} aria-controls="panel-presensi" className={`${extStyles.tabButton} ${isPresensiTab ? extStyles.tabButtonActive : ''}`} onClick={() => setActiveTab('presensi')}>
             <span>Pantau Presensi</span>
             <span className={extStyles.tabBadge}>{participants}</span>
@@ -301,28 +342,29 @@ export default function StaffAttendanceMonitorPage({
           </button>
         </div>
 
-        {isPresensiTab ? (
-          <div id="panel-presensi" role="tabpanel" aria-labelledby="tab-presensi" className={extStyles.panelContent}>
-            <section className="staff-dashboard-progress" aria-label="Progress presensi hari ini">
-              <div className="staff-dashboard-progress-heading">
-                <div><span className="admin-kicker">PROGRESS HARI INI</span><h2>Presensi peserta hari ini</h2></div>
-                <strong>{checkedIn} / {participants} peserta</strong>
-              </div>
-              <div className="staff-dashboard-progress-track"><span style={{ width: `${progress}%` }} /></div>
-              <div className="staff-dashboard-progress-meta">
-                <span>{progress}% peserta sudah check-in</span>
-                <span>{stats?.absentParticipants.length ?? 0} belum presensi</span>
-              </div>
-            </section>
+        <section className="staff-monitor-metrics" aria-label={isPresensiTab ? 'Ringkasan presensi' : 'Ringkasan pengajuan izin'}>
+          {isPresensiTab ? (
+            <>
+              <article data-gsap-metric><span className="staff-monitor-icon staff-monitor-icon-navy"><MonitorIcon type="users" /></span><div><span>Peserta aktif</span><strong>{participants}</strong></div></article>
+              <article data-gsap-metric><span className="staff-monitor-icon staff-monitor-icon-teal"><MonitorIcon type="check" /></span><div><span>Sudah presensi</span><strong>{checkedIn}</strong></div></article>
+              <article data-gsap-metric><span className="staff-monitor-icon staff-monitor-icon-red"><MonitorIcon type="clock" /></span><div><span>Belum presensi</span><strong>{stats?.notPresent ?? 0}</strong></div></article>
+            </>
+          ) : (
+            <>
+              <article data-gsap-metric><span className="staff-monitor-icon staff-monitor-icon-navy"><MonitorIcon type="users" /></span><div><span>Total pengajuan</span><strong>{leaveMetrics.total}</strong></div></article>
+              <article data-gsap-metric><span className="staff-monitor-icon staff-monitor-icon-purple"><MonitorIcon type="clock" /></span><div><span>Menunggu</span><strong>{leaveMetrics.pending}</strong></div></article>
+              <article data-gsap-metric><span className="staff-monitor-icon staff-monitor-icon-teal"><MonitorIcon type="check" /></span><div><span>Disetujui</span><strong>{leaveMetrics.approved}</strong></div></article>
+            </>
+          )}
+        </section>
 
+        {isPresensiTab ? (
+          <div id="panel-presensi" role="tabpanel" aria-labelledby="tab-presensi" className={extStyles.panelContent} data-gsap-panel>
             <section className="staff-monitor-layout">
               <article className="staff-monitor-table-card staff-participants-card">
                 <div className="staff-monitor-card-heading">
-                  <div>
-                    <span className="admin-kicker">{isViewingToday ? 'KELOLA PRESENSI HARI INI' : 'REKAP PRESENSI HARIAN'}</span>
-                    <h2>{isViewingToday ? 'Kelola Presensi Peserta Hari ini' : `Rekap Presensi Peserta · ${selectedDateLabel}`}</h2>
-                  </div>
-                  <span className="staff-dashboard-count"><MonitorIcon type="users" /> {visibleParticipants.length} peserta</span>
+                  <h2>{isViewingToday ? 'Kelola Presensi' : `Rekap · ${selectedDateLabel}`}</h2>
+                  <span className="staff-dashboard-count"><MonitorIcon type="users" /> {visibleParticipants.length}</span>
                 </div>
 
                 <div className="staff-monitor-toolbar">
@@ -337,7 +379,7 @@ export default function StaffAttendanceMonitorPage({
                       <thead>
                         <tr>
                           <th>Peserta</th>
-                          <th>Institusi</th>
+                          <th>Program / Institusi</th>
                           <th>Status</th>
                           <th>Masuk / Pulang</th>
                           <th>Aksi</th>
@@ -361,7 +403,7 @@ export default function StaffAttendanceMonitorPage({
                               }}
                             >
                               <td><strong>{participant.name}</strong></td>
-                              <td><strong>{participant.institution_name}</strong><small>{participant.program_type}</small></td>
+                              <td><strong>{participant.program_type}</strong><small>{participant.institution_name}</small></td>
                               <td>
                                 <span className={statusClass(participant.status)}>{formatStatusLabel(participant)}</span>
                                 {participant.status === 'Belum Presensi Pulang' && participant.is_late && (
@@ -389,7 +431,7 @@ export default function StaffAttendanceMonitorPage({
                             <td className="staff-participants-empty" colSpan={5}>
                               {stats?.todayParticipants.length
                                 ? 'Peserta tidak ditemukan. Coba ubah pencarian atau filter status.'
-                                : 'Belum ada peserta aktif hari ini.'}
+                                : 'Belum ada peserta aktif.'}
                             </td>
                           </tr>
                         )}
@@ -398,39 +440,23 @@ export default function StaffAttendanceMonitorPage({
                   </div>
                 </BlueScrollArea>
               </article>
-
-              <aside className="staff-monitor-absent-card">
-                <div className="staff-monitor-card-heading">
-                  <div><span className="admin-kicker">PERLU DITINDAKLANJUTI</span><h2>Belum presensi</h2></div>
-                  <span className="staff-dashboard-count">{stats?.absentParticipants.length ?? 0}</span>
-                </div>
-                {stats?.absentParticipants.length ? (
-                  <BlueScrollArea className="staff-monitor-absent-list">
-                    {stats.absentParticipants.map((participant) => (
-                      <div key={`${participant.name}-${participant.phone}`}>
-                        <span className="staff-monitor-absent-icon"><MonitorIcon type="users" /></span>
-                        <span><strong>{participant.name}</strong><small>{participant.institution_name} · {participant.program_type}</small></span>
-                      </div>
-                    ))}
-                  </BlueScrollArea>
-                ) : (
-                  <div className="staff-monitor-empty"><MonitorIcon type="check" /><strong>Semua peserta sudah tercatat</strong></div>
-                )}
-              </aside>
             </section>
 
-            <AttendanceCalendarCard
-              refreshTrigger={calendarRefreshTrigger}
-              focusParticipant={calendarFocus}
-              onParticipantChange={setSelectedCalendarParticipantId}
-              onAttendanceUpdated={(notice) => {
-                void loadStats();
-                if (notice) setFeedback(notice);
-              }}
-            />
+            <section className="staff-monitor-calendar-section" aria-label="Rekap kalender per peserta" data-gsap-calendar-section>
+              <h2 className="staff-monitor-section-title">Rekap per Peserta</h2>
+              <AttendanceCalendarCard
+                refreshTrigger={calendarRefreshTrigger}
+                focusParticipant={calendarFocus}
+                onParticipantChange={setSelectedCalendarParticipantId}
+                onAttendanceUpdated={(notice) => {
+                  void loadStats();
+                  if (notice) setFeedback(notice);
+                }}
+              />
+            </section>
           </div>
         ) : (
-          <div id="panel-izin" role="tabpanel" aria-labelledby="tab-izin" className={extStyles.panelContent}>
+          <div id="panel-izin" role="tabpanel" aria-labelledby="tab-izin" className={extStyles.panelContent} data-gsap-panel>
             <PengajuanIzinSection onMetricsChange={handleLeaveMetricsChange} onLeaveDecided={handleLeaveDecided} />
           </div>
         )}

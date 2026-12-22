@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
@@ -63,6 +64,26 @@ export default function InstitutPendidikanSection({
   const [isDeleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const lastCreateTriggerRef = useRef(createTrigger);
+
+  useLayoutEffect(() => {
+    const root = containerRef.current;
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const cardEl = root.querySelector<HTMLElement>('[data-gsap-inst-card]');
+      const filtersEl = root.querySelector<HTMLElement>('[data-gsap-inst-filters]');
+      const rows = root.querySelectorAll<HTMLElement>('[data-gsap-inst-row]');
+
+      const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out' } });
+      if (cardEl) tl.fromTo(cardEl, { opacity: 0, y: 14 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+      if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.06);
+      if (rows.length > 0) tl.fromTo(rows, { opacity: 0, y: 6 }, { opacity: 1, y: 0, stagger: 0.03, clearProps: 'transform,opacity' }, 0.12);
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
 
   const loadInstitutions = useCallback(async () => {
     setLoading(true);
@@ -94,7 +115,8 @@ export default function InstitutPendidikanSection({
   }, [institutions, onMetricsChange]);
 
   useEffect(() => {
-    if (createTrigger === 0) return;
+    if (createTrigger === 0 || createTrigger === lastCreateTriggerRef.current) return;
+    lastCreateTriggerRef.current = createTrigger;
     setEditingId(null);
     setForm(emptyForm);
     setError('');
@@ -193,42 +215,45 @@ export default function InstitutPendidikanSection({
   }
 
   return (
-    <>
+    <div ref={containerRef}>
       {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
-      <section className="staff-recap-filters staff-participant-filters staff-institution-filters" aria-label="Sortir data institut pendidikan">
-        <SearchInput
-          label="Cari Nama Institut"
-          value={query}
-          onChange={setQuery}
-          placeholder="Nama sekolah/perguruan tinggi"
-          size="md"
-        />
-        <SelectDropdown
-          label="Jenis Institut"
-          value={type}
-          options={TYPE_FILTER_OPTIONS}
-          onChange={setType}
-          size="md"
-        />
-        <SelectDropdown
-          label="Status Data"
-          value={status}
-          options={STATUS_FILTER_OPTIONS}
-          onChange={setStatus}
-          size="md"
-        />
-      </section>
-
-      <section className="staff-participants-card">
+      <section className="staff-participants-card" data-gsap-inst-card>
         <div className="staff-participants-toolbar">
-          <div>
-            <span className="admin-kicker">DAFTAR INSTITUT</span>
-            <h2>Institut pendidikan terkelola</h2>
-          </div>
+          <h2>Daftar Institut</h2>
+          <span className="staff-dashboard-count">{filteredInstitutions.length} institut</span>
         </div>
-        <BlueScrollArea className="staff-participants-table-wrap">
-          <table className="staff-participants-table">
+
+        <div className="staff-monitor-toolbar" role="search" aria-label="Filter data institut pendidikan" data-gsap-inst-filters>
+          <SearchInput
+            ariaLabel="Cari nama institut"
+            className="staff-monitor-search-input"
+            value={query}
+            onChange={setQuery}
+            placeholder="Cari nama sekolah atau perguruan tinggi..."
+            size="sm"
+          />
+          <SelectDropdown
+            ariaLabel="Filter jenis institut"
+            className="staff-monitor-status-filter"
+            value={type}
+            options={TYPE_FILTER_OPTIONS}
+            onChange={setType}
+            size="sm"
+          />
+          <SelectDropdown
+            ariaLabel="Filter status institut"
+            className="staff-monitor-status-filter"
+            value={status}
+            options={STATUS_FILTER_OPTIONS}
+            onChange={setStatus}
+            size="sm"
+          />
+        </div>
+
+        <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap">
+          <div className="staff-participants-hscroll">
+          <table className="staff-participants-table staff-participants-manage-table">
             <thead>
               <tr>
                 <th>Nama institut</th>
@@ -244,7 +269,7 @@ export default function InstitutPendidikanSection({
                 </tr>
               ) : filteredInstitutions.length ? (
                 filteredInstitutions.map((institution) => (
-                  <tr key={institution.id}>
+                  <tr key={institution.id} data-gsap-inst-row>
                     <td><strong>{institution.name}</strong></td>
                     <td>{institution.type}</td>
                     <td>
@@ -294,6 +319,7 @@ export default function InstitutPendidikanSection({
               )}
             </tbody>
           </table>
+          </div>
         </BlueScrollArea>
       </section>
 
@@ -463,6 +489,6 @@ export default function InstitutPendidikanSection({
           onClose={() => setFeedback(null)}
         />
       )}
-    </>
+    </div>
   );
 }

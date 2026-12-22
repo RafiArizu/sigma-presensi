@@ -408,7 +408,7 @@ export function resolveCalendarDisplayStatus(
 
 function resolveCleanCellCue(record: SharedCalendarDayRecord): { circleClass: string; caption: string; captionClass: string } {
   if (record.status === 'Hadir' && record.is_late) {
-    return { circleClass: styles.cleanCircleWarn, caption: 'Telat', captionClass: styles.cleanCaptionWarn };
+    return { circleClass: styles.cleanCircleLate, caption: 'Telat', captionClass: styles.cleanCaptionLate };
   }
   if (record.status === 'Hadir') {
     return { circleClass: styles.cleanCirclePresent, caption: 'Hadir', captionClass: styles.cleanCaptionPresent };
@@ -559,8 +559,12 @@ export default function AttendanceCalendarBoard({
               Hadir
             </span>
             <span className={styles.cleanLegendItem}>
+              <span className={`${styles.statDot} ${styles.dotLate}`} aria-hidden="true" />
+              Telat
+            </span>
+            <span className={styles.cleanLegendItem}>
               <span className={`${styles.statDot} ${styles.dotLeave}`} aria-hidden="true" />
-              Telat / Izin
+              Izin
             </span>
             <span className={styles.cleanLegendItem}>
               <span className={`${styles.statDot} ${styles.dotAbsent}`} aria-hidden="true" />

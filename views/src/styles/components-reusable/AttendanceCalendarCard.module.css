@@ -684,7 +684,11 @@
 }
 
 .dotLeave {
-  background: #d7a156;
+  background: var(--sigma-status-leave-border);
+}
+
+.dotLate {
+  background: var(--sigma-status-late-border);
 }
 
 .dotAbsent {
@@ -786,9 +790,15 @@
 }
 
 .cleanCircleWarn {
-  border-color: #d7a156;
-  background: #fff9eb;
-  color: #875208;
+  border-color: var(--sigma-status-leave-border);
+  background: var(--sigma-status-leave-bg);
+  color: var(--sigma-status-leave-text);
+}
+
+.cleanCircleLate {
+  border-color: var(--sigma-status-late-border);
+  background: var(--sigma-status-late-bg);
+  color: var(--sigma-status-late-text);
 }
 
 .cleanCircleAbsent {
@@ -832,7 +842,11 @@
 }
 
 .cleanCaptionWarn {
-  color: #875208;
+  color: var(--sigma-status-leave-text);
+}
+
+.cleanCaptionLate {
+  color: var(--sigma-status-late-text);
 }
 
 .cleanCaptionAbsent {
@@ -1042,25 +1056,30 @@
 }
 
 .cellLeave {
-  border-color: #ecd08b;
-  border-left: 3px solid #d7a156;
-  background: #fffbee;
+  border-color: var(--sigma-status-leave-border);
+  border-left: 3px solid var(--sigma-status-leave-border);
+  background: var(--sigma-status-leave-bg);
 }
 
 .cellLeave:hover {
-  border-color: #d7a156;
-  border-left-color: #d7a156;
-  box-shadow: 0 4px 10px rgba(215, 161, 86, .16);
+  border-color: var(--sigma-status-leave-border);
+  border-left-color: var(--sigma-status-leave-border);
+  box-shadow: 0 4px 10px rgba(217, 119, 6, .16);
 }
 
 .cellLeave .dayNumber {
-  background: #faecc3;
-  color: #875208;
+  background: var(--sigma-status-leave-bg);
+  color: var(--sigma-status-leave-text);
 }
 
 .badgeLeave {
-  background: #faecc3;
-  color: #875208;
+  background: var(--sigma-status-leave-bg);
+  color: var(--sigma-status-leave-text);
+}
+
+.badgeLate {
+  background: var(--sigma-status-late-bg);
+  color: var(--sigma-status-late-text);
 }
 
 .cellAbsent {
@@ -1723,6 +1742,7 @@
 
 .staffMetricBody {
   display: grid;
+  flex: 1 1 auto;
   gap: 2px;
   min-width: 0;
 }
@@ -1751,8 +1771,8 @@
 }
 
 .staffToneLeave {
-  background: #f0eaf7;
-  color: #7556a4;
+  background: var(--sigma-status-leave-bg);
+  color: var(--sigma-status-leave-text);
 }
 
 .staffToneAbsent {
@@ -1830,6 +1850,81 @@
   justify-content: space-between;
   gap: 8px 12px;
   min-width: 0;
+}
+
+.staffPlacementBusy {
+  opacity: 0.6;
+  transition: opacity 160ms ease;
+}
+
+.staffScopeSwitch {
+  display: inline-flex;
+  align-items: stretch;
+  min-height: 40px;
+  padding: 3px;
+  gap: 4px;
+  border-radius: 10px;
+  background: #e3ebf6;
+  flex-shrink: 0;
+}
+
+.staffScopeButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sigma-navy);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.staffScopeButton:hover {
+  background: rgba(36, 78, 150, 0.08);
+}
+
+.staffScopeButton:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.staffScopeButtonActive,
+.staffScopeButtonActive:hover {
+  background: var(--sigma-navy);
+  color: #ffffff;
+}
+
+.staffTopRight {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-left: auto;
+  min-width: 0;
+}
+
+.staffMetricRateTrack {
+  height: 5px;
+  margin-top: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e7eefa;
+}
+
+.staffMetricRateFill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--sigma-navy);
+  transform-origin: left center;
 }
 
 .staffDetailDateRow {
@@ -1931,8 +2026,8 @@
 .staffSearchField .searchShell:focus-within {
   border-color: var(--sigma-navy);
   background: #ffffff;
-  outline: 2px solid var(--sigma-navy);
-  outline-offset: 2px;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(36, 78, 150, 0.16);
 }
 
 .staffSearchField .searchIcon {
@@ -1952,18 +2047,86 @@
 }
 
 .staffSearchField .dropdownMenu {
+  overflow: hidden;
+  padding: 0;
   border: 1px solid #d6e2f2;
   border-radius: 12px;
   background: #ffffff;
   box-shadow: 0 14px 32px rgba(36, 78, 150, 0.16);
+  transform-origin: top center;
+}
+
+.dropdownScroll {
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
 }
 
 .staffSearchField .dropdownOption {
   color: var(--sigma-navy);
 }
 
+.staffSearchField .dropdownOption:hover {
+  background: #f1f5fb;
+}
+
 .staffSearchField .dropdownOptionSelected {
   background: #e7eefa;
+}
+
+.staffRefreshHost {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+}
+
+.staffRefreshContent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  min-width: 0;
+  transition: opacity 180ms ease;
+}
+
+.staffRefreshContentBusy {
+  opacity: 0.52;
+  pointer-events: none;
+}
+
+.staffRefreshOverlay {
+  position: sticky;
+  top: 96px;
+  z-index: 20;
+  justify-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: -58px;
+  padding: 10px 16px;
+  border: 1px solid #d6e2f2;
+  border-radius: 999px;
+  background: #ffffff;
+  box-shadow: 0 10px 26px rgba(36, 78, 150, 0.16);
+  color: var(--sigma-navy);
+  font-size: 0.78rem;
+  font-weight: 600;
+  pointer-events: none;
+}
+
+.staffRefreshSpinner {
+  display: inline-grid;
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  place-items: center;
+  color: var(--sigma-navy);
+}
+
+.staffRefreshSpinner svg {
+  width: 20px;
+  height: 20px;
 }
 
 @media (max-width: 980px) {
@@ -2064,5 +2227,19 @@
 
   .staffDetailCell {
     padding: 10px 12px;
+  }
+
+  .staffTopRight {
+    width: 100%;
+    margin-left: 0;
+    justify-content: space-between;
+  }
+
+  .staffScopeSwitch {
+    width: 100%;
+  }
+
+  .staffScopeButton {
+    flex: 1 1 0;
   }
 }

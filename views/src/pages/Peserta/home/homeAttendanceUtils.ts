@@ -159,12 +159,12 @@ export function summarizeAttendanceDays(
 }
 
 export function resolveDayBadgeClass(day: SharedCalendarDayRecord): string {
-  if (day.status === 'Hadir' && day.is_late) return calendarStyles.badgeLeave;
+  if (day.status === 'Hadir' && day.is_late) return calendarStyles.badgeLate;
   return CALENDAR_STATUS_STYLE_MAP[day.status]?.badgeClass || calendarStyles.badgeEmpty;
 }
 
 export function resolveRecapDayToneClass(day: SharedCalendarDayRecord): string {
-  if (day.status === 'Hadir' && day.is_late) return styles.recapDayWarn;
+  if (day.status === 'Hadir' && day.is_late) return styles.recapDayLate;
   if (day.status === 'Hadir') return styles.recapDayPresent;
   if (day.status === 'Izin') return styles.recapDayWarn;
   if (day.status === 'Tidak Hadir') return styles.recapDayAbsent;

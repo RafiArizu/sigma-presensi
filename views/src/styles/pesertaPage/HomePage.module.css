@@ -519,9 +519,15 @@
 }
 
 .recapDayWarn {
-  border-color: #d7a156;
-  background: #fff9eb;
-  color: #7c4d08;
+  border-color: var(--sigma-status-leave-border);
+  background: var(--sigma-status-leave-bg);
+  color: var(--sigma-status-leave-text);
+}
+
+.recapDayLate {
+  border-color: var(--sigma-status-late-border);
+  background: var(--sigma-status-late-bg);
+  color: var(--sigma-status-late-text);
 }
 
 .recapDayAbsent {

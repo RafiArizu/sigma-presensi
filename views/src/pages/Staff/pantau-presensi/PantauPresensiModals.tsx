@@ -1,4 +1,5 @@
-import type { FormEvent } from 'react';
+import { useLayoutEffect, useRef, type FormEvent } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
 import TimePickerDropdown, { padTwoDigits } from '../../../components/TimePickerDropdown';
@@ -26,6 +27,52 @@ function ClockBadgeIcon() {
   );
 }
 
+function useModalEntrance(backdropRef: React.RefObject<HTMLDivElement | null>, dialogRef: React.RefObject<HTMLElement | null>) {
+  useLayoutEffect(() => {
+    const backdrop = backdropRef.current;
+    const dialog = dialogRef.current;
+    if (!backdrop || !dialog || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const scrollWrap = dialog.closest<HTMLElement>('.staff-participant-modal-scroll');
+    const prevDialogOverflow = dialog.style.overflow;
+    const prevScrollOverflow = scrollWrap ? scrollWrap.style.overflow : '';
+
+    dialog.style.overflow = 'hidden';
+    if (scrollWrap) scrollWrap.style.overflow = 'hidden';
+
+    const restoreOverflow = () => {
+      dialog.style.overflow = prevDialogOverflow;
+      if (scrollWrap) scrollWrap.style.overflow = prevScrollOverflow;
+    };
+
+    const ctx = gsap.context(() => {
+      gsap.set([backdrop, dialog], { animation: 'none' });
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: restoreOverflow });
+      tl.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' }, 0);
+      tl.fromTo(
+        dialog,
+        { opacity: 0, y: 14, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.34, clearProps: 'transform,opacity' },
+        0.04,
+      );
+      const items = dialog.querySelectorAll<HTMLElement>('[data-gsap-modal-item]');
+      if (items.length > 0) {
+        tl.fromTo(
+          items,
+          { opacity: 0, y: 6 },
+          { opacity: 1, y: 0, duration: 0.24, stagger: 0.035, ease: 'power2.out', clearProps: 'transform,opacity' },
+          0.12,
+        );
+      }
+    }, backdrop);
+
+    return () => {
+      restoreOverflow();
+      ctx.revert();
+    };
+  }, [backdropRef, dialogRef]);
+}
+
 export function PantauDetailModal({
   participant,
   isViewingToday,
@@ -41,17 +88,23 @@ export function PantauDetailModal({
   onOpenUpdate: (participant: TodayParticipant) => void;
   onPreviewEvidence: (target: EvidencePreviewTarget) => void;
 }) {
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useModalEntrance(backdropRef, dialogRef);
+
   return (
     <div
+      ref={backdropRef}
       className="user-create-modal-backdrop"
+      style={{ animation: 'none' }}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
       <BlueScrollArea className="staff-participant-modal-scroll">
-        <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="today-status-view-title">
-          <div className="staff-participant-modal-heading">
+        <section ref={dialogRef} className="user-create-modal" style={{ animation: 'none' }} role="dialog" aria-modal="true" aria-labelledby="today-status-view-title">
+          <div className="staff-participant-modal-heading" data-gsap-modal-item>
             <div>
               <span className="admin-kicker">
                 {isViewingToday ? 'DETAIL PRESENSI HARI INI' : `DETAIL PRESENSI · ${selectedDateLabel.toUpperCase()}`}
@@ -61,7 +114,7 @@ export function PantauDetailModal({
             <button type="button" onClick={onClose} aria-label="Tutup">×</button>
           </div>
 
-          <div className="staff-participant-detail-profile">
+          <div className="staff-participant-detail-profile" data-gsap-modal-item>
             <span className="staff-participant-profile-icon"><ClockBadgeIcon /></span>
             <div>
               <span>Detail presensi</span>
@@ -74,7 +127,7 @@ export function PantauDetailModal({
             <p>Status hari ini : <strong>{formatStatusLabel(participant)}</strong></p>
           </aside>
 
-          <div className="staff-participant-detail-grid">
+          <div className="staff-participant-detail-grid" data-gsap-modal-item>
             <span className="staff-participant-detail-item"><div><small>Status hari ini</small><strong>{formatStatusLabel(participant)}</strong></div></span>
             <span className="staff-participant-detail-item">
               <div>
@@ -122,7 +175,7 @@ export function PantauDetailModal({
             onSelect={onPreviewEvidence}
           />
 
-          <div className="staff-monitor-modal-actions">
+          <div className="staff-monitor-modal-actions" data-gsap-modal-item>
             <button type="button" className="secondary-action" onClick={onClose}>Tutup</button>
             <button type="button" className="primary-action" onClick={() => onOpenUpdate(participant)}>Update status</button>
           </div>
@@ -155,17 +208,23 @@ export function PantauUpdateModal({
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useModalEntrance(backdropRef, dialogRef);
+
   return (
     <div
+      ref={backdropRef}
       className="user-create-modal-backdrop"
+      style={{ animation: 'none' }}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) onClose();
       }}
     >
       <BlueScrollArea className="staff-participant-modal-scroll">
-        <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="today-status-edit-title">
-          <div className="staff-participant-modal-heading">
+        <section ref={dialogRef} className="user-create-modal" style={{ animation: 'none' }} role="dialog" aria-modal="true" aria-labelledby="today-status-edit-title">
+          <div className="staff-participant-modal-heading" data-gsap-modal-item>
             <div>
               <span className="admin-kicker">
                 {isViewingToday ? 'KELOLA PRESENSI HARI INI' : `KELOLA PRESENSI · ${selectedDateLabel.toUpperCase()}`}
@@ -175,7 +234,7 @@ export function PantauUpdateModal({
             <button type="button" onClick={() => { if (!saving) onClose(); }} aria-label="Tutup">×</button>
           </div>
 
-          <form className="user-form staff-participant-form staff-institution-form" onSubmit={onSubmit}>
+          <form className="user-form staff-participant-form staff-institution-form" onSubmit={onSubmit} data-gsap-modal-item>
             <div>
               <aside className="staff-participant-note" role="note">
                 <span className="staff-participant-note-mark" aria-hidden="true">i</span>
