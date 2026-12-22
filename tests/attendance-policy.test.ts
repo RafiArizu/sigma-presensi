@@ -39,12 +39,12 @@ describe('Attendance late check-in & check-out outside radius policy', () => {
     expect(exactToleranceBoundary).toMatchObject({ isLate: false, lateMinutes: 0 });
 
     const lateByDefaultFive = evaluateCheckInLateness({
-      checkInAt: '2026-11-28T08:06:00+07:00',
+      checkInAt: '2026-11-28T08:06:25+07:00',
       workDate: '2026-11-28',
       startShift: '08:00:00',
       lateToleranceMinutes: 5,
     });
-    expect(lateByDefaultFive).toMatchObject({ isLate: true, lateMinutes: 6 });
+    expect(lateByDefaultFive).toMatchObject({ isLate: true, lateMinutes: 6, lateSeconds: 385 });
 
     const customTolerance = evaluateCheckInLateness({
       checkInAt: '2026-11-28T08:09:00+07:00',

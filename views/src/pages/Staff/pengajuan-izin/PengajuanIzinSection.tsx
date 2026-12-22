@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
 import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
-import '../../../styles/AdminDashboard.css';
+import '../../../styles/AppShell.css';
 import PengajuanIzinEdit, { type LeaveRequest } from './pengajuanIzinEdit';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 
@@ -84,6 +85,25 @@ export default function PengajuanIzinSection({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState<LeaveFeedbackState | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+
+  useLayoutEffect(() => {
+    const root = containerRef.current;
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const filtersEl = root.querySelector<HTMLElement>('[data-gsap-leave-filters]');
+      const cardEl = root.querySelector<HTMLElement>('[data-gsap-leave-card]');
+      const rows = root.querySelectorAll<HTMLElement>('[data-gsap-leave-row]');
+
+      const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out' } });
+      if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+      if (cardEl) tl.fromTo(cardEl, { opacity: 0, y: 14 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.08);
+      if (rows.length > 0) tl.fromTo(rows, { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: 0.03, clearProps: 'transform,opacity' }, 0.14);
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
 
   const loadLeaveRequests = useCallback(async () => {
     setLoading(true);
@@ -135,39 +155,40 @@ export default function PengajuanIzinSection({
   }
 
   return (
-    <>
+    <div ref={containerRef}>
       {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
-      <section className="staff-recap-filters staff-participant-filters staff-institution-filters" aria-label="Filter pengajuan izin">
-        <SearchInput
-          label="Cari Pengajuan"
-          value={query}
-          onChange={setQuery}
-          placeholder="Cari peserta atau alasan"
-          size="md"
-        />
-        <SelectDropdown
-          label="Jenis Izin"
-          value={leaveTypeFilter}
-          options={LEAVE_TYPE_FILTER_OPTIONS}
-          onChange={setLeaveTypeFilter}
-          size="md"
-        />
-        <SelectDropdown
-          label="Status Pengajuan"
-          value={filter}
-          options={LEAVE_STATUS_FILTER_OPTIONS}
-          onChange={setFilter}
-          size="md"
-        />
-      </section>
-
-      <section className="staff-leave-card">
+      <section className="staff-leave-card" data-gsap-leave-card>
         <div className="staff-leave-toolbar">
-          <div>
-            <span className="admin-kicker">DAFTAR PENGAJUAN</span>
-            <h2>Pengajuan izin peserta</h2>
-          </div>
+          <h2>Pengajuan Izin</h2>
+          <span className="staff-dashboard-count">{visible.length} pengajuan</span>
+        </div>
+
+        <div className="staff-monitor-toolbar" role="search" aria-label="Filter pengajuan izin" data-gsap-leave-filters>
+          <SearchInput
+            ariaLabel="Cari pengajuan"
+            className="staff-monitor-search-input"
+            value={query}
+            onChange={setQuery}
+            placeholder="Cari peserta atau alasan..."
+            size="sm"
+          />
+          <SelectDropdown
+            ariaLabel="Filter jenis izin"
+            className="staff-monitor-status-filter"
+            value={leaveTypeFilter}
+            options={LEAVE_TYPE_FILTER_OPTIONS}
+            onChange={setLeaveTypeFilter}
+            size="sm"
+          />
+          <SelectDropdown
+            ariaLabel="Filter status pengajuan"
+            className="staff-monitor-status-filter"
+            value={filter}
+            options={LEAVE_STATUS_FILTER_OPTIONS}
+            onChange={setFilter}
+            size="sm"
+          />
         </div>
 
         <BlueScrollArea className="staff-leave-table-wrap">
@@ -189,7 +210,7 @@ export default function PengajuanIzinSection({
                 </tr>
               ) : visible.length ? (
                 visible.map((request) => (
-                  <tr key={request.id}>
+                  <tr key={request.id} data-gsap-leave-row>
                     <td><strong>{request.participant_name}</strong></td>
                     <td>{request.leave_type}</td>
                     <td>{formatDate(request.request_date)}</td>
@@ -246,6 +267,6 @@ export default function PengajuanIzinSection({
           onClose={() => setFeedback(null)}
         />
       )}
-    </>
+    </div>
   );
 }

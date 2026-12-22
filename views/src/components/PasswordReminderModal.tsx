@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import styles from '../styles/components-styles/PasswordReminderModal.module.css';
+import styles from '../styles/components-reusable/PasswordReminderModal.module.css';
 
 type PasswordReminderModalProps = {
   open: boolean;

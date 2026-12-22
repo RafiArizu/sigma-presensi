@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
-import '../../../styles/AdminDashboard.css';
+import '../../../styles/AppShell.css';
 import LocationFeedback from '../../../components/LocationFeedback';
 import StaffScheduleLocationDetailPage from './jadwalLokasiDetailPage';
 import StaffScheduleLocationEditPage from './jadwalLokasiEditPage';
@@ -12,8 +12,8 @@ import StaffScheduleLocationCreatePage, {
   type ShiftDay,
 } from './jadwalLokasiCreatePage';
 import LokasiPresensiSection from './LokasiPresensiSection';
-import styles from '../../../styles/lokasiPage.module.css';
-import extStyles from '../../../styles/ShiftScheduleExtension.module.css';
+import styles from '../../../styles/staffPage/lokasiPage.module.css';
+import extStyles from '../../../styles/staffPage/ShiftScheduleExtension.module.css';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import searchIcon from '../../../assets/icons/icons-search.svg';

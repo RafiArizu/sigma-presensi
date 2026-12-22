@@ -31,6 +31,7 @@ export type MissedCheckoutCandidate = {
   check_in_at: string;
   is_late: boolean;
   late_minutes: number;
+  late_seconds: number;
   late_reason: string | null;
   allow_checkout_outside_radius: boolean;
   location: {
@@ -127,6 +128,7 @@ export async function getParticipantEligibleMissedCheckout(
         recordStatus: attendanceRecords.status,
         isLate: attendanceRecords.isLate,
         lateMinutes: attendanceRecords.lateMinutes,
+        lateSeconds: attendanceRecords.lateSeconds,
         lateReason: attendanceRecords.lateReason,
         policySnapshot: workSessions.policySnapshot,
         allowCheckoutOutsideRadius: shifts.allowCheckoutOutsideRadius,
@@ -186,6 +188,7 @@ export async function getParticipantEligibleMissedCheckout(
     check_in_at: row.checkInAt,
     is_late: Boolean(row.isLate),
     late_minutes: Number(row.lateMinutes ?? 0),
+    late_seconds: Number(row.lateSeconds ?? 0),
     late_reason: row.lateReason ?? null,
     allow_checkout_outside_radius: ssotPolicy ? ssotPolicy.allowCheckoutOutsideRadius : Boolean(fallbackAllowOutside),
     location: {

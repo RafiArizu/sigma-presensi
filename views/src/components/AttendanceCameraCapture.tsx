@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import styles from '../styles/KameraPresensiPage.module.css';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import gsap from 'gsap';
+import styles from '../styles/pesertaPage/KameraPresensiPage.module.css';
 
 export type AttendanceCameraActionMode = 'check_in' | 'check_out' | 'missed_checkout';
 
@@ -88,7 +89,7 @@ function calculateDistanceMeters(
 function CameraIcon({ name }: { name: 'camera' | 'flip' | 'pin' | 'checkCircle' | 'alertCircle' | 'send' }) {
   if (name === 'camera') {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
         <circle cx="12" cy="13" r="3.2" />
       </svg>
@@ -96,7 +97,7 @@ function CameraIcon({ name }: { name: 'camera' | 'flip' | 'pin' | 'checkCircle' 
   }
   if (name === 'flip') {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d="M4 7h3l2-2h6l2 2h3a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2Z" />
         <path d="M9.5 12.2a2.5 2.5 0 0 1 4.4-1.4l.6.7M14.5 11.8a2.5 2.5 0 0 1-4.4 1.4l-.6-.7" />
         <path d="M7 20c2.2 1.2 7.8 1.2 10 0" />
@@ -105,14 +106,14 @@ function CameraIcon({ name }: { name: 'camera' | 'flip' | 'pin' | 'checkCircle' 
   }
   if (name === 'pin') {
     return (
-      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
         <path d="M12 2.5a6.5 6.5 0 0 0-6.5 6.5c0 4.6 6.5 12.5 6.5 12.5S18.5 13.6 18.5 9A6.5 6.5 0 0 0 12 2.5Zm0 8.8a2.3 2.3 0 1 1 0-4.6 2.3 2.3 0 0 1 0 4.6Z" />
       </svg>
     );
   }
   if (name === 'checkCircle') {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="9.5" />
         <path d="m8.5 12.3 2.3 2.3 4.8-4.8" />
       </svg>
@@ -120,7 +121,7 @@ function CameraIcon({ name }: { name: 'camera' | 'flip' | 'pin' | 'checkCircle' 
   }
   if (name === 'alertCircle') {
     return (
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <circle cx="12" cy="12" r="9.5" />
         <path d="M12 8v5" />
         <path d="M12 16.2h.01" />
@@ -128,7 +129,7 @@ function CameraIcon({ name }: { name: 'camera' | 'flip' | 'pin' | 'checkCircle' 
     );
   }
   return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
       <path d="M3.4 20.4 21 12 3.4 3.6 3.3 10l12 2-12 2 .1 6.4Z" />
     </svg>
   );
@@ -166,6 +167,9 @@ export default function AttendanceCameraCapture({
   const streamRef = useRef<MediaStream | null>(null);
   const pendingGeoRef = useRef<Promise<GeoSample> | null>(null);
   const lateReasonRef = useRef<HTMLTextAreaElement>(null);
+  const workspaceRef = useRef<HTMLElement | null>(null);
+  const flashRef = useRef<HTMLDivElement | null>(null);
+  const previousReviewRef = useRef(false);
 
   const stopCameraStream = useCallback(() => {
     if (streamRef.current) {
@@ -326,6 +330,13 @@ export default function AttendanceCameraCapture({
     setPhotoCapturedAt(new Date().toISOString());
     setIdempotencyKey(crypto.randomUUID());
     stopCameraStream();
+    if (flashRef.current && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      gsap.fromTo(
+        flashRef.current,
+        { opacity: 0.82 },
+        { opacity: 0, duration: 0.34, ease: 'power2.out', overwrite: 'auto' },
+      );
+    }
     void requestGeoSample().catch(() => undefined);
   }
 
@@ -388,12 +399,54 @@ export default function AttendanceCameraCapture({
       ? 'Presensi Pulang'
       : 'Presensi Masuk';
   const shiftLabel = shift?.nama_shift ?? '-';
+  const shiftHours = shift ? `${shift.start_shift.slice(0, 5)}–${shift.end_shift.slice(0, 5)} WIB` : '';
+
+  useLayoutEffect(() => {
+    const root = workspaceRef.current;
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const blocks = root.querySelectorAll<HTMLElement>('[data-gsap-cam-block]');
+      if (blocks.length > 0) {
+        gsap.fromTo(
+          blocks,
+          { opacity: 0, y: 12 },
+          { opacity: 1, y: 0, duration: 0.48, stagger: 0.06, ease: 'power3.out', clearProps: 'transform,opacity' },
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  useLayoutEffect(() => {
+    const root = workspaceRef.current;
+    if (!root || previousReviewRef.current === isReviewMode) {
+      previousReviewRef.current = isReviewMode;
+      return undefined;
+    }
+    previousReviewRef.current = isReviewMode;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const swapItems = root.querySelectorAll<HTMLElement>('[data-gsap-cam-swap]');
+      if (swapItems.length > 0) {
+        gsap.fromTo(
+          swapItems,
+          { opacity: 0.35, y: 10 },
+          { opacity: 1, y: 0, duration: 0.36, stagger: 0.05, ease: 'power3.out', clearProps: 'transform,opacity' },
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [isReviewMode]);
 
   const locationSummary = useMemo(() => {
     if (!photoDataUrl) {
       return {
         tone: 'neutral' as const,
-        headline: 'Lokasi foto diambil setelah foto diambil',
+        headline: 'Lokasi diverifikasi otomatis setelah foto diambil',
         detail: '',
         badge: '',
       };
@@ -468,9 +521,10 @@ export default function AttendanceCameraCapture({
   }, [actionMode, geo, geoError, geoLoading, missedCheckoutLocation, photoDataUrl, shift]);
 
   return (
-    <section className={styles.workspaceCard} aria-labelledby="kamera-presensi-heading">
-      <div className={styles.cameraColumn}>
+    <section ref={workspaceRef} className={styles.workspaceCard} aria-labelledby="kamera-presensi-heading">
+      <div className={styles.cameraColumn} data-gsap-cam-block>
         <div className={styles.viewfinderFrame}>
+          <div ref={flashRef} className={styles.shutterFlash} aria-hidden="true" />
           {photoDataUrl ? (
             <>
               <span className={styles.previewBadge}>Pratinjau Foto</span>
@@ -541,30 +595,31 @@ export default function AttendanceCameraCapture({
       </div>
 
       <div className={styles.panelColumn}>
-        <div className={styles.intro}>
+        <div className={styles.intro} data-gsap-cam-block data-gsap-cam-swap>
           <p className={styles.dateText}>{formatFullJakartaDate(workDate)}</p>
           <h1 id="kamera-presensi-heading" className={styles.pageTitle}>
-            {isReviewMode ? 'Periksa Foto' : `Ambil Foto ${pageModeLabel}`}
+            {isReviewMode ? 'Periksa Foto Presensi' : `Ambil Foto ${pageModeLabel}`}
           </h1>
           <p className={styles.subtitle}>
             {headerNotice
               ? headerNotice
               : isReviewMode
-                ? 'Pastikan foto sudah jelas sebelum dikirim.'
-                : 'Pastikan wajah terlihat jelas'}
+                ? 'Pastikan wajah dan pencahayaan jelas sebelum dikirim.'
+                : 'Pastikan wajah berada di dalam bingkai dan terlihat jelas.'}
           </p>
         </div>
 
         {!isReviewMode ? (
-          <div className={styles.metaCard}>
+          <div className={styles.metaCard} data-gsap-cam-block data-gsap-cam-swap>
             <div className={styles.metaGrid}>
               <div className={styles.metaCell}>
-                <span className={styles.metaLabel}>Waktu Saat ini</span>
+                <span className={styles.metaLabel}>Waktu saat ini</span>
                 <strong className={styles.metaValue}>{formatWibClock(nowClock)}</strong>
               </div>
               <div className={`${styles.metaCell} ${styles.metaCellWithDivider}`}>
-                <span className={styles.metaLabel}>Jadwal :</span>
-                <strong className={styles.metaValue}>{shiftLabel}</strong>
+                <span className={styles.metaLabel}>Shift aktif</span>
+                <strong className={styles.metaValueShift}>{shiftLabel}</strong>
+                {shiftHours && <span className={styles.metaSubValue}>{shiftHours}</span>}
               </div>
             </div>
             <div className={styles.locationRow}>
@@ -575,7 +630,7 @@ export default function AttendanceCameraCapture({
             </div>
           </div>
         ) : (
-          <div className={styles.metaCard}>
+          <div className={styles.metaCard} data-gsap-cam-block data-gsap-cam-swap>
             <div className={styles.reviewTimeBlock}>
               <span className={styles.metaLabel}>Waktu Saat ini</span>
               <strong className={styles.metaValue}>{formatWibClock(nowClock)}</strong>
@@ -661,7 +716,7 @@ export default function AttendanceCameraCapture({
           </label>
         )}
 
-        <div className={styles.actionFooter}>
+        <div className={styles.actionFooter} data-gsap-cam-block data-gsap-cam-swap>
           {!isReviewMode ? (
             <div className={styles.actionButtons}>
               <button

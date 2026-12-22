@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import { logoutAndRedirect } from '../api/authSession';
 import type { UserRole } from './sidebar';
 
@@ -22,7 +23,11 @@ export default function Header({ userName, role, onMenuToggle }: HeaderProps) {
   const [now, setNow] = useState(() => new Date());
   const [unreadCount, setUnreadCount] = useState(0);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
+  const [accountMenuMounted, setAccountMenuMounted] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const accountAvatarRef = useRef<HTMLSpanElement>(null);
+  const accountDropdownRef = useRef<HTMLDivElement>(null);
+  const accountMenuTlRef = useRef<gsap.core.Timeline | null>(null);
 
   const notificationHref = role === 'staff_presensi' ? '/staff/notifikasi' : '/peserta/notifikasi';
   const settingsHref = settingsPaths[role];
@@ -49,6 +54,80 @@ export default function Header({ userName, role, onMenuToggle }: HeaderProps) {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [accountMenuOpen]);
+
+  useEffect(() => {
+    if (accountMenuOpen) {
+      setAccountMenuMounted(true);
+    }
+  }, [accountMenuOpen]);
+
+  useLayoutEffect(() => {
+    if (!accountMenuMounted) return undefined;
+    const dropdownEl = accountDropdownRef.current;
+    if (!dropdownEl) return undefined;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    accountMenuTlRef.current?.kill();
+
+    if (reduced) {
+      if (!accountMenuOpen) setAccountMenuMounted(false);
+      return undefined;
+    }
+
+    const menuItems = dropdownEl.querySelectorAll<HTMLElement>('[data-gsap-account-item]');
+    const tl = gsap.timeline({
+      onComplete: () => {
+        if (!accountMenuOpen) {
+          setAccountMenuMounted(false);
+        }
+      },
+    });
+
+    if (accountMenuOpen) {
+      gsap.set(dropdownEl, { transformOrigin: 'top right' });
+      tl.fromTo(
+        dropdownEl,
+        { opacity: 0, y: -8, scale: 0.94 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.28, ease: 'power3.out', clearProps: 'transform,opacity' },
+        0,
+      );
+      if (menuItems.length > 0) {
+        tl.fromTo(
+          menuItems,
+          { opacity: 0, y: -4 },
+          { opacity: 1, y: 0, duration: 0.22, stagger: 0.04, ease: 'power2.out', clearProps: 'transform,opacity' },
+          0.06,
+        );
+      }
+    } else {
+      gsap.set(dropdownEl, { transformOrigin: 'top right' });
+      tl.to(dropdownEl, {
+        opacity: 0,
+        y: -6,
+        scale: 0.96,
+        duration: 0.16,
+        ease: 'power2.in',
+      });
+    }
+
+    accountMenuTlRef.current = tl;
+    return () => {
+      tl.kill();
+    };
+  }, [accountMenuOpen, accountMenuMounted]);
+
+  const handleAccountToggle = () => {
+    const avatarEl = accountAvatarRef.current;
+    if (avatarEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      gsap.killTweensOf(avatarEl);
+      gsap.fromTo(
+        avatarEl,
+        { scale: 0.88 },
+        { scale: 1, duration: 0.28, ease: 'back.out(2)', clearProps: 'transform' },
+      );
+    }
+    setAccountMenuOpen((open) => !open);
+  };
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 60_000);
@@ -160,9 +239,9 @@ export default function Header({ userName, role, onMenuToggle }: HeaderProps) {
             aria-haspopup="menu"
             aria-expanded={accountMenuOpen}
             aria-label="Menu akun: Profil dan Keluar"
-            onClick={() => setAccountMenuOpen((open) => !open)}
+            onClick={handleAccountToggle}
           >
-            <span className="account-avatar" aria-hidden="true">
+            <span className="account-avatar" ref={accountAvatarRef} aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-7 8a7 7 0 0 1 14 0H5Z" /></svg>
             </span>
             <div className="account-copy">
@@ -171,9 +250,9 @@ export default function Header({ userName, role, onMenuToggle }: HeaderProps) {
             </div>
           </button>
 
-          {accountMenuOpen && (
-            <div className="account-dropdown" role="menu" aria-label="Menu profil">
-              <div className="account-dropdown-header">
+          {accountMenuMounted && (
+            <div className="account-dropdown" ref={accountDropdownRef} role="menu" aria-label="Menu profil">
+              <div className="account-dropdown-header" data-gsap-account-item>
                 <strong>{userName}</strong>
                 <span>{roleLabels[role]}</span>
               </div>
@@ -181,6 +260,7 @@ export default function Header({ userName, role, onMenuToggle }: HeaderProps) {
                 className={`account-dropdown-item ${isSettingsPage ? 'account-dropdown-item-active' : ''}`}
                 href={settingsHref}
                 role="menuitem"
+                data-gsap-account-item
                 aria-current={isSettingsPage ? 'page' : undefined}
                 onClick={() => setAccountMenuOpen(false)}
               >
@@ -194,6 +274,7 @@ export default function Header({ userName, role, onMenuToggle }: HeaderProps) {
                 type="button"
                 className="account-dropdown-item account-dropdown-logout"
                 role="menuitem"
+                data-gsap-account-item
                 onClick={() => {
                   setAccountMenuOpen(false);
                   void logoutAndRedirect();

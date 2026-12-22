@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import EvidencePreviewModal, { type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
-import '../../../styles/AdminDashboard.css';
-import styles from './PengajuanIzinEdit.module.css';
+import '../../../styles/AppShell.css';
+import styles from '../../../styles/staffPage/PengajuanIzinEdit.module.css';
 
 type RequestStatus = 'Menunggu' | 'Disetujui' | 'Ditolak';
 
@@ -51,6 +52,52 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
   const [error, setError] = useState('');
   const [previewDoc, setPreviewDoc] = useState<EvidencePreviewTarget | null>(null);
   const rejectionInputRef = useRef<HTMLTextAreaElement>(null);
+  const backdropRef = useRef<HTMLDivElement | null>(null);
+  const dialogRef = useRef<HTMLElement | null>(null);
+
+  useLayoutEffect(() => {
+    const backdrop = backdropRef.current;
+    const dialog = dialogRef.current;
+    if (!backdrop || !dialog || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const scrollWrap = dialog.closest<HTMLElement>('.staff-participant-modal-scroll');
+    const prevDialogOverflow = dialog.style.overflow;
+    const prevScrollOverflow = scrollWrap ? scrollWrap.style.overflow : '';
+
+    dialog.style.overflow = 'hidden';
+    if (scrollWrap) scrollWrap.style.overflow = 'hidden';
+
+    const restoreOverflow = () => {
+      dialog.style.overflow = prevDialogOverflow;
+      if (scrollWrap) scrollWrap.style.overflow = prevScrollOverflow;
+    };
+
+    const ctx = gsap.context(() => {
+      gsap.set([backdrop, dialog], { animation: 'none' });
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: restoreOverflow });
+      tl.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' }, 0);
+      tl.fromTo(
+        dialog,
+        { opacity: 0, y: 14, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.34, clearProps: 'transform,opacity' },
+        0.04,
+      );
+      const items = dialog.querySelectorAll<HTMLElement>('[data-gsap-modal-item]');
+      if (items.length > 0) {
+        tl.fromTo(
+          items,
+          { opacity: 0, y: 6 },
+          { opacity: 1, y: 0, duration: 0.24, stagger: 0.035, ease: 'power2.out', clearProps: 'transform,opacity' },
+          0.12,
+        );
+      }
+    }, backdrop);
+
+    return () => {
+      restoreOverflow();
+      ctx.revert();
+    };
+  }, []);
 
   useEffect(() => {
     setStatus(request.status);
@@ -118,15 +165,17 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
 
   return (
     <div
+      ref={backdropRef}
       className="user-create-modal-backdrop"
+      style={{ animation: 'none' }}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) onClose();
       }}
     >
       <BlueScrollArea className="staff-participant-modal-scroll">
-        <section className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="leave-edit-title">
-          <div className="staff-participant-modal-heading">
+        <section ref={dialogRef} className="user-create-modal" style={{ animation: 'none' }} role="dialog" aria-modal="true" aria-labelledby="leave-edit-title">
+          <div className="staff-participant-modal-heading" data-gsap-modal-item>
             <div>
               <span className="admin-kicker">TINDAKAN PENGAJUAN</span>
               <h2 id="leave-edit-title">Perbarui pengajuan izin</h2>
@@ -142,7 +191,7 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
             </button>
           </div>
 
-          <div className={styles.metaGrid}>
+          <div className={styles.metaGrid} data-gsap-modal-item>
             <span className={styles.metaCard}>
               <small>Peserta</small>
               <strong>{request.participant_name}</strong>
@@ -163,7 +212,7 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
             </p>
           )}
 
-          <form className={styles.form} onSubmit={submit} noValidate>
+          <form className={styles.form} onSubmit={submit} noValidate data-gsap-modal-item>
             <div className={styles.field}>
               <span className={styles.labelRow}>Alasan izin peserta</span>
               <div className={styles.reasonReadonlyCard} aria-label="Alasan izin dari peserta">

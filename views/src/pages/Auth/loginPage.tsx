@@ -1,24 +1,21 @@
-import { useCallback, useState, type FormEvent } from 'react';
-import '../../styles/Login.css';
+import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
+import gsap from 'gsap';
+import '../../styles/authPage/Login.css';
 import { cacheUser, clearPasswordReminderDismissed } from '../../api/authSession';
+import {
+  loginWithCredentials,
+  requestQuickAttendanceChallenge,
+  submitQuickAttendance,
+  type AuthTab,
+  type QuickAction,
+  type QuickChallengeState,
+  type QuickReceiptState,
+} from '../../api/authLogin';
 import AuthMessage from '../../components/AuthMessage';
-import AttendanceCameraCapture, {
-  formatFullJakartaDate,
-  formatWibClock,
-  type AttendanceCameraPayload,
-  type AttendanceCameraShiftInfo,
-} from '../../components/AttendanceCameraCapture';
+import type { AttendanceCameraPayload } from '../../components/AttendanceCameraCapture';
+import { QuickAttendanceCamera, QuickAttendanceReceipt } from './QuickAttendanceViews';
 
-type LoginResponse = {
-  user: {
-    id: string;
-    name: string;
-    user_name: string;
-    email: string | null;
-    role: string;
-    password_changed?: boolean;
-  };
-};
+const LOGIN_ANIMATION_DURATION = 0.55;
 
 function PasswordEyeIcon({ visible }: { visible: boolean }) {
   if (visible) {
@@ -39,24 +36,6 @@ function PasswordEyeIcon({ visible }: { visible: boolean }) {
   );
 }
 
-type AuthTab = 'login' | 'quick_attendance';
-type QuickAction = 'check_in' | 'check_out';
-
-type QuickChallengeState = {
-  challengeToken: string;
-  expiresAt: string;
-  action: QuickAction;
-  work_date: string;
-  shift: AttendanceCameraShiftInfo;
-};
-
-type QuickReceiptState = {
-  action: QuickAction;
-  workDate: string;
-  recordedClock: string;
-  statusDetail: string;
-};
-
 export default function Login() {
   const [activeTab, setActiveTab] = useState<AuthTab>('login');
 
@@ -73,6 +52,10 @@ export default function Login() {
   const [quickChallenge, setQuickChallenge] = useState<QuickChallengeState | null>(null);
   const [quickReceipt, setQuickReceipt] = useState<QuickReceiptState | null>(null);
 
+  const pageRef = useRef<HTMLElement>(null);
+  const hasPlayedEntranceRef = useRef(false);
+  const previousViewKeyRef = useRef<string | null>(null);
+
   function switchTab(nextTab: AuthTab) {
     setActiveTab(nextTab);
     setMessage('');
@@ -88,26 +71,10 @@ export default function Login() {
     setMessage('');
 
     try {
-      const response = await fetch('/api/auth/login', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ identifier, password }),
-      });
-      const rawResponse = await response.text();
-      let data: (LoginResponse & { message?: string }) | null = null;
-      if (rawResponse.trim()) {
-        try { data = JSON.parse(rawResponse) as LoginResponse & { message?: string }; }
-        catch { data = null; }
-      }
-
-      if (!response.ok) throw new Error(data?.message ?? ('Server gagal memproses login (HTTP ' + response.status + ').'));
-      if (!data?.user) throw new Error('Response login tidak valid. Coba muat ulang halaman.');
+      const user = await loginWithCredentials(identifier, password);
       clearPasswordReminderDismissed();
-      cacheUser(data.user);
-      const redirectPath = data.user.role === 'staff_presensi'
-        ? '/staff/dashboard'
-        : '/peserta/dashboard';
+      cacheUser(user);
+      const redirectPath = user.role === 'staff_presensi' ? '/staff/dashboard' : '/peserta/dashboard';
       window.location.assign(redirectPath);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : 'Login gagal');
@@ -123,23 +90,9 @@ export default function Login() {
     setQuickReceipt(null);
 
     try {
-      const response = await fetch('/api/auth/quick-attendance/challenge', {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          identifier,
-          password,
-          action: quickAction,
-        }),
-      });
-      const json = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        throw new Error(typeof json.message === 'string' ? json.message : 'Verifikasi presensi cepat gagal.');
-      }
-
+      const challenge = await requestQuickAttendanceChallenge(identifier, password, quickAction);
       setPassword('');
-      setQuickChallenge(json as QuickChallengeState);
+      setQuickChallenge(challenge);
     } catch (reason) {
       setMessage(reason instanceof Error ? reason.message : 'Verifikasi presensi cepat gagal.');
     } finally {
@@ -149,67 +102,25 @@ export default function Login() {
 
   const handleQuickSubmit = useCallback(async (payload: AttendanceCameraPayload) => {
     if (!quickChallenge) return;
-
-    const response = await fetch('/api/auth/quick-attendance/submit', {
-      method: 'POST',
-      credentials: 'include',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': payload.idempotencyKey,
-      },
-      body: JSON.stringify({
-        challengeToken: quickChallenge.challengeToken,
-        action: quickChallenge.action,
-        photoDataUrl: payload.photoDataUrl,
-        capturedAt: payload.capturedAt,
-        latitude: payload.latitude,
-        longitude: payload.longitude,
-        accuracyMeters: payload.accuracyMeters,
-        lateReason: payload.lateReason,
-        idempotencyKey: payload.idempotencyKey,
-      }),
-    });
-    const json = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const code = typeof json.code === 'string' ? json.code : undefined;
-      if (code === 'CHALLENGE_EXPIRED' || code === 'CHALLENGE_ALREADY_USED' || code === 'INVALID_QUICK_CHALLENGE') {
-        setQuickChallenge(null);
-        setMessage(typeof json.message === 'string' ? json.message : 'Token presensi cepat kedaluwarsa. Silakan verifikasi ulang.');
-        return;
-      }
-      throw Object.assign(
-        new Error(typeof json.message === 'string' ? json.message : 'Presensi cepat gagal disimpan.'),
-        { code },
-      );
+    const result = await submitQuickAttendance(quickChallenge, payload);
+    if (result.status === 'challenge_invalid') {
+      setQuickChallenge(null);
+      setMessage(result.message);
+      return;
     }
-
-    const attendance = json?.attendance as {
-      occurred_at?: string;
-      work_date?: string;
-      is_late?: boolean;
-      late_minutes?: number;
-      late_duration_label?: string;
-      checkout_outside_radius?: boolean;
-    } | undefined;
-    const recordedClock = attendance?.occurred_at
-      ? formatWibClock(new Date(attendance.occurred_at))
-      : formatWibClock(new Date());
-    const statusDetail = quickChallenge.action === 'check_in'
-      ? attendance?.is_late
-        ? `Hadir (Telat ${attendance.late_duration_label ?? `${attendance.late_minutes ?? 0} menit`})`
-        : 'Tepat Waktu · Dalam Area Kantor'
-      : attendance?.checkout_outside_radius
-        ? 'Pulang Di Luar Area Kantor'
-        : 'Pulang Dalam Area Kantor';
-
-    setQuickReceipt({
-      action: quickChallenge.action,
-      workDate: attendance?.work_date ?? quickChallenge.work_date,
-      recordedClock,
-      statusDetail,
-    });
+    setQuickReceipt(result.receipt);
     setQuickChallenge(null);
   }, [quickChallenge]);
+
+  const handleQuickCancel = useCallback(() => {
+    setQuickChallenge(null);
+    setMessage('');
+  }, []);
+
+  const handleQuickExpire = useCallback((expiredMessage: string) => {
+    setQuickChallenge(null);
+    setMessage(expiredMessage);
+  }, []);
 
   function resetQuickFlow() {
     setQuickChallenge(null);
@@ -220,43 +131,178 @@ export default function Login() {
   }
 
   const isQuickCameraOpen = activeTab === 'quick_attendance' && Boolean(quickChallenge);
+  const viewKey = isQuickCameraOpen
+    ? 'quick_camera'
+    : activeTab === 'login'
+      ? 'login'
+      : quickReceipt
+        ? 'quick_receipt'
+        : 'quick_form';
+
+  // GSAP Quiet Hierarchical Cascade on initial Login page mount
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || hasPlayedEntranceRef.current) return undefined;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const cardEl = root.querySelector<HTMLElement>('[data-gsap-login-card]');
+      const headerEl = root.querySelector<HTMLElement>('[data-gsap-login-header]');
+      const tabsEl = root.querySelector<HTMLElement>('[data-gsap-login-tabs]');
+      const panelEl = root.querySelector<HTMLElement>('[data-gsap-login-panel]');
+      const footerEl = root.querySelector<HTMLElement>('[data-gsap-login-footer]');
+
+      const tl = gsap.timeline({
+        defaults: { ease: 'power3.out' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+          previousViewKeyRef.current = viewKey;
+        },
+      });
+
+      if (cardEl) {
+        tl.fromTo(
+          cardEl,
+          { opacity: 0, y: 18, scale: 0.985 },
+          { opacity: 1, y: 0, scale: 1, duration: LOGIN_ANIMATION_DURATION, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (headerEl) {
+        tl.fromTo(
+          headerEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.45, clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+
+      if (tabsEl) {
+        tl.fromTo(
+          tabsEl,
+          { opacity: 0, y: 8 },
+          { opacity: 1, y: 0, duration: 0.4, clearProps: 'transform,opacity' },
+          0.14,
+        );
+      }
+
+      if (panelEl) {
+        tl.fromTo(
+          panelEl,
+          { opacity: 0, y: 12 },
+          { opacity: 1, y: 0, duration: 0.46, clearProps: 'transform,opacity' },
+          0.18,
+        );
+      }
+
+      if (footerEl) {
+        tl.fromTo(
+          footerEl,
+          { opacity: 0 },
+          { opacity: 1, duration: 0.4, clearProps: 'opacity' },
+          0.26,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  // GSAP transition when switching tabs, opening camera, or showing receipt
+  useLayoutEffect(() => {
+    const root = pageRef.current;
+    if (!root || !hasPlayedEntranceRef.current) return undefined;
+    if (previousViewKeyRef.current === viewKey) return undefined;
+
+    const prevKey = previousViewKeyRef.current;
+    previousViewKeyRef.current = viewKey;
+
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const slideX = prevKey === 'login' && viewKey !== 'login'
+      ? 14
+      : prevKey !== 'login' && viewKey === 'login'
+        ? -14
+        : 0;
+
+    const ctx = gsap.context(() => {
+      const titleEl = root.querySelector<HTMLElement>('#login-title');
+      const panelEl = root.querySelector<HTMLElement>('[data-gsap-login-panel]');
+      const cameraShellEl = root.querySelector<HTMLElement>('[data-gsap-camera-shell]');
+      const receiptBadgeEl = root.querySelector<HTMLElement>('[data-gsap-receipt-badge]');
+
+      const tl = gsap.timeline({ defaults: { ease: 'power3.out', overwrite: 'auto' } });
+
+      if (cameraShellEl) {
+        tl.fromTo(
+          cameraShellEl,
+          { opacity: 0, y: 12 },
+          { opacity: 1, y: 0, duration: 0.38, clearProps: 'transform,opacity' },
+          0,
+        );
+        return;
+      }
+
+      if (titleEl && (prevKey === 'login' || viewKey === 'login')) {
+        tl.fromTo(
+          titleEl,
+          { opacity: 0.35, y: 6 },
+          { opacity: 1, y: 0, duration: 0.28, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (panelEl) {
+        tl.fromTo(
+          panelEl,
+          { opacity: 0, x: slideX, y: slideX === 0 ? 10 : 0 },
+          { opacity: 1, x: 0, y: 0, duration: 0.34, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (receiptBadgeEl) {
+        tl.fromTo(
+          receiptBadgeEl,
+          { scale: 0.72, opacity: 0 },
+          { scale: 1, opacity: 1, duration: 0.36, ease: 'back.out(2)', clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+    }, root);
+
+    return () => ctx.revert();
+  }, [viewKey]);
 
   return (
-    <main className="login-page">
+    <main ref={pageRef} className="login-page">
       <section
         className={`login-card ${isQuickCameraOpen ? 'login-card-wide' : ''}`}
         aria-labelledby="login-title"
+        data-gsap-login-card
       >
         {isQuickCameraOpen && quickChallenge ? (
-          <div className="quick-camera-shell">
-            <div className="quick-camera-bar">
-              <span className="login-brand">SIGMA · PRESENSI CEPAT</span>
-              <span className="quick-camera-expiry">
-                Token berlaku hingga {formatWibClock(new Date(quickChallenge.expiresAt))}
-              </span>
-            </div>
-            <AttendanceCameraCapture
-              actionMode={quickChallenge.action}
-              workDate={quickChallenge.work_date}
-              shift={quickChallenge.shift}
-              cancelLabel="Batalkan Presensi Cepat"
-              onSubmit={handleQuickSubmit}
-              onCancel={() => {
-                setQuickChallenge(null);
-                setMessage('');
-              }}
-            />
-          </div>
+          <QuickAttendanceCamera
+            challenge={quickChallenge}
+            onSubmit={handleQuickSubmit}
+            onCancel={handleQuickCancel}
+            onExpire={handleQuickExpire}
+          />
         ) : (
           <>
-            <header className="login-header">
+            <header className="login-header" data-gsap-login-header>
               <span className="login-brand">SIGMA</span>
               <h1 id="login-title">
                 {activeTab === 'login' ? 'Masuk ke akun' : 'Presensi cepat'}
               </h1>
             </header>
 
-            <div className="login-tabs" role="tablist" aria-label="Pilih mode akses">
+            <div className="login-tabs" role="tablist" aria-label="Pilih mode akses" data-gsap-login-tabs>
               <button
                 type="button"
                 role="tab"
@@ -278,7 +324,7 @@ export default function Login() {
             </div>
 
             {activeTab === 'login' ? (
-              <>
+              <div data-gsap-login-panel>
                 <form className="login-form" onSubmit={handleSubmit}>
                   <div className="login-field">
                     <label htmlFor="identifier">Email atau username</label>
@@ -325,36 +371,11 @@ export default function Login() {
                   </button>
                 </form>
                 <a className="login-forgot" href="/auth/forget-password">Lupa password?</a>
-              </>
-            ) : quickReceipt ? (
-              <div className="quick-receipt" role="status" aria-live="polite">
-                <div className="quick-receipt-badge" aria-hidden="true">✓</div>
-                <h2>
-                  {quickReceipt.action === 'check_in' ? 'Presensi Masuk Berhasil' : 'Presensi Pulang Berhasil'}
-                </h2>
-                <p className="quick-receipt-copy">
-                  Bukti presensi telah tercatat di server SIGMA tanpa membuka sesi dashboard.
-                </p>
-                <dl className="quick-receipt-details">
-                  <div>
-                    <dt>Tanggal</dt>
-                    <dd>{formatFullJakartaDate(quickReceipt.workDate)}</dd>
-                  </div>
-                  <div>
-                    <dt>Waktu</dt>
-                    <dd>{quickReceipt.recordedClock}</dd>
-                  </div>
-                  <div>
-                    <dt>Status</dt>
-                    <dd>{quickReceipt.statusDetail}</dd>
-                  </div>
-                </dl>
-                <button type="button" className="login-submit" onClick={resetQuickFlow}>
-                  Selesai
-                </button>
               </div>
+            ) : quickReceipt ? (
+              <QuickAttendanceReceipt receipt={quickReceipt} onReset={resetQuickFlow} />
             ) : (
-              <form className="login-form" onSubmit={handleQuickChallenge}>
+              <form className="login-form" onSubmit={handleQuickChallenge} data-gsap-login-panel>
                 <div className="login-field">
                   <label>Jenis presensi</label>
                   <div className="quick-action-group" role="radiogroup" aria-label="Pilih jenis presensi">
@@ -427,7 +448,7 @@ export default function Login() {
               </form>
             )}
 
-            <footer className="login-footer">PT. Vaiotech Lintas Nusantara</footer>
+            <footer className="login-footer" data-gsap-login-footer>PT. Vaiotech Lintas Nusantara</footer>
           </>
         )}
       </section>

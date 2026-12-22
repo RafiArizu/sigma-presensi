@@ -1,48 +1,43 @@
 # SIGMA
 
-Sistem Identifikasi dan Pengelolaan Magang serta Absensi. SIGMA adalah aplikasi web presensi peserta PKL dan magang PT. Vaiotech Lintas Nusantara dengan bukti foto, validasi lokasi geofence, pengelolaan penempatan, pengajuan izin/sakit, pantau/koreksi presensi harian, rekap kalender, serta pembersihan retensi foto otomatis di Back-End.
+**Sistem Identifikasi dan Pengelolaan Magang serta Absensi** — aplikasi web presensi peserta PKL & magang PT. Vaiotech Lintas Nusantara (bukti foto privat, validasi geofence Haversine, penempatan, izin/sakit, pantau/koreksi harian & H+1, rekap kalender, penilaian peserta, dan pembersihan retensi foto Back-End).
 
-Status proyek: **Draft / MVP**. Sistem dioperasikan dengan **2 role aktif**: `peserta` dan `staff_presensi`.
+**Status:** Draft / MVP | **Role Aktif (2):** `peserta` dan `staff_presensi` (tanpa pendaftaran publik bebas, SSO, atau role lain).
+
+---
 
 ## Tech Stack
 
-- **Backend**: Node.js 24, Express 5, TypeScript.
-- **Frontend**: React 19, TypeScript, Vite (`views/`).
-- **Styling**: CSS Modules dan CSS global.
-- **Database**: PostgreSQL 14+ dengan Drizzle ORM dan migrasi SQL berversi.
-- **Authentication**: Sesi server cookie `HttpOnly` menggunakan `express-session` dan `connect-pg-simple` (`public.express_sessions`), serta hashing password Argon2id (`argon2`).
-- **Attendance evidence**: Bukti foto privat pada storage lokal (`storage/private-attendance-photos/`) dan validasi lokasi di server; tidak memakai pencocokan wajah atau template biometrik.
-- **Maps & Location**: Leaflet + OpenStreetMap tiles dan Browser Geolocation API, divalidasi di server menggunakan formula Haversine terhadap lokasi aktif.
-- **Scheduler & CLI**: Penjadwal sesi kerja harian + pembersihan retensi foto otomatis (`services/DailyWorkSession.service.ts`, `services/PhotoRetention.service.ts`), serta CLI manajemen akun `staff_presensi` (`database/manageStaff.ts`).
-- **Testing**: Vitest (`tests/`).
+| Layer | Teknologi |
+| --- | --- |
+| Backend | Node.js 24, Express 5, TypeScript |
+| Frontend | React 19, TypeScript, Vite (`views/`), CSS Modules & CSS global |
+| Database | PostgreSQL 14+, Drizzle ORM, migrasi SQL berversi (`database/migrations/`) |
+| Auth & Sesi | Cookie `HttpOnly` (`express-session` + `connect-pg-simple` pada `public.express_sessions`), Argon2id (`argon2`) |
+| Foto & Lokasi | Storage lokal privat (`storage/private-attendance-photos/`), Leaflet + OSM, Geolocation API, validasi Haversine server (tanpa biometrik/face recognition) |
+| Scheduler, CLI & Test | `DailyWorkSession.service.ts`, `PhotoRetention.service.ts`, `database/manageStaff.ts`, Vitest (`tests/`) |
 
-## Arsitektur MVC dan Struktur Project
+---
 
-Root project mengikuti konsep MVC. `views/` adalah aplikasi React/Vite; Model, Service, dan Controller berjalan pada server Express.
+## Arsitektur Root MVC
 
-- `models/`: query dan repository Drizzle ORM (`UserModel`, `PesertaModel`, `PesertaPortalModel`, `StaffDashboardModel`, `StaffLeaveModel`, `StaffScheduleModel`, `StaffAttendanceCalendarModel`, `InstitutPendidikanModel`, `LocationModel`); tidak mengimpor View atau Controller.
-- `controllers/`: parsing HTTP request, validasi input Zod, pemanggilan service/model, dan DTO response (`auth/`, `staff/`, `peserta/`, `Health.controller.ts`).
-- `views/`: root React + Vite (`src/pages/Auth`, `src/pages/Peserta`, `src/pages/Staff`, `src/components`, `src/api`, `src/styles`).
-- `routes/`: pemetaan endpoint `/api/*` dan middleware RBAC (`routes/health.routes.ts`).
-- `middlewares/`: autentikasi sesi, otorisasi role `peserta` dan `staff_presensi` (`auth.middleware.ts`), serta proteksi same-origin (`security.middleware.ts`).
-- `services/`: aturan bisnis, transaksi lintas model, idempotency presensi, kebijakan shift/radius, penjadwalan harian, retensi foto, profil staff, dan manajemen akun CLI.
-- `adapters/`: penyimpanan berkas privat (`privatePhotoStorage.ts`, `privateDocumentStorage.ts`).
-- `config/`: konfigurasi pool PostgreSQL (`database.ts`) dan sesi (`session.ts`).
-- `db/`: client Drizzle (`client.ts`) dan definisi schema (`schema/`).
-- `database/`: migrasi SQL berversi (`migrations/`), runner migrasi (`migrate.ts`), CLI operasional (`manageStaff.ts`, `cleanupPhotos.ts`), dan seed (`seeds/`).
-- `tests/`: unit dan integration test Vitest.
-- `app.ts` dan `server.ts`: bootstrap Express dan listener HTTP beserta startup scheduler.
+| Direktori / File | Tanggung Jawab |
+| --- | --- |
+| `models/` | Query/repository Drizzle ORM (`UserModel`, `PesertaModel`, `PesertaPortalModel`, `StaffDashboardModel`, `StaffLeaveModel`, `StaffScheduleModel`, `StaffAttendanceCalendarModel`, `StaffEvaluationModel`, `InstitutPendidikanModel`, `LocationModel`); tidak mengimpor View/Controller |
+| `controllers/` | Parsing HTTP, validasi Zod, panggil service/model, DTO (`auth/`, `staff/`, `peserta/`, `Health.controller.ts`) |
+| `views/` | Root React + Vite (`src/pages/{Auth,Peserta,Staff}`, `components/`, `api/`, `styles/`) |
+| `routes/` & `middlewares/` | Endpoint `/api/*` (`routes/health.routes.ts`), auth & RBAC 2 role (`auth.middleware.ts`), same-origin (`security.middleware.ts`) |
+| `services/` & `adapters/` | Aturan bisnis, transaksi lintas model, idempotency, presensi cepat, H+1, kebijakan shift/radius, scheduler harian, retensi foto, notifikasi, penilaian, profil, CLI; penyimpanan privat (`privatePhotoStorage.ts`, `privateDocumentStorage.ts`) |
+| `config/`, `db/`, `database/` | Pool PG (`database.ts`), sesi (`session.ts`); Drizzle client & schema (`db/`); migrasi (`migrations/`, `migrate.ts`), CLI (`manageStaff.ts`, `cleanupPhotos.ts`), `seeds/` |
+| `tests/`, `app.ts`, `server.ts` | Unit/integration test Vitest; bootstrap Express, listener HTTP, & startup scheduler |
 
-Alur dependensi: View mengirim HTTP ke route; middleware memeriksa sesi & role (`peserta` / `staff_presensi`); Controller memanggil service/model; service menggunakan Model dan adapter; Model mengakses PostgreSQL melalui Drizzle ORM. Browser tidak pernah mengakses PostgreSQL atau berkas privat secara langsung.
+**Alur:** `View → Route → Middleware (sesi & role) → Controller → Service/Adapter → Model (Drizzle) → PostgreSQL`. Browser tidak pernah mengakses PostgreSQL atau berkas privat langsung.
 
-## Prasyarat
+---
 
-- Node.js 24.x dan npm.
-- PostgreSQL 14+ (mis. melalui Laragon atau instalasi PostgreSQL lokal).
-- Git.
-- Browser modern dengan izin kamera dan lokasi (Geolocation) untuk presensi peserta.
+## Prasyarat & Setup Native
 
-## Setup Native
+**Prasyarat:** Node.js 24.x + npm, PostgreSQL 14+ (mis. Laragon), Git, browser modern dengan izin kamera & Geolocation.
 
 ```powershell
 npm install
@@ -50,8 +45,7 @@ npm install --prefix views
 Copy-Item .env.example .env
 ```
 
-Atur konfigurasi PostgreSQL dan session secret pada `.env` (jangan commit `.env`):
-
+Konfigurasi `.env` (jangan commit `.env`):
 ```env
 NODE_ENV=development
 PORT=4000
@@ -64,110 +58,58 @@ FRONTEND_ORIGIN=http://localhost:5173
 PHOTO_RETENTION_DAYS=30
 ```
 
-Jalankan migrasi dan seed awal:
-
+Migrasi, seed, dan jalankan development:
 ```powershell
-npm run db:migrate
+npm run db:migrate      # Menegakkan users_role_check ('peserta', 'staff_presensi')
 npm run db:seed
+npm run dev             # Atau terpisah: npm run dev:server & npm run dev:client
 ```
 
-Jalankan server dan client development:
+- Client: `http://localhost:5173` (proxy Vite meneruskan `/api` ke Express hanya saat development).
+- Health API: `http://127.0.0.1:4000/api/health`.
 
-```powershell
-npm run dev
-```
+---
 
-Atau di terminal terpisah:
+## Operasi Back-End (CLI, Retensi Foto, & Profil Mandiri)
 
-```powershell
-npm run dev:server
-npm run dev:client
-```
+- **CLI Akun `staff_presensi`** (`database/manageStaff.ts`) — wajib password eksplisit `>= 8` karakter (Argon2id, tanpa default); nonaktif/reset otomatis mencabut sesi di `public.express_sessions`:
+  ```powershell
+  npm run staff:cli -- list
+  npm run staff:cli -- create --name "<Nama>" --email "<email>" [--phone "<08...>"]
+  npm run staff:cli -- activate --user "<id|email|username>"
+  npm run staff:cli -- deactivate --user "<id|email|username>"
+  npm run staff:cli -- reset-password --user "<id|email|username>"
+  ```
+- **Retensi Foto Otomatis & Manual** (`services/PhotoRetention.service.ts`):
+  - Diatur `PHOTO_RETENTION_DAYS` (default `60` hari bila env kosong; `.env.example`: `30`, rentang `1..3650`).
+  - Scheduler `server.ts` menjalankan `cleanupExpiredAttendancePhotos()` berkala: hapus file fisik di `storage/private-attendance-photos/`, set `attendance_photos.status = 'deleted'` & `deleted_at`, catat audit. Manual: `npm run photos:cleanup`.
+- **Profil & Ganti Password Mandiri:** Staff di `/staff/settings` (`/api/staff/profile*`, mencabut sesi perangkat lain); Peserta di `/peserta/profile` (`/api/peserta/profile*`).
 
-Buka `http://localhost:5173`. Health API tersedia di `http://127.0.0.1:4000/api/health`.  
-Vite meneruskan request `/api` ke Express (`127.0.0.1:4000`) hanya saat development.
+---
 
-## Setup Database & Migrasi
+## Bukti Foto, Lokasi, & Role Aktif
 
-- PostgreSQL berjalan sebagai service lokal terpisah.
-- Query aplikasi ditulis melalui Drizzle ORM (`db/schema/` dan `models/`).
-- Perubahan struktur database menggunakan migrasi SQL berversi di `database/migrations/` dan dijalankan melalui:
+- **Validasi Server:** Foto baru wajib untuk masuk, pulang, & pulang susulan H+1. Server memvalidasi signature/MIME/ukuran foto, akurasi GPS, jarak Haversine ke lokasi shift aktif (SSOT), jam shift, keterlambatan, dan idempotency. Foto & dokumen izin disimpan privat di `storage/private-attendance-photos/` & `storage/private-attendance-documents/` (akses hanya lewat endpoint terotorisasi).
 
-```powershell
-npm run db:migrate
-```
-
-- Database menegakkan constraint `users_role_check` hanya untuk `'peserta'` dan `'staff_presensi'`.
-
-## Manajemen Akun Staff & Retensi Foto (Back-End)
-
-Tugas administrasi sistem dijalankan langsung melalui Back-End untuk mendukung 2 role aktif (`peserta` dan `staff_presensi`):
-
-1. **CLI Manajemen Akun `staff_presensi`** (`database/manageStaff.ts`):
-   ```powershell
-   npm run staff:cli -- list
-   npm run staff:cli -- create --name "<Nama>" --email "<email>" [--phone "<08...>"]
-   npm run staff:cli -- activate --user "<id|email|username>"
-   npm run staff:cli -- deactivate --user "<id|email|username>"
-   npm run staff:cli -- reset-password --user "<id|email|username>"
-   ```
-   - Pembuatan akun mewajibkan password eksplisit (minimal 8 karakter, tanpa default password) dan di-hash dengan Argon2id.
-   - Penonaktifan akun dan reset password otomatis mencabut sesi aktif akun tersebut di `public.express_sessions`.
-
-2. **Pembersihan Retensi Foto Otomatis** (`services/PhotoRetention.service.ts`):
-   - Durasi retensi diatur lewat `PHOTO_RETENTION_DAYS` pada `.env` (default `60` hari bila env tidak diset; `.env.example` mencantumkan `30` hari, dibatasi `1..3650` hari).
-   - Scheduler di `server.ts` menjalankan `cleanupExpiredAttendancePhotos()` secara berkala untuk menghapus file fisik foto kedaluwarsa di `storage/private-attendance-photos/`, menandai metadata `attendance_photos.status = 'deleted'` dan `deleted_at`, serta mencatat audit event.
-   - Pembersihan manual on-demand dapat dijalankan dengan:
-     ```powershell
-     npm run photos:cleanup
-     ```
-
-3. **Pengaturan Profil & Ganti Password Mandiri**:
-   - **Staff Presensi** mengelola nama akun, nomor telepon, dan password sendiri pada `/staff/settings` (`/api/staff/profile`, `/api/staff/profile/password`). Penggantian password otomatis mencabut sesi di perangkat lain.
-   - **Peserta** mengelola nomor telepon dan password sendiri pada `/peserta/profile` (`/api/peserta/profile`, `/api/peserta/profile/password`).
-
-## Bukti Foto & Lokasi Presensi
-
-- Kamera mengambil foto baru untuk presensi masuk, presensi pulang, maupun presensi pulang susulan H+1; browser tidak menentukan keberhasilan presensi.
-- Server memvalidasi signature/MIME/ukuran foto, akurasi lokasi, jarak Haversine terhadap lokasi shift aktif (Single Source of Truth), jam kerja shift, keterlambatan, dan idempotency transaksi.
-- File foto dan dokumen izin disimpan di luar folder publik (`storage/private-attendance-photos/` dan `storage/private-attendance-documents/`) dan hanya dapat diakses melalui endpoint terotorisasi.
-
-## Role Aktif (2 Role)
-
-| Role | Tanggung Jawab |
+| Role | Cakupan Tanggung Jawab |
 | --- | --- |
-| `peserta` (Peserta) | Login, lihat jadwal shift aktif, presensi masuk/pulang/pulang susulan H+1 dengan foto & GPS, ajukan/ubah/batalkan izin/sakit beserta lampiran, pantau kalender & riwayat kehadiran pribadi, serta kelola profil & password sendiri (`/peserta/profile`). |
-| `staff_presensi` (Staff Presensi) | Dashboard ringkasan harian, pantau & kelola presensi peserta hari ini/H+1, kelola peserta & penempatan, kelola data institut pendidikan, kelola jadwal shift & lokasi geofence (SSOT), putuskan pengajuan izin/sakit (Setujui/Tolak + alasan), serta kelola profil & password sendiri (`/staff/settings`). |
+| `peserta` | Login, presensi cepat dari `/login`, lihat jadwal shift aktif, presensi masuk/pulang/H+1 (foto + GPS), ajukan/ubah/batal izin/sakit + lampiran, kalender bulanan, rekap seluruh masa penempatan aktif & riwayat pribadi, notifikasi (`/peserta/notifikasi`), profil & password (`/peserta/profile`). |
+| `staff_presensi` | Dashboard harian, pantau/koreksi presensi hari ini/H+1 + tab izin (`/staff/pantau-presensi`), kelola peserta/penempatan + tab institut (`/staff/peserta`), jadwal shift & lokasi geofence SSOT (`/staff/jadwal-lokasi`), penilaian berkala/akhir (`/staff/penilaian`), notifikasi (`/staff/notifikasi`), profil & password (`/staff/settings`). |
 
-Tidak ada pendaftaran publik bebas, SSO, ataupun role tambahan di luar `peserta` dan `staff_presensi`.
+**Akun Demo Seed** (password lokal: `password`):
+- `peserta`: `peserta.pkl1@example.com`, `peserta.pkl2@example.com`, `peserta.pkl3@example.com`
+- `staff_presensi`: `staff.presensi1@example.com`, `staff.presensi2@example.com`, `staff.presensi3@example.com`
 
-## Akun Demo Seed
+---
 
-Password akun seed: `password` (hanya untuk development lokal).
-
-| Role | Email |
-| --- | --- |
-| Peserta Magang / PKL (`peserta`) | `peserta.pkl1@example.com` / `peserta.pkl2@example.com` / `peserta.pkl3@example.com` |
-| Staff Presensi (`staff_presensi`) | `staff.presensi1@example.com` / `staff.presensi2@example.com` / `staff.presensi3@example.com` |
-
-## Test dan Build
+## Test, Build, & Keamanan Repository
 
 ```powershell
-npm run build
-npm test
+npm run build   # Compile TS server (tsconfig.json) + build Vite client (views/)
+npm test        # Vitest
+# Health check: npm run dev:server ; Invoke-RestMethod http://127.0.0.1:4000/api/health
 ```
 
-Build mencakup kompilasi TypeScript server (`tsconfig.json`) dan build client Vite (`views/`). Health check manual:
-
-```powershell
-npm run dev:server
-Invoke-RestMethod http://127.0.0.1:4000/api/health
-```
-
-## Keamanan Repository
-
-- Jangan commit `.env`, password database, session secret, token reset, file backup `.sql`, atau foto/dokumen privat di `storage/`.
-- Gunakan `.env.example` hanya sebagai template tanpa nilai rahasia.
-- Seluruh akses data aplikasi memakai Drizzle ORM dan parameter binding; otorisasi role (`peserta` / `staff_presensi`) dan kepemilikan resource ditegakkan di server pada setiap endpoint.
-- Cookie sesi production wajib `HttpOnly`, `Secure`, dan `SameSite` sesuai konfigurasi deployment.
-- Request mutasi dilindungi pemeriksaan same-origin (`requireSameOrigin`), `helmet`, rate limiting pada `/api/auth/login`, dan CORS origin eksplisit tanpa wildcard bersama credentials.
+- Jangan commit `.env`, kredensial DB, session secret, token reset, backup `.sql`, atau isi `storage/`. `.env.example` hanya template.
+- Semua query memakai Drizzle ORM + parameter binding; otorisasi 2 role & kepemilikan objek ditegakkan di server.
+- Cookie production wajib `HttpOnly`, `Secure`, `SameSite`; mutasi dilindungi `requireSameOrigin`, `helmet`, rate limit `/api/auth/login`, dan CORS origin eksplisit tanpa wildcard bersama credentials.

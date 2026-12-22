@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
-import '../../styles/Login.css';
+import '../../styles/authPage/Login.css';
 import AuthMessage from '../../components/AuthMessage';
 
 const OTP_LENGTH = 6;

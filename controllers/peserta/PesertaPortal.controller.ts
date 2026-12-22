@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { readPrivateDocument } from '../../adapters/privateDocumentStorage.js';
 import { PesertaPortalModel } from '../../models/PesertaPortalModel.js';
 import { StaffScheduleModel } from '../../models/StaffScheduleModel.js';
-import { attachLateDurationLabels, formatLateDuration } from './PesertaAttendance.controller.js';
+import { attachLateDurationLabels, formatLateDurationSeconds } from './PesertaAttendance.controller.js';
 import {
   cancelParticipantLeaveRequest,
   changeParticipantPassword,
@@ -99,6 +99,7 @@ export const pesertaDashboardController: RequestHandler = async (request, respon
     }
 
     let currentLateMinutes = 0;
+    let currentLateSeconds = 0;
     const activeShift = dashboard.today.active_shift;
     if (dashboard.today.status === 'Belum Presensi' && dashboard.today.is_open_today && activeShift) {
       const normalizedStart = activeShift.start_shift.length === 5
@@ -108,6 +109,7 @@ export const pesertaDashboardController: RequestHandler = async (request, respon
       const deadlineMs = startMs + activeShift.late_tolerance_minutes * 60_000;
       const nowMs = Date.now();
       if (!Number.isNaN(deadlineMs) && nowMs > deadlineMs) {
+        currentLateSeconds = Math.max(1, Math.floor((nowMs - startMs) / 1000));
         currentLateMinutes = Math.max(1, Math.floor((nowMs - startMs) / 60_000));
       }
     }
@@ -117,7 +119,8 @@ export const pesertaDashboardController: RequestHandler = async (request, respon
       today: {
         ...attachLateDurationLabels(dashboard.today),
         current_late_minutes: currentLateMinutes,
-        current_late_duration_label: formatLateDuration(currentLateMinutes),
+        current_late_seconds: currentLateSeconds,
+        current_late_duration_label: formatLateDurationSeconds(currentLateSeconds),
       },
       days: dashboard.days.map(attachLateDurationLabels),
     });

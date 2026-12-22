@@ -1,0 +1,765 @@
+.page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  width: 100%;
+  min-width: 0;
+  gap: 16px;
+}
+
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.introCopy {
+  min-width: 0;
+}
+
+.introTitle {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: clamp(1.35rem, 2.5vw, 1.85rem);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.statusPillOpen {
+  background: #dff3ea;
+  color: #166847;
+}
+
+.statusPillWarning {
+  background: #faecc3;
+  color: #7c4d08;
+}
+
+.statusPillDanger {
+  background: #fce0e3;
+  color: #9e2431;
+}
+
+.statusPillMuted {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+.errorNote {
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid #eab6bb;
+  border-left: 4px solid #9e2431;
+  border-radius: 10px;
+  background: #fdf2f3;
+  color: #9e2431;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  min-width: 0;
+}
+
+.metric {
+  display: flex;
+  min-width: 0;
+  min-height: 88px;
+  align-items: center;
+  gap: 16px;
+  padding: 16px;
+  border: 1px solid #d6e2f2;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.metricIcon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 10px;
+}
+
+.metricIcon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.toneShift {
+  background: #e7eefa;
+  color: var(--sigma-navy);
+}
+
+.toneDays {
+  background: #e4f3ef;
+  color: #147d73;
+}
+
+.toneTolerance {
+  background: #f0eaf7;
+  color: #7556a4;
+}
+
+.metricBody {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.metricLabel {
+  display: block;
+  color: var(--sigma-text-card);
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.metricValue {
+  display: block;
+  margin-top: 4px;
+  color: var(--sigma-navy);
+  font-size: clamp(1.08rem, 1.35vw, 1.28rem);
+  font-weight: 700;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.mainGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr);
+  gap: 16px;
+  align-items: stretch;
+  min-width: 0;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 14px;
+  background: var(--sigma-card-background);
+}
+
+.cardHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid #d6e2f2;
+  min-width: 0;
+}
+
+.cardTitle {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.activeBadge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.activeBadgeOpen {
+  background: #dff3ea;
+  color: #166847;
+}
+
+.activeBadgeClosed {
+  background: #faecc3;
+  color: #7c4d08;
+}
+
+.detailBody {
+  display: grid;
+  gap: 12px;
+}
+
+.detailSurface {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.shiftStatusLine {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: 0.8rem;
+  font-weight: 500;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.shiftStatusDot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  margin-top: 5px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.shiftStatusOpen {
+  color: #166847;
+}
+
+.shiftStatusOpen .shiftStatusDot {
+  background: #39b98c;
+}
+
+.shiftStatusClosed {
+  color: #7c4d08;
+}
+
+.shiftStatusClosed .shiftStatusDot {
+  background: #d7a156;
+}
+
+.dayStripBlock {
+  display: grid;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #e6eef8;
+}
+
+.detailLabel {
+  color: #4b5c78;
+  font-size: 0.74rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.dayStrip {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dayChip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  font-size: 0.76rem;
+  font-weight: 600;
+}
+
+.dayChipActive {
+  background: #dce8f8;
+  color: var(--sigma-navy);
+}
+
+.dayChipInactive {
+  background: #f1f5f9;
+  color: #4b5c78;
+}
+
+.dayChipToday {
+  background: var(--sigma-navy);
+  color: #ffffff;
+}
+
+.specGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.specCard {
+  display: grid;
+  gap: 4px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #ffffff;
+  min-width: 0;
+}
+
+.specCardFull {
+  grid-column: 1 / -1;
+}
+
+.specCard dt {
+  color: #4b5c78;
+  font-size: 0.74rem;
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.specCard dd {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.specMeta {
+  color: #4b5c78;
+  font-size: 0.76rem;
+  font-weight: 500;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+
+.emptyPanel {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  padding: 16px;
+  border-radius: 10px;
+  background: #ffffff;
+  text-align: left;
+}
+
+.emptyPanel strong {
+  color: var(--sigma-navy);
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.emptyPanel p {
+  margin: 0;
+  color: #4b5c78;
+  font-size: 0.8rem;
+  line-height: 1.5;
+}
+
+.countTag {
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--sigma-background);
+  color: var(--sigma-navy);
+  font-size: 0.74rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tableWrap {
+  width: 100%;
+  max-height: var(--schedule-table-max-height, 412px);
+  overflow-x: auto;
+  overflow-y: auto;
+  border-radius: 8px;
+}
+
+.table {
+  width: 100%;
+  min-width: 580px;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+}
+
+.table th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 12px 16px;
+  border-bottom: 1px solid #bfd2e8;
+  background: #dce8f8;
+  color: var(--sigma-navy);
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.table thead th:first-child {
+  border-top-left-radius: 8px;
+}
+
+.table thead th:last-child {
+  border-top-right-radius: 8px;
+}
+
+.table th:nth-child(1),
+.table td:nth-child(1) {
+  width: 24%;
+}
+
+.table th:nth-child(2),
+.table td:nth-child(2) {
+  width: 28%;
+}
+
+.table th:nth-child(3),
+.table td:nth-child(3) {
+  width: 34%;
+}
+
+.table th:nth-child(4),
+.table td:nth-child(4) {
+  width: 14%;
+}
+
+.table td {
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--sigma-border-sub);
+  background: transparent;
+  color: var(--sigma-text-card);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  vertical-align: middle;
+}
+
+.table tbody tr:hover td {
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.table td strong {
+  display: block;
+  color: var(--sigma-navy);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.table td small {
+  display: block;
+  margin-top: 2px;
+  color: #4b5c78;
+  font-size: 0.74rem;
+  line-height: 1.4;
+}
+
+.timeCell strong,
+.timeCell small {
+  font-variant-numeric: tabular-nums;
+}
+
+.addressPrimary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.statusText {
+  display: inline-block;
+  font-size: 0.78rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.statusActive {
+  color: #166847;
+}
+
+.statusInactive {
+  color: #4b5c78;
+}
+
+.emptyCell {
+  height: 160px;
+  color: #4b5c78;
+  font-size: 0.8rem;
+  text-align: center;
+}
+
+.loadingShell {
+  display: grid;
+  gap: 16px;
+}
+
+.loadingBanner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 12px;
+  background: var(--sigma-card-background);
+}
+
+.loadingSpinner {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  border: 2.5px solid rgba(36, 78, 150, 0.2);
+  border-top-color: var(--sigma-navy);
+  border-radius: 50%;
+  animation: jadwal-spin 0.8s linear infinite;
+}
+
+.loadingCopy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.loadingCopy strong {
+  color: var(--sigma-navy);
+  font-size: 0.86rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.loadingCopy span {
+  color: #4b5c78;
+  font-size: 0.78rem;
+  line-height: 1.4;
+}
+
+.skeletonBox {
+  display: block;
+  border-radius: 8px;
+  background: #d8e4f4;
+  animation: jadwal-pulse 1.3s ease-in-out infinite;
+}
+
+.skeletonMetric {
+  pointer-events: none;
+}
+
+.skeletonIcon {
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 10px;
+}
+
+.skeletonMetricBody {
+  display: grid;
+  gap: 8px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.skeletonLineSm {
+  width: 64%;
+  height: 12px;
+}
+
+.skeletonLineLg {
+  width: 52%;
+  height: 22px;
+}
+
+.skeletonTitle {
+  width: 170px;
+  height: 20px;
+}
+
+.skeletonBlock {
+  width: 100%;
+  height: 280px;
+  border-radius: 10px;
+}
+
+@keyframes jadwal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes jadwal-pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 980px) {
+  .metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+
+  .mainGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .intro {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}
+
+@media (max-width: 560px) {
+  .introTitle {
+    font-size: 1.25rem;
+    line-height: 1.25;
+  }
+
+  .statusPill {
+    max-width: 100%;
+    padding: 4px 12px;
+    font-size: 0.72rem;
+    white-space: normal;
+    line-height: 1.35;
+  }
+
+  .metric {
+    display: grid;
+    grid-template-columns: 32px minmax(0, 1fr);
+    grid-template-areas:
+      'icon label'
+      'value value';
+    align-items: center;
+    align-content: space-between;
+    min-height: 80px;
+    gap: 8px 10px;
+    padding: 12px;
+  }
+
+  .metricIcon {
+    grid-area: icon;
+    width: 32px;
+    height: 32px;
+    flex-basis: auto;
+    border-radius: 8px;
+  }
+
+  .metricIcon svg {
+    width: 16px;
+    height: 16px;
+  }
+
+  .metricBody {
+    display: contents;
+  }
+
+  .metricLabel {
+    grid-area: label;
+    font-size: 0.7rem;
+    line-height: 1.25;
+  }
+
+  .metricValue {
+    grid-area: value;
+    margin-top: 0;
+    font-size: 0.96rem;
+    line-height: 1.2;
+  }
+
+  .metric:last-child {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    min-height: 56px;
+    gap: 12px;
+    padding: 12px;
+  }
+
+  .metric:last-child .metricLabel {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .metric:last-child .metricValue {
+    margin-left: auto;
+    white-space: nowrap;
+  }
+
+  .skeletonMetric {
+    display: flex;
+    align-items: center;
+  }
+
+  .skeletonIcon {
+    width: 32px;
+    height: 32px;
+    flex-basis: 32px;
+  }
+
+  .card {
+    padding: 16px;
+    gap: 16px;
+  }
+
+  .cardTitle {
+    font-size: 0.98rem;
+  }
+
+  .detailSurface {
+    padding: 12px;
+  }
+
+  .dayStrip {
+    gap: 6px;
+  }
+
+  .dayChip {
+    min-height: 34px;
+    padding: 4px 2px;
+    font-size: 0.72rem;
+  }
+
+  .specGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .specCard {
+    padding: 12px;
+  }
+
+  .specCard dd {
+    font-size: 0.82rem;
+  }
+
+  .table {
+    min-width: 500px;
+  }
+
+  .table th,
+  .table td {
+    padding: 10px 8px;
+    font-size: 0.74rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loadingSpinner,
+  .skeletonBox {
+    animation: none;
+  }
+}

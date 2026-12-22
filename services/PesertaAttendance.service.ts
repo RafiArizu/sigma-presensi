@@ -28,6 +28,8 @@ import {
   evaluateCheckInWindow,
   evaluateCheckOutWindow,
   evaluateVerificationLocation,
+  formatLateDurationSeconds,
+  resolveLateSeconds,
   validateLateCheckInReason,
 } from './AttendancePolicy.service.js';
 import { buildJakartaUtcTimestamp } from './DailyWorkSession.service.js';
@@ -56,6 +58,7 @@ export type ParticipantAttendanceSubmitResult = {
   within_radius: boolean;
   is_late: boolean;
   late_minutes: number;
+  late_seconds: number;
   late_reason: string | null;
   checkout_outside_radius: boolean;
   photo_id: string;
@@ -228,7 +231,7 @@ export async function submitParticipantAttendance(
     });
   }
 
-  let lateness = { isLate: false, lateMinutes: 0 };
+  let lateness = { isLate: false, lateMinutes: 0, lateSeconds: 0 };
   let normalizedLateReason: string | null = null;
   if (input.action === 'check_in') {
     const checkInWindow = evaluateCheckInWindow({
@@ -251,14 +254,15 @@ export async function submitParticipantAttendance(
       startShift: activeShift.start_shift,
       lateToleranceMinutes: activeShift.late_tolerance_minutes,
     });
-    lateness = { isLate: evaluated.isLate, lateMinutes: evaluated.lateMinutes };
+    lateness = { isLate: evaluated.isLate, lateMinutes: evaluated.lateMinutes, lateSeconds: evaluated.lateSeconds };
     const lateReasonCheck = validateLateCheckInReason(evaluated.isLate, input.lateReason);
     if (!lateReasonCheck.valid) {
       throw Object.assign(new Error(lateReasonCheck.code), {
         code: lateReasonCheck.code,
         isLate: true,
         lateMinutes: evaluated.lateMinutes,
-        message: `${lateReasonCheck.message} (Terlambat ${evaluated.lateMinutes} menit).`,
+        lateSeconds: evaluated.lateSeconds,
+        message: `${lateReasonCheck.message} (Terlambat ${formatLateDurationSeconds(evaluated.lateSeconds)}).`,
       });
     }
     normalizedLateReason = lateReasonCheck.normalizedReason;
@@ -388,6 +392,7 @@ export async function submitParticipantAttendance(
           effectiveCheckOutAt: attendanceRecords.effectiveCheckOutAt,
           isLate: attendanceRecords.isLate,
           lateMinutes: attendanceRecords.lateMinutes,
+          lateSeconds: attendanceRecords.lateSeconds,
           lateReason: attendanceRecords.lateReason,
         })
         .from(attendanceRecords)
@@ -406,6 +411,7 @@ export async function submitParticipantAttendance(
             effectiveCheckOutAt: attendanceRecords.effectiveCheckOutAt,
             isLate: attendanceRecords.isLate,
             lateMinutes: attendanceRecords.lateMinutes,
+            lateSeconds: attendanceRecords.lateSeconds,
             lateReason: attendanceRecords.lateReason,
           });
         record = insertedRecord[0];
@@ -621,6 +627,7 @@ export async function submitParticipantAttendance(
               effectiveCheckInAt: occurredAtIso,
               isLate: lateness.isLate,
               lateMinutes: lateness.lateMinutes,
+              lateSeconds: lateness.lateSeconds,
               lateReason: normalizedLateReason,
               version: sql`${attendanceRecords.version} + 1`,
               updatedAt: sql`CURRENT_TIMESTAMP(6)`,
@@ -643,6 +650,9 @@ export async function submitParticipantAttendance(
         within_radius: Boolean(locationEval.withinRadius),
         is_late: input.action === 'check_in' ? lateness.isLate : Boolean(record.isLate),
         late_minutes: input.action === 'check_in' ? lateness.lateMinutes : Number(record.lateMinutes ?? 0),
+        late_seconds: input.action === 'check_in'
+          ? lateness.lateSeconds
+          : resolveLateSeconds(record.lateSeconds, record.lateMinutes),
         late_reason: input.action === 'check_in' ? normalizedLateReason : (record.lateReason ?? null),
         checkout_outside_radius: input.action === 'check_out' ? locationEval.checkoutOutsideRadius : false,
         photo_id: String(photoId),
@@ -676,6 +686,7 @@ export async function submitParticipantAttendance(
           withinRadius: locationEval.withinRadius,
           isLate: responsePayload.is_late,
           lateMinutes: responsePayload.late_minutes,
+          lateSeconds: responsePayload.late_seconds,
           checkoutOutsideRadius: responsePayload.checkout_outside_radius,
         },
       });

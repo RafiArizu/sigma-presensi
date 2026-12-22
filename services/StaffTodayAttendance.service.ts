@@ -231,6 +231,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
     } else if (input.status === 'hadir' || input.status === 'hadir_telat') {
       const isLate = input.status === 'hadir_telat';
       const lateMinutes = isLate ? Number(input.lateMinutes) : 0;
+      const lateSeconds = lateMinutes * 60;
       const lateReason = isLate ? trimmedReason : null;
       const nextRecordStatus = existingCheckOutAt ? 'completed' : 'in_progress';
       const checkInAt = isLate
@@ -251,6 +252,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
           effectiveCheckInAt: checkInAt,
           isLate,
           lateMinutes,
+          lateSeconds,
           lateReason,
           version: sql`${attendanceRecords.version} + 1`,
           updatedAt: sql`CURRENT_TIMESTAMP(6)`,
@@ -294,6 +296,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
           effectiveCheckOutAt: null,
           isLate: false,
           lateMinutes: 0,
+          lateSeconds: 0,
           lateReason: null,
           checkoutOutsideRadius: false,
           version: sql`${attendanceRecords.version} + 1`,
@@ -363,6 +366,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
           effectiveCheckOutAt: null,
           isLate: false,
           lateMinutes: 0,
+          lateSeconds: 0,
           lateReason: null,
           checkoutOutsideRadius: false,
           version: sql`${attendanceRecords.version} + 1`,

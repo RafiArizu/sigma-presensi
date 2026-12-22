@@ -1,6 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from './BlueScrollArea';
-import styles from '../styles/components-styles/SelectDropdown.module.css';
+import styles from '../styles/components-reusable/SelectDropdown.module.css';
 
 export type SelectDropdownOption<T extends string = string> = {
   value: T;
@@ -45,13 +46,93 @@ export default function SelectDropdown<T extends string = string>({
   const selectedOption = options[selectedIndex] ?? options[0];
 
   const [isOpen, setIsOpen] = useState(false);
+  const [menuMounted, setMenuMounted] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(selectedIndex);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+  const chevronRef = useRef<SVGSVGElement | null>(null);
+  const menuHostRef = useRef<HTMLDivElement | null>(null);
+  const menuTlRef = useRef<gsap.core.Timeline | null>(null);
 
   useEffect(() => {
     setHighlightedIndex(selectedIndex);
   }, [selectedIndex]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMenuMounted(true);
+    }
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    const chevronEl = chevronRef.current;
+    if (!chevronEl) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      gsap.set(chevronEl, { rotate: isOpen ? 180 : 0 });
+      return;
+    }
+    gsap.to(chevronEl, {
+      rotate: isOpen ? 180 : 0,
+      duration: 0.24,
+      ease: 'power3.out',
+      overwrite: 'auto',
+    });
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (!menuMounted) return undefined;
+    const menuEl = menuHostRef.current;
+    if (!menuEl) return undefined;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    menuTlRef.current?.kill();
+
+    if (reduced) {
+      if (!isOpen) setMenuMounted(false);
+      return undefined;
+    }
+
+    const optionItems = menuEl.querySelectorAll<HTMLElement>('[data-gsap-option]');
+    const tl = gsap.timeline({
+      onComplete: () => {
+        if (!isOpen) {
+          setMenuMounted(false);
+        }
+      },
+    });
+
+    if (isOpen) {
+      gsap.set(menuEl, { transformOrigin: 'top left' });
+      tl.fromTo(
+        menuEl,
+        { opacity: 0, y: -8, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.26, ease: 'power3.out', clearProps: 'transform,opacity' },
+        0,
+      );
+      if (optionItems.length > 0) {
+        tl.fromTo(
+          optionItems,
+          { opacity: 0, y: -4 },
+          { opacity: 1, y: 0, duration: 0.2, stagger: 0.03, ease: 'power2.out', clearProps: 'transform,opacity' },
+          0.04,
+        );
+      }
+    } else {
+      gsap.set(menuEl, { transformOrigin: 'top left' });
+      tl.to(menuEl, {
+        opacity: 0,
+        y: -6,
+        scale: 0.97,
+        duration: 0.15,
+        ease: 'power2.in',
+      });
+    }
+
+    menuTlRef.current = tl;
+    return () => {
+      tl.kill();
+    };
+  }, [isOpen, menuMounted]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -148,6 +229,15 @@ export default function SelectDropdown<T extends string = string>({
           className={`${styles.trigger} ${sizeClass} ${isOpen ? styles.triggerOpen : ''}`.trim()}
           onClick={() => {
             if (disabled) return;
+            const triggerEl = triggerRef.current;
+            if (triggerEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+              gsap.killTweensOf(triggerEl, 'scale');
+              gsap.fromTo(
+                triggerEl,
+                { scale: 0.985 },
+                { scale: 1, duration: 0.22, ease: 'power2.out', clearProps: 'transform' },
+              );
+            }
             setIsOpen((current) => {
               if (!current) setHighlightedIndex(selectedIndex);
               return !current;
@@ -158,7 +248,8 @@ export default function SelectDropdown<T extends string = string>({
           <span className={styles.triggerText}>{selectedOption?.label ?? ''}</span>
           <span className={styles.chevronWrap} aria-hidden="true">
             <svg
-              className={`${styles.chevronGlyph} ${isOpen ? styles.chevronOpen : ''}`.trim()}
+              ref={chevronRef}
+              className={styles.chevronGlyph}
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -171,42 +262,44 @@ export default function SelectDropdown<T extends string = string>({
           </span>
         </button>
 
-        {isOpen && (
-          <BlueScrollArea className={styles.menu}>
-            <ul
-              id={listboxId}
-              role="listbox"
-              aria-label={ariaLabel ?? label ?? 'Pilihan status'}
-              className={styles.menuList}
-            >
-              {options.map((option, index) => {
-                const isSelected = option.value === value;
-                const isHighlighted = index === highlightedIndex;
-                return (
-                  <li key={option.value} role="option" aria-selected={isSelected}>
-                    <button
-                      type="button"
-                      disabled={option.disabled}
-                      className={`${styles.option} ${isSelected ? styles.optionSelected : ''} ${isHighlighted ? styles.optionHighlighted : ''}`.trim()}
-                      onMouseEnter={() => setHighlightedIndex(index)}
-                      onMouseDown={(event) => {
-                        event.preventDefault();
-                        selectOption(option);
-                      }}
-                    >
-                      <span className={styles.optionText}>
-                        <span className={styles.optionLabel}>{option.label}</span>
-                        {option.description && (
-                          <small className={styles.optionDescription}>{option.description}</small>
-                        )}
-                      </span>
-                      {isSelected && <span className={styles.checkMark} aria-hidden="true">✓</span>}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          </BlueScrollArea>
+        {menuMounted && (
+          <div ref={menuHostRef} className={styles.menuHost}>
+            <BlueScrollArea className={styles.menu}>
+              <ul
+                id={listboxId}
+                role="listbox"
+                aria-label={ariaLabel ?? label ?? 'Pilihan status'}
+                className={styles.menuList}
+              >
+                {options.map((option, index) => {
+                  const isSelected = option.value === value;
+                  const isHighlighted = index === highlightedIndex;
+                  return (
+                    <li key={option.value} role="option" aria-selected={isSelected} data-gsap-option>
+                      <button
+                        type="button"
+                        disabled={option.disabled}
+                        className={`${styles.option} ${isSelected ? styles.optionSelected : ''} ${isHighlighted ? styles.optionHighlighted : ''}`.trim()}
+                        onMouseEnter={() => setHighlightedIndex(index)}
+                        onMouseDown={(event) => {
+                          event.preventDefault();
+                          selectOption(option);
+                        }}
+                      >
+                        <span className={styles.optionText}>
+                          <span className={styles.optionLabel}>{option.label}</span>
+                          {option.description && (
+                            <small className={styles.optionDescription}>{option.description}</small>
+                          )}
+                        </span>
+                        {isSelected && <span className={styles.checkMark} aria-hidden="true">✓</span>}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </BlueScrollArea>
+          </div>
         )}
       </div>
     </div>

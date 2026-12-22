@@ -1,0 +1,209 @@
+/* Staff Pengajuan Izin styles (extracted from AppShell.css) */
+
+.staff-leave-table button.staff-action-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 5px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.staff-leave-table button.staff-action-edit-icon:hover:not(:disabled) {
+  background: rgba(250, 176, 5, .16);
+  text-decoration: none;
+}
+
+.staff-leave-table button.staff-action-icon-btn:focus-visible {
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.staff-leave-table th {
+  vertical-align: middle;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--sigma-border-sub);
+  color: var(--sigma-navy);
+  font-size: .68rem;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-align: left;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.staff-leave-reason {
+  line-height: 1.5;
+  max-width: 300px;
+  white-space: normal;
+}
+
+.staff-leave-meta {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 0 28px 22px;
+}
+
+.staff-leave-meta span {
+  display: grid;
+  gap: 5px;
+  padding: 12px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 8px;
+  background: var(--sigma-card-background);
+}
+
+.staff-leave-meta small {
+  color: var(--sigma-text-card);
+  font-size: .68rem;
+}
+
+.staff-leave-meta strong {
+  color: var(--sigma-navy);
+  font-size: .78rem;
+}
+
+.staff-leave-form {
+  grid-template-columns: 1fr !important;
+  padding: 0 28px 28px;
+}
+
+.staff-leave-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  resize: vertical;
+  border: 1px solid rgba(36, 78, 150, .2);
+  border-radius: 7px;
+  background: #fff;
+  color: var(--sigma-navy);
+  padding: 11px;
+  font: inherit;
+  font-size: .82rem;
+}
+
+@media (max-width: 700px) {
+  .staff-leave-meta {
+    grid-template-columns: 1fr;
+  }
+}
+
+.staff-leave-card {
+  min-height: 0;
+  padding: 20px 22px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 14px;
+  background: var(--sigma-card-background);
+}
+
+.staff-leave-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 0;
+}
+
+.staff-leave-toolbar h2 {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-family: Poppins, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.staff-leave-table-wrap {
+  height: auto;
+  max-height: 360px;
+  margin-top: 14px;
+  overflow: auto;
+}
+
+.staff-leave-table {
+  width: 100%;
+  min-width: 900px;
+  border-collapse: collapse;
+  table-layout: auto;
+}
+
+.staff-leave-table td {
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(188, 207, 239, .52);
+  color: var(--sigma-text-card);
+  font-size: .78rem;
+  letter-spacing: .04em;
+  line-height: 1.4;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.staff-leave-table tbody tr:hover td {
+  background: rgba(216, 226, 240, .46);
+}
+
+.staff-leave-table td strong {
+  color: var(--sigma-navy);
+  font-weight: 600;
+}
+
+.staff-leave-status {
+  display: inline-flex;
+  min-width: 82px;
+  justify-content: center;
+  padding: 7px 9px;
+  border-radius: 999px;
+  font-size: .68rem;
+  font-weight: 700;
+}
+
+.staff-leave-status-pending {
+  background: #f5e8c9;
+  color: #76551a;
+}
+
+.staff-leave-status-approved {
+  background: #dcefe4;
+  color: #286848;
+}
+
+.staff-leave-status-rejected {
+  background: #f7dfe2;
+  color: #963844;
+}
+
+.staff-leave-empty {
+  height: 190px;
+  color: var(--sigma-text-card);
+  text-align: center !important;
+}
+
+.staff-leave-empty strong {
+  display: block;
+}
+
+.staff-leave-empty span {
+  display: block;
+  margin-top: 7px;
+  font-size: .74rem;
+}
+
+@media (max-width: 560px) {
+  .staff-leave-card {
+    padding: 16px;
+    border-radius: 12px;
+  }
+
+  .staff-leave-toolbar h2 {
+    font-size: 0.96rem;
+  }
+
+  .staff-leave-table-wrap {
+    margin-inline: 0;
+  }
+}

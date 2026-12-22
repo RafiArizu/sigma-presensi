@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { readPrivatePhoto } from '../../adapters/privatePhotoStorage.js';
 import { StaffDashboardModel } from '../../models/StaffDashboardModel.js';
 import { updateParticipantTodayAttendance } from '../../services/StaffTodayAttendance.service.js';
+import { attachLateDurationLabels } from '../peserta/PesertaAttendance.controller.js';
 
 const participantIdSchema = z.string().regex(/^\d+$/, 'ID peserta tidak valid');
 const photoIdSchema = z.string().regex(/^\d+$/, 'ID foto tidak valid');
@@ -57,7 +58,11 @@ export const staffDashboardStatsController: RequestHandler = async (req, res, ne
   }
 
   try {
-    res.json(await StaffDashboardModel.getStats(String(req.session.userId), targetDate));
+    const stats = await StaffDashboardModel.getStats(String(req.session.userId), targetDate);
+    res.json({
+      ...stats,
+      todayParticipants: stats.todayParticipants.map(attachLateDurationLabels),
+    });
   } catch (error) {
     next(error);
   }

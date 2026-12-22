@@ -8,7 +8,7 @@ import {
   usersInSigmaPresensi as users,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
-import { formatLateDuration } from '../controllers/peserta/PesertaAttendance.controller.js';
+import { formatLateDurationSeconds, resolveLateSeconds } from './AttendancePolicy.service.js';
 import { PesertaPortalModel } from '../models/PesertaPortalModel.js';
 import { StaffDashboardModel } from '../models/StaffDashboardModel.js';
 import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
@@ -129,6 +129,7 @@ export async function listStaffNotifications(staffUserId: number): Promise<Notif
       .select({
         recordId: attendanceRecords.id,
         lateMinutes: attendanceRecords.lateMinutes,
+        lateSeconds: attendanceRecords.lateSeconds,
         lateReason: attendanceRecords.lateReason,
         checkInAt: attendanceRecords.effectiveCheckInAt,
         participantName: peserta.namaLengkap,
@@ -232,7 +233,7 @@ export async function listStaffNotifications(staffUserId: number): Promise<Notif
 
   for (const row of lateTodayRows) {
     const participantName = row.participantName || row.userName;
-    const duration = formatLateDuration(Number(row.lateMinutes ?? 0));
+    const duration = formatLateDurationSeconds(resolveLateSeconds(row.lateSeconds, row.lateMinutes));
     items.push({
       id: `staff:late:${row.recordId}`,
       category: 'presensi',
@@ -352,7 +353,7 @@ export async function listParticipantNotifications(participantUserId: number): P
     });
   } else if (todayState.status === 'Hadir' || todayState.status === 'Hadir (Telat)') {
     const lateNote = todayState.status === 'Hadir (Telat)'
-      ? ` (Telat ${formatLateDuration(todayState.late_minutes)})`
+      ? ` (Telat ${formatLateDurationSeconds(resolveLateSeconds(todayState.late_seconds, todayState.late_minutes))})`
       : '';
     items.push({
       id: `peserta:today-done:${today}:${todayState.status}`,
