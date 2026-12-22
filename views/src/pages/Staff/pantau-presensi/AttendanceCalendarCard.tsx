@@ -1,15 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import gsap from 'gsap';
 import AttendanceCalendarBoard, {
+  CALENDAR_STATUS_STYLE_MAP,
   MonthNavigatorField,
   formatCalendarFullDate,
   formatCalendarMonthTitle,
+  formatCalendarTime,
   getCurrentJakartaMonth,
+  resolveCalendarDisplayStatus,
   type SharedCalendarDayRecord,
   type SharedCalendarSummary,
 } from '../../../components/AttendanceCalendarBoard';
 import EvidencePreviewModal, { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import type { PresensiFeedbackNotice } from '../../../components/PresensiFeedback';
+import { formatLateDurationHms } from '../../../utils/lateDuration';
 import styles from '../../../styles/components-reusable/AttendanceCalendarCard.module.css';
 
 type CalendarParticipantOption = {
@@ -44,13 +49,6 @@ function formatShortDate(value: string): string {
     year: 'numeric',
     timeZone: 'Asia/Jakarta',
   }).format(date);
-}
-
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'P';
-  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
-  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
 type ParticipantComboboxProps = {
@@ -134,8 +132,7 @@ function ParticipantSearchDropdown({
   }
 
   return (
-    <div className={styles.controlField}>
-      <label htmlFor="calendar-participant-search">CARI PESERTA</label>
+    <div className={styles.staffSearchField}>
       <div className={styles.combobox} ref={containerRef}>
         <div className={styles.searchShell}>
           <svg className={styles.searchIcon} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -146,13 +143,14 @@ function ParticipantSearchDropdown({
             id="calendar-participant-search"
             type="text"
             role="combobox"
+            aria-label="Cari peserta"
             aria-expanded={isOpen}
             aria-controls="calendar-participant-listbox"
             aria-autocomplete="list"
             className={styles.searchInput}
             value={searchText}
             disabled={disabled}
-            placeholder={participants.length ? 'Ketik nama peserta...' : 'Belum ada peserta'}
+            placeholder={participants.length ? 'Cari nama peserta...' : 'Belum ada peserta'}
             onFocus={() => {
               if (!participants.length) return;
               setIsOpen(true);
@@ -228,7 +226,7 @@ function ParticipantSearchDropdown({
                               <span className={styles.optionInactiveBadge}>Non Aktif</span>
                             )}
                           </span>
-                          <small>{option.institution_name} · {option.program_type}</small>
+                          <small>{option.program_type} · {option.institution_name}</small>
                         </span>
                         {isSelected && <span className={styles.dropdownCheck} aria-hidden="true">✓</span>}
                       </button>
@@ -241,6 +239,20 @@ function ParticipantSearchDropdown({
         )}
       </div>
     </div>
+  );
+}
+
+function MetricGlyph({ name }: { name: 'check' | 'leave' | 'absent' | 'pending' }) {
+  const paths = {
+    check: 'm5 12 4.2 4.2L19 6.5',
+    leave: 'M7 3.5h10A1.5 1.5 0 0 1 18.5 5v14a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5Zm2.5 5h5m-5 4h5m-5 4h3',
+    absent: 'M12 9v4m0 4h.01M10.3 3.9 2.4 17.5a1.8 1.8 0 0 0 1.55 2.7h16.1a1.8 1.8 0 0 0 1.55-2.7L13.7 3.9a1.95 1.95 0 0 0-3.4 0Z',
+    pending: 'M12 6v6l4 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  };
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={paths[name]} />
+    </svg>
   );
 }
 
@@ -266,6 +278,9 @@ export default function AttendanceCalendarCard({
   const [lateCheckoutSaving, setLateCheckoutSaving] = useState<boolean>(false);
   const [lateCheckoutError, setLateCheckoutError] = useState<string>('');
   const [previewEvidence, setPreviewEvidence] = useState<EvidencePreviewTarget | null>(null);
+
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const previousSelectedDateRef = useRef<string>('');
 
   useEffect(() => {
     if (focusParticipant?.participantId) {
@@ -317,73 +332,106 @@ export default function AttendanceCalendarCard({
     () => Boolean(data?.days.some((item) => item.status === 'Non Aktif')),
     [data],
   );
+  const activeDay = useMemo(
+    () => (data?.days.length ? data.days.find((item) => item.date === selectedDate) ?? data.days[0] ?? null : null),
+    [data, selectedDate],
+  );
+
+  useLayoutEffect(() => {
+    const root = sectionRef.current;
+    if (!root || !selectedDate || !activeDay) return undefined;
+    if (!previousSelectedDateRef.current || previousSelectedDateRef.current === selectedDate) {
+      previousSelectedDateRef.current = selectedDate;
+      return undefined;
+    }
+    previousSelectedDateRef.current = selectedDate;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const detailCard = root.querySelector<HTMLElement>('[data-gsap-detail-card]');
+      const detailItems = root.querySelectorAll<HTMLElement>('[data-gsap-detail-item]');
+      const tl = gsap.timeline({ defaults: { duration: 0.36, ease: 'power3.out', overwrite: 'auto' } });
+      if (detailCard) tl.fromTo(detailCard, { opacity: 0.45, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+      if (detailItems.length > 0) tl.fromTo(detailItems, { opacity: 0, y: 8 }, { opacity: 1, y: 0, stagger: 0.04, clearProps: 'transform,opacity' }, 0.04);
+    }, root);
+
+    return () => ctx.revert();
+  }, [selectedDate, activeDay]);
+
+  const metricItems = [
+    { label: 'Hadir', value: data?.summary.hadir ?? 0, toneClass: styles.staffTonePresent, icon: 'check' as const },
+    { label: 'Izin / sakit', value: data?.summary.izin ?? 0, toneClass: styles.staffToneLeave, icon: 'leave' as const },
+    { label: 'Tidak hadir', value: data?.summary.tidakHadir ?? 0, toneClass: styles.staffToneAbsent, icon: 'absent' as const },
+    { label: 'Belum selesai', value: data?.summary.belumPresensi ?? 0, toneClass: styles.staffTonePending, icon: 'pending' as const },
+  ];
+
+  const activeStatusMeta = activeDay ? CALENDAR_STATUS_STYLE_MAP[activeDay.status] : null;
+  const activeBadgeClass = activeDay?.status === 'Hadir' && activeDay.is_late
+    ? styles.badgeLeave
+    : (activeStatusMeta?.badgeClass || styles.badgeEmpty);
+  const activeStatusLabel = activeDay ? resolveCalendarDisplayStatus(activeDay, activeStatusMeta?.label || activeDay.status) : '';
 
   return (
-    <section className={styles.card} aria-labelledby="attendance-calendar-title">
-      <div className={styles.header}>
-        <div className={styles.titleHeader}>
-          <span className={styles.kicker}>REKAP BULANAN PESERTA</span>
-          <h2 id="attendance-calendar-title" className={styles.title}>
-            Kalender rekap presensi peserta
-          </h2>
-        </div>
+    <section ref={sectionRef} className={styles.staffCalendarLayout} aria-labelledby="attendance-calendar-title">
+      <div className={styles.staffTopBar}>
+        <ParticipantSearchDropdown
+          participants={data?.participants ?? []}
+          selectedId={participantId}
+          selectedName={selectedParticipant?.name ?? ''}
+          disabled={loading && !data}
+          onSelect={(nextId) => {
+            setParticipantId(nextId);
+            onParticipantChange?.(nextId);
+          }}
+        />
 
-        <div className={styles.toolbarRow}>
-          {selectedParticipant && (
-            <div className={styles.participantBanner}>
-              <span className={styles.avatarBadge} aria-hidden="true">
-                {getInitials(selectedParticipant.name)}
-              </span>
-              <div className={styles.participantMeta}>
-                <div className={styles.participantNameRow}>
-                  <strong>{selectedParticipant.name}</strong>
-                  <span
-                    className={`${styles.accountBadge} ${
-                      selectedParticipant.account_status === 'Aktif'
-                        ? styles.accountBadgeActive
-                        : styles.accountBadgeInactive
-                    }`}
-                  >
-                    {selectedParticipant.account_status}
-                  </span>
-                </div>
-                <span>
-                  {selectedParticipant.institution_name} · {selectedParticipant.program_type}
-                  {selectedParticipant.account_status === 'Non Aktif' && selectedParticipant.inactive_reason
-                    ? ` · ${selectedParticipant.inactive_reason}`
-                    : ''}
-                </span>
-              </div>
-            </div>
-          )}
-
-          <div className={styles.controls}>
-            <ParticipantSearchDropdown
-              participants={data?.participants ?? []}
-              selectedId={participantId}
-              selectedName={selectedParticipant?.name ?? ''}
-              disabled={loading && !data}
-              onSelect={(nextId) => {
-                setParticipantId(nextId);
-                onParticipantChange?.(nextId);
-              }}
-            />
-
-            <MonthNavigatorField month={month} disabled={loading} onChange={setMonth} />
+        {selectedParticipant && (
+          <div className={styles.staffParticipantInfo}>
+            <span
+              className={`${styles.accountBadge} ${
+                selectedParticipant.account_status === 'Aktif'
+                  ? styles.accountBadgeActive
+                  : styles.accountBadgeInactive
+              }`}
+            >
+              {selectedParticipant.account_status}
+            </span>
+            <span>
+              {selectedParticipant.program_type} · {selectedParticipant.institution_name}
+              {selectedParticipant.account_status === 'Non Aktif' && selectedParticipant.inactive_reason
+                ? ` · ${selectedParticipant.inactive_reason}`
+                : ''}
+            </span>
           </div>
-        </div>
+        )}
       </div>
+
+      {data && selectedParticipant && (
+        <div className={styles.staffMetricsRow} aria-label="Ringkasan status bulan ini">
+          {metricItems.map((metric) => (
+            <article className={styles.staffMetricCard} key={metric.label}>
+              <span className={`${styles.staffMetricIcon} ${metric.toneClass}`}>
+                <MetricGlyph name={metric.icon} />
+              </span>
+              <div className={styles.staffMetricBody}>
+                <span className={styles.staffMetricLabel}>{metric.label}</span>
+                <strong className={styles.staffMetricValue}>{metric.value}</strong>
+              </div>
+            </article>
+          ))}
+        </div>
+      )}
 
       {loading && (
         <div className={styles.stateBox} role="status">
-          <strong>Memuat kalender presensi...</strong>
+          <strong>Memuat kalender kehadiran...</strong>
           <span>Mengambil catatan kehadiran bulan {formatCalendarMonthTitle(month)}.</span>
         </div>
       )}
 
       {!loading && error && (
         <div className={styles.stateBox} role="alert">
-          <strong>Gagal memuat kalender presensi</strong>
+          <strong>Gagal memuat kalender kehadiran</strong>
           <span>{error}</span>
           <button
             type="button"
@@ -398,117 +446,207 @@ export default function AttendanceCalendarCard({
       {!loading && !error && data && !selectedParticipant && (
         <div className={styles.stateBox}>
           <strong>Belum ada peserta dalam penempatan</strong>
-          <span>Tambahkan peserta pada menu Peserta dan Penempatan untuk melihat rekap kalender bulanan.</span>
+          <span>Tambahkan peserta pada menu Peserta dan Penempatan untuk melihat kalender bulanan.</span>
         </div>
       )}
 
       {!loading && !error && data && selectedParticipant && (
-        <AttendanceCalendarBoard
-          month={data.month}
-          today={data.today}
-          days={data.days}
-          summary={data.summary}
-          selectedDate={selectedDate}
-          onSelectDate={setSelectedDate}
-          inactiveNotice={(selectedParticipant.account_status === 'Non Aktif' || hasInactiveDaysInMonth) ? (
-            <aside className={styles.inactiveNotice} role="note">
-              <span className={styles.inactiveNoticeMark} aria-hidden="true">i</span>
-              <p>
-                {selectedParticipant.account_status === 'Non Aktif' ? (
-                  <>
-                    Status akun peserta <strong>Non Aktif</strong>
-                    {selectedParticipant.inactive_reason ? ` (${selectedParticipant.inactive_reason})` : ''}
-                    {selectedParticipant.inactive_since ? ` sejak ${formatShortDate(selectedParticipant.inactive_since)}` : ''}. History presensi berhenti saat status Non Aktif dan hari yang terlewat tidak terhitung Tidak Hadir.
-                  </>
-                ) : (
-                  <>
-                    Terdapat hari berstatus <strong>Non Aktif</strong> pada bulan ini saat akun peserta dinonaktifkan. Hari yang terlewat tidak terhitung Tidak Hadir.
-                  </>
-                )}
-              </p>
-            </aside>
-          ) : undefined}
-          renderExtraDetailItems={(activeDay) => (
-            <>
-              {(activeDay.check_in_at || activeDay.check_out_at || activeDay.check_in_photo_id || activeDay.check_out_photo_id) && (
-                <div className={styles.detailItem}>
-                  <span>Bukti Foto Presensi</span>
-                  <AttendanceEvidenceCards
-                    checkInPhotoId={activeDay.check_in_photo_id}
-                    checkOutPhotoId={activeDay.check_out_photo_id}
-                    checkInAt={activeDay.check_in_at}
-                    checkOutAt={activeDay.check_out_at}
-                    checkInByStaff={activeDay.check_in_by_staff}
-                    checkOutByStaff={activeDay.check_out_by_staff}
-                    participantName={selectedParticipant.name}
-                    dateLabel={formatCalendarFullDate(activeDay.date)}
-                    compact
-                    onSelect={setPreviewEvidence}
-                  />
+        <div className={styles.staffWorkspaceGrid}>
+          <article className={styles.staffPanelCard}>
+            <div className={styles.staffMainHeader}>
+              <h2 id="attendance-calendar-title" className={styles.staffCardTitle}>
+                Kalender Kehadiran
+              </h2>
+            </div>
+
+            <div className={styles.staffCalendarToolbar}>
+              <span className={styles.staffCalendarHint}>Klik tanggal untuk melihat detail</span>
+              <div className={styles.staffMonthControl}>
+                <MonthNavigatorField month={month} disabled={loading} showLabel={false} comfortable onChange={setMonth} />
+              </div>
+            </div>
+
+            <AttendanceCalendarBoard
+              month={data.month}
+              today={data.today}
+              days={data.days}
+              summary={data.summary}
+              selectedDate={selectedDate}
+              onSelectDate={setSelectedDate}
+              showOverview={false}
+              showDetailBar={false}
+              variant="clean"
+              inactiveNotice={(selectedParticipant.account_status === 'Non Aktif' || hasInactiveDaysInMonth) ? (
+                <aside className={styles.inactiveNotice} role="note">
+                  <span className={styles.inactiveNoticeMark} aria-hidden="true">i</span>
+                  <p>
+                    {selectedParticipant.account_status === 'Non Aktif' ? (
+                      <>
+                        Status akun peserta <strong>Non Aktif</strong>
+                        {selectedParticipant.inactive_reason ? ` (${selectedParticipant.inactive_reason})` : ''}
+                        {selectedParticipant.inactive_since ? ` sejak ${formatShortDate(selectedParticipant.inactive_since)}` : ''}. Riwayat presensi berhenti saat status Non Aktif dan hari yang terlewat tidak terhitung Tidak Hadir.
+                      </>
+                    ) : (
+                      <>
+                        Terdapat hari berstatus <strong>Non Aktif</strong> pada bulan ini saat akun peserta dinonaktifkan. Hari yang terlewat tidak terhitung Tidak Hadir.
+                      </>
+                    )}
+                  </p>
+                </aside>
+              ) : undefined}
+            />
+          </article>
+
+          {activeDay && (
+            <article className={styles.staffPanelCard} aria-live="polite" aria-label="Detail tanggal terpilih" data-gsap-detail-card>
+              <div className={styles.staffSideHeader}>
+                <h2 className={styles.staffCardTitle}>Detail Tanggal</h2>
+                <span className={`${styles.statusPill} ${activeBadgeClass}`}>
+                  {activeStatusLabel}
+                </span>
+              </div>
+
+              <div className={styles.staffDetailDateRow} data-gsap-detail-item>
+                <span className={styles.staffDetailDayBadge} aria-hidden="true">{activeDay.day}</span>
+                <div className={styles.staffDetailDateMeta}>
+                  <strong>{formatCalendarFullDate(activeDay.date)}</strong>
+                  {activeDay.date === data.today && <span>Hari ini</span>}
                 </div>
-              )}
-              {activeDay.can_late_checkout && (
-                <div className={styles.detailItem}>
-                  <span>Pulang Susulan H+1</span>
-                  <div className={styles.lateCheckoutRow}>
-                    <select
-                      aria-label="Lokasi absen pulang susulan H+1"
-                      value={lateCheckoutLocation}
-                      disabled={lateCheckoutSaving}
-                      onChange={(event) => {
-                        setLateCheckoutError('');
-                        setLateCheckoutLocation(event.target.value as 'in_office' | 'outside_office');
-                      }}
-                    >
-                      <option value="in_office">Di Kantor</option>
-                      <option value="outside_office">Di Luar Kantor</option>
-                    </select>
-                    <button
-                      type="button"
-                      className={styles.lateCheckoutButton}
-                      disabled={lateCheckoutSaving}
-                      onClick={async () => {
-                        setLateCheckoutSaving(true);
-                        setLateCheckoutError('');
-                        try {
-                          const response = await fetch(`/api/staff/attendance-today/${selectedParticipant.participant_user_id}`, {
-                            method: 'PUT',
-                            credentials: 'include',
-                            headers: { 'Content-Type': 'application/json' },
-                            body: JSON.stringify({
-                              attendanceMode: 'check_out',
-                              workDate: activeDay.date,
-                              checkoutLocation: lateCheckoutLocation,
-                            }),
-                          });
-                          const body = await response.json().catch(() => ({})) as { message?: string };
-                          if (!response.ok) {
-                            throw new Error(typeof body.message === 'string' ? body.message : 'Gagal menyimpan presensi pulang H+1');
-                          }
-                          setReloadTick((tick) => tick + 1);
-                          onAttendanceUpdated?.({
-                            title: 'Presensi Berhasil',
-                            kicker: 'PULANG SUSULAN H+1',
-                            message: `Presensi pulang H+1 untuk ${selectedParticipant.name} (${formatCalendarFullDate(activeDay.date)}) telah dicatat.`,
-                            detail: lateCheckoutLocation === 'outside_office' ? 'Di Luar Kantor' : 'Di Kantor',
-                          });
-                        } catch (reason) {
-                          setLateCheckoutError(reason instanceof Error ? reason.message : 'Gagal menyimpan presensi pulang H+1');
-                        } finally {
-                          setLateCheckoutSaving(false);
-                        }
-                      }}
-                    >
-                      {lateCheckoutSaving ? 'Menyimpan...' : 'Catat Pulang H+1'}
-                    </button>
+              </div>
+
+              <dl className={styles.staffDetailGrid}>
+                <div className={styles.staffDetailCell} data-gsap-detail-item>
+                  <dt>Jam masuk</dt>
+                  <dd>{activeDay.check_in_at ? `${formatCalendarTime(activeDay.check_in_at)} WIB` : '-'}</dd>
+                </div>
+                <div className={styles.staffDetailCell} data-gsap-detail-item>
+                  <dt>Jam pulang</dt>
+                  <dd>{activeDay.check_out_at ? `${formatCalendarTime(activeDay.check_out_at)} WIB` : '-'}</dd>
+                </div>
+                {activeDay.is_late && (
+                  <div className={`${styles.staffDetailCell} ${styles.staffDetailCellFull}`} data-gsap-detail-item>
+                    <dt>Keterlambatan ({activeDay.late_duration_compact_label ?? formatLateDurationHms(activeDay.late_seconds, activeDay.late_minutes)})</dt>
+                    <dd>{activeDay.late_reason || '-'}</dd>
                   </div>
-                  {lateCheckoutError && <small className={styles.lateCheckoutError}>{lateCheckoutError}</small>}
-                </div>
-              )}
-            </>
+                )}
+                {activeDay.checkout_outside_radius && (
+                  <div className={`${styles.staffDetailCell} ${styles.staffDetailCellFull}`} data-gsap-detail-item>
+                    <dt>Lokasi pulang</dt>
+                    <dd>Di luar area kantor</dd>
+                  </div>
+                )}
+                {activeDay.attendance_note && (
+                  <div className={`${styles.staffDetailCell} ${styles.staffDetailCellFull}`} data-gsap-detail-item>
+                    <dt>Keterangan presensi</dt>
+                    <dd>{activeDay.attendance_note}</dd>
+                  </div>
+                )}
+                {activeDay.leave_type && (
+                  <div className={`${styles.staffDetailCell} ${styles.staffDetailCellFull}`} data-gsap-detail-item>
+                    <dt>Keterangan izin</dt>
+                    <dd>
+                      {activeDay.leave_type}
+                      {activeDay.leave_reason ? ` — ${activeDay.leave_reason}` : ''}
+                    </dd>
+                  </div>
+                )}
+                {activeDay.status === 'Non Aktif' && (
+                  <div className={`${styles.staffDetailCell} ${styles.staffDetailCellFull}`} data-gsap-detail-item>
+                    <dt>Keterangan</dt>
+                    <dd>Akun Non Aktif (tidak terhitung Tidak Hadir)</dd>
+                  </div>
+                )}
+                {activeDay.status === 'Libur' && (
+                  <div className={`${styles.staffDetailCell} ${styles.staffDetailCellFull}`} data-gsap-detail-item>
+                    <dt>Keterangan</dt>
+                    <dd>Hari libur sesuai jadwal shift aktif</dd>
+                  </div>
+                )}
+                {(activeDay.check_in_at || activeDay.check_out_at || activeDay.check_in_photo_id || activeDay.check_out_photo_id) && (
+                  <div className={`${styles.staffDetailCell} ${styles.staffDetailCellFull}`} data-gsap-detail-item>
+                    <dt>Bukti foto</dt>
+                    <dd>
+                      <AttendanceEvidenceCards
+                        checkInPhotoId={activeDay.check_in_photo_id}
+                        checkOutPhotoId={activeDay.check_out_photo_id}
+                        checkInAt={activeDay.check_in_at}
+                        checkOutAt={activeDay.check_out_at}
+                        checkInByStaff={activeDay.check_in_by_staff}
+                        checkOutByStaff={activeDay.check_out_by_staff}
+                        participantName={selectedParticipant.name}
+                        dateLabel={formatCalendarFullDate(activeDay.date)}
+                        compact
+                        onSelect={setPreviewEvidence}
+                      />
+                    </dd>
+                  </div>
+                )}
+                {activeDay.can_late_checkout && (
+                  <div className={`${styles.staffDetailCell} ${styles.staffDetailCellFull}`} data-gsap-detail-item>
+                    <dt>Pulang susulan H+1</dt>
+                    <dd>
+                      <div className={styles.lateCheckoutRow}>
+                        <select
+                          aria-label="Lokasi absen pulang susulan H+1"
+                          value={lateCheckoutLocation}
+                          disabled={lateCheckoutSaving}
+                          onChange={(event) => {
+                            setLateCheckoutError('');
+                            setLateCheckoutLocation(event.target.value as 'in_office' | 'outside_office');
+                          }}
+                        >
+                          <option value="in_office">Di Kantor</option>
+                          <option value="outside_office">Di Luar Kantor</option>
+                        </select>
+                        <button
+                          type="button"
+                          className={styles.lateCheckoutButton}
+                          disabled={lateCheckoutSaving}
+                          onClick={async () => {
+                            setLateCheckoutSaving(true);
+                            setLateCheckoutError('');
+                            try {
+                              const response = await fetch(`/api/staff/attendance-today/${selectedParticipant.participant_user_id}`, {
+                                method: 'PUT',
+                                credentials: 'include',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  attendanceMode: 'check_out',
+                                  workDate: activeDay.date,
+                                  checkoutLocation: lateCheckoutLocation,
+                                }),
+                              });
+                              const body = await response.json().catch(() => ({})) as { message?: string };
+                              if (!response.ok) {
+                                throw new Error(typeof body.message === 'string' ? body.message : 'Gagal menyimpan presensi pulang H+1');
+                              }
+                              setReloadTick((tick) => tick + 1);
+                              onAttendanceUpdated?.({
+                                title: 'Presensi Berhasil',
+                                kicker: 'PULANG SUSULAN H+1',
+                                message: `Presensi pulang H+1 untuk ${selectedParticipant.name} (${formatCalendarFullDate(activeDay.date)}) telah dicatat.`,
+                                detail: lateCheckoutLocation === 'outside_office' ? 'Di Luar Kantor' : 'Di Kantor',
+                              });
+                            } catch (reason) {
+                              setLateCheckoutError(reason instanceof Error ? reason.message : 'Gagal menyimpan presensi pulang H+1');
+                            } finally {
+                              setLateCheckoutSaving(false);
+                            }
+                          }}
+                        >
+                          {lateCheckoutSaving ? 'Menyimpan...' : 'Catat Pulang H+1'}
+                        </button>
+                      </div>
+                      {lateCheckoutError && <small className={styles.lateCheckoutError}>{lateCheckoutError}</small>}
+                    </dd>
+                  </div>
+                )}
+              </dl>
+            </article>
           )}
-        />
+        </div>
       )}
+
       <EvidencePreviewModal target={previewEvidence} onClose={() => setPreviewEvidence(null)} />
     </section>
   );

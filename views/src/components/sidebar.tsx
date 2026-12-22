@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type CSSProperties, type PointerEvent } from 'react';
 import gsap from 'gsap';
 import folderIcon from '../assets/icons/folder-sidebar.svg';
 import homeIcon from '../assets/icons/home-sidebar.svg';
@@ -62,6 +62,7 @@ type DesktopIndicatorSnapshot = {
 };
 
 type MobileIndicatorSnapshot = {
+  role: UserRole;
   x: number;
   y: number;
   width: number;
@@ -113,6 +114,10 @@ function MobileBottomNavIcon({ name }: { name: IconName }) {
     Dashboard: 'M4 10.5 12 4l8 6.5v8.25a1.25 1.25 0 0 1-1.25 1.25h-4.5v-5h-4.5v5h-4.5A1.25 1.25 0 0 1 4 18.75V10.5Z',
     clock: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Zm0 4v5l3.5 2',
     pesertaPresensi: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Zm0 4v5l3.5 2',
+    staffPantau: 'M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18Zm0 4v5l3.5 2',
+    staffPeserta: 'M15.5 19.5v-1.25A3.25 3.25 0 0 0 12.25 15H6.75a3.25 3.25 0 0 0-3.25 3.25v1.25M9.5 11.5a3.25 3.25 0 1 0 0-6.5 3.25 3.25 0 0 0 0 6.5ZM16 5.25a3.25 3.25 0 0 1 0 6.32M16.75 15a3.25 3.25 0 0 1 3.75 3.25v1.25',
+    staffJadwal: 'M8 2.75V5.5M15 2.75V5.5M4.5 9.25h15M6.25 4.25h11.5A2.25 2.25 0 0 1 20 6.5v11.75a2.25 2.25 0 0 1-2.25 2.25H6.25A2.25 2.25 0 0 1 4 18.25V6.5a2.25 2.25 0 0 1 2.25-2.25Zm3 9.25h5',
+    staffPenilaian: 'M9 4.5h6M9.5 3h5a1 1 0 0 1 1 1v1.5h-7V4a1 1 0 0 1 1-1ZM6 5.5h12A1.5 1.5 0 0 1 19.5 7v12A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V7A1.5 1.5 0 0 1 6 5.5Zm3 7 2 2 4-4',
     request: 'M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v14A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5Zm3 4h6m-6 4h6m-6 4h3',
     staffPengajuan: 'M6 3.5h12a1.5 1.5 0 0 1 1.5 1.5v14A1.5 1.5 0 0 1 18 20.5H6A1.5 1.5 0 0 1 4.5 19V5A1.5 1.5 0 0 1 6 3.5Zm3 4h6m-6 4h6m-6 4h3',
   };
@@ -197,11 +202,11 @@ const navigationByRole: Record<UserRole, NavigationItem[]> = {
     { label: 'Jadwal', href: '/peserta/jadwal', icon: 'pesertaJadwal' },
   ],
   staff_presensi: [
-    { label: 'Dashboard', href: '/staff/dashboard', icon: 'Dashboard' },
-    { label: 'Pantau Presensi', href: '/staff/pantau-presensi', icon: 'staffPantau', aliases: ['/staff/izin-kehadiran'] },
-    { label: 'Peserta dan Penempatan', href: '/staff/peserta', icon: 'staffPeserta', aliases: ['/staff/institut-pendidikan'] },
-    { label: 'Jadwal dan Lokasi', href: '/staff/jadwal-lokasi', icon: 'staffJadwal' },
-    { label: 'Penilaian Peserta', href: '/staff/penilaian', icon: 'staffPenilaian' },
+    { label: 'Dashboard', mobileLabel: 'Dashboard', href: '/staff/dashboard', icon: 'Dashboard' },
+    { label: 'Pantau Presensi', mobileLabel: 'Pantau', href: '/staff/pantau-presensi', icon: 'staffPantau', aliases: ['/staff/izin-kehadiran'] },
+    { label: 'Peserta dan Penempatan', mobileLabel: 'Peserta', href: '/staff/peserta', icon: 'staffPeserta', aliases: ['/staff/institut-pendidikan'] },
+    { label: 'Jadwal dan Lokasi', mobileLabel: 'Jadwal', href: '/staff/jadwal-lokasi', icon: 'staffJadwal' },
+    { label: 'Penilaian Peserta', mobileLabel: 'Penilaian', href: '/staff/penilaian', icon: 'staffPenilaian' },
   ],
 };
 
@@ -230,7 +235,7 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
     (candidate) => currentPath === candidate || currentPath.startsWith(`${candidate}/`),
   );
   const linkClass = (active: boolean) => `${styles.navLink} ${active ? styles.navLinkActive : ''}`;
-  const mobileHiddenClass = role === 'peserta' ? styles.hideOnMobile : '';
+  const mobileHiddenClass = styles.hideOnMobile;
 
   // 1. Desktop active curved pill right-to-left reveal + one-time calm entrance per role session
   useLayoutEffect(() => {
@@ -370,63 +375,29 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
     };
   }, [currentPath, role]);
 
-  // 2. Mobile drawer smooth open/close (staff_presensi <= 800px)
+  // 2. Mobile drawer is replaced by floating bottom navigation for both active roles.
   useEffect(() => {
     const asideEl = sidebarRef.current;
     const backdropEl = backdropRef.current;
-    if (!asideEl || !backdropEl || role === 'peserta') return;
+    if (!asideEl || !backdropEl) return;
     if (!isMobileViewport()) {
       gsap.set(asideEl, { clearProps: 'xPercent,transform' });
       gsap.set(backdropEl, { clearProps: 'opacity,visibility' });
       drawerInitializedRef.current = false;
       return;
     }
-
-    const reduced = prefersReducedMotion();
     if (!drawerInitializedRef.current) {
       drawerInitializedRef.current = true;
-      gsap.set(asideEl, { xPercent: isOpen ? 0 : -105 });
-      gsap.set(backdropEl, { autoAlpha: isOpen ? 1 : 0 });
-      return;
-    }
-
-    if (reduced) {
-      gsap.set(asideEl, { xPercent: isOpen ? 0 : -105 });
-      gsap.set(backdropEl, { autoAlpha: isOpen ? 1 : 0 });
-      return;
-    }
-
-    if (isOpen) {
-      gsap.to(backdropEl, { autoAlpha: 1, duration: 0.22, ease: 'power2.out', overwrite: 'auto' });
-      gsap.to(asideEl, { xPercent: 0, duration: 0.28, ease: 'power3.out', overwrite: 'auto' });
-      const items = asideEl.querySelectorAll<HTMLElement>('[data-sidebar-item]');
-      if (items.length > 0) {
-        gsap.fromTo(
-          items,
-          { opacity: 0, x: -12 },
-          {
-            opacity: 1,
-            x: 0,
-            duration: 0.22,
-            stagger: 0.025,
-            delay: 0.06,
-            ease: 'power2.out',
-            overwrite: 'auto',
-            clearProps: 'transform,opacity',
-          },
-        );
-      }
-    } else {
-      gsap.to(asideEl, { xPercent: -105, duration: 0.2, ease: 'power2.in', overwrite: 'auto' });
-      gsap.to(backdropEl, { autoAlpha: 0, duration: 0.18, ease: 'power2.in', overwrite: 'auto' });
+      gsap.set(asideEl, { xPercent: -105 });
+      gsap.set(backdropEl, { autoAlpha: 0 });
     }
   }, [isOpen, role]);
 
-  // 3. Mobile floating bottom navigation active pill glide (peserta <= 800px)
+  // 3. Mobile floating bottom navigation active pill glide (peserta & staff_presensi <= 800px)
   useLayoutEffect(() => {
     const navEl = mobileNavRef.current;
     const pillEl = mobilePillRef.current;
-    if (!navEl || !pillEl || role !== 'peserta' || hideMobileBottomNav) return undefined;
+    if (!navEl || !pillEl || hideMobileBottomNav) return undefined;
 
     const reduced = prefersReducedMotion();
     let rafId = 0;
@@ -446,6 +417,7 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
         if (navRect.width === 0 || activeRect.width === 0) return;
 
         const nextMetric: MobileIndicatorSnapshot = {
+          role,
           x: Math.round(activeRect.left - navRect.left),
           y: Math.round(activeRect.top - navRect.top),
           width: Math.round(activeRect.width),
@@ -453,7 +425,7 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
         };
         const prev = previousMobileIndicator;
 
-        if (animate && !reduced && prev && Math.abs(prev.x - nextMetric.x) > 1) {
+        if (animate && !reduced && prev && prev.role === role && Math.abs(prev.x - nextMetric.x) > 1) {
           gsap.fromTo(
             pillEl,
             { x: prev.x, y: prev.y, width: prev.width, height: prev.height, autoAlpha: 1 },
@@ -637,8 +609,14 @@ export default function Sidebar({ currentPath, isOpen, onClose, role, hideMobile
           </button>
         </div>
       </aside>
-      {role === 'peserta' && !hideMobileBottomNav && (
-        <nav ref={mobileNavRef} className={styles.mobileBottomNav} aria-label="Navigasi cepat peserta">
+      {!hideMobileBottomNav && (
+        <nav
+          ref={mobileNavRef}
+          className={styles.mobileBottomNav}
+          data-nav-count={navigationItems.length}
+          style={{ '--mobile-nav-count': navigationItems.length } as CSSProperties}
+          aria-label={`Navigasi cepat ${roleLabel.toLowerCase()}`}
+        >
           <div ref={mobilePillRef} className={styles.mobileActivePill} aria-hidden="true" />
           {navigationItems.map((item) => {
             const candidates = [item.href, ...(item.aliases ?? [])];

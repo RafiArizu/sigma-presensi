@@ -24,106 +24,23 @@
   outline-offset: 2px;
 }
 
-.staff-leave-card {
-  min-height: 430px;
-  padding: 26px 28px;
-  border: 1px solid var(--sigma-border-sub);
-  border-radius: 12px;
-  background: var(--sigma-card-background);
-}
-
-.staff-leave-toolbar {
-  display: flex;
-  align-items: end;
-  justify-content: space-between;
-  gap: 20px;
-  margin-bottom: 22px;
-}
-
-.staff-leave-toolbar h2 {
-  margin: 6px 0 0;
-  color: var(--sigma-navy);
-  letter-spacing: .05em;
-}
-
-.staff-leave-table-wrap {
-  overflow-x: auto;
-}
-
-.staff-leave-table {
-  width: 100%;
-  min-width: 900px;
-  border-collapse: collapse;
-}
-
-.staff-leave-table th,
-.staff-leave-table td {
-  padding: 14px 13px;
-  border-bottom: 1px solid rgba(36, 78, 150, .12);
-  color: var(--sigma-text-card);
-  font-size: .76rem;
-  letter-spacing: .04em;
-  text-align: left;
-  vertical-align: middle;
-}
-
 .staff-leave-table th {
+  vertical-align: middle;
+  padding: 11px 18px;
+  border-bottom: 1px solid var(--sigma-border-sub);
   color: var(--sigma-navy);
   font-size: .68rem;
   font-weight: 800;
+  letter-spacing: .06em;
+  text-align: left;
   text-transform: uppercase;
   white-space: nowrap;
 }
 
-.staff-leave-table td strong {
-  color: var(--sigma-navy);
-}
-
 .staff-leave-reason {
+  line-height: 1.5;
   max-width: 300px;
   white-space: normal;
-  line-height: 1.5;
-}
-
-.staff-leave-status {
-  display: inline-flex;
-  min-width: 82px;
-  justify-content: center;
-  padding: 7px 9px;
-  border-radius: 7px;
-  font-size: .68rem;
-  font-weight: 800;
-}
-
-.staff-leave-status-pending {
-  background: #fff2d9;
-  color: #8a641e;
-}
-
-.staff-leave-status-approved {
-  background: #e0f3e8;
-  color: #2f7659;
-}
-
-.staff-leave-status-rejected {
-  background: #ffe4e6;
-  color: #a33e49;
-}
-
-.staff-leave-empty {
-  height: 190px;
-  color: var(--sigma-text-card);
-  text-align: center !important;
-}
-
-.staff-leave-empty strong,
-.staff-leave-empty span {
-  display: block;
-}
-
-.staff-leave-empty span {
-  margin-top: 7px;
-  font-size: .74rem;
 }
 
 .staff-leave-meta {
@@ -171,19 +88,15 @@
 }
 
 @media (max-width: 700px) {
-.staff-leave-toolbar {
-    align-items: stretch;
+  .staff-leave-toolbar {
     flex-direction: column;
   }
 
-.staff-leave-meta {
+  .staff-leave-meta {
     grid-template-columns: 1fr;
   }
-
-.staff-leave-card {
-    padding: 22px 18px;
-  }
 }
+
 .staff-leave-card {
   min-height: 430px;
   padding: 26px 28px 20px;
@@ -222,18 +135,6 @@
   table-layout: auto;
 }
 
-.staff-leave-table th {
-  padding: 11px 18px;
-  border-bottom: 1px solid var(--sigma-border-sub);
-  color: var(--sigma-navy);
-  font-size: .68rem;
-  font-weight: 800;
-  letter-spacing: .06em;
-  text-align: left;
-  text-transform: uppercase;
-  white-space: nowrap;
-}
-
 .staff-leave-table td {
   padding: 14px 18px;
   border-bottom: 1px solid rgba(188, 207, 239, .52);
@@ -252,11 +153,6 @@
 .staff-leave-table td strong {
   color: var(--sigma-navy);
   font-weight: 600;
-}
-
-.staff-leave-reason {
-  max-width: 300px;
-  white-space: normal;
 }
 
 .staff-leave-status {
@@ -290,29 +186,29 @@
   text-align: center !important;
 }
 
-.staff-leave-empty strong,
-.staff-leave-empty span {
+.staff-leave-empty strong {
   display: block;
 }
 
 .staff-leave-empty span {
+  display: block;
   margin-top: 7px;
   font-size: .74rem;
 }
 
 @media (max-width: 900px) {
-.staff-leave-toolbar {
+  .staff-leave-toolbar {
     align-items: stretch;
     flex-direction: column;
   }
 }
 
 @media (max-width: 560px) {
-.staff-leave-card {
+  .staff-leave-card {
     padding: 22px 18px;
   }
 
-.staff-leave-table-wrap {
+  .staff-leave-table-wrap {
     margin-inline: -2px;
   }
 }

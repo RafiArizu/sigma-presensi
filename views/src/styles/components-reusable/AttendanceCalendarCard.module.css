@@ -610,6 +610,10 @@
   gap: 10px;
 }
 
+.overviewGridNoPeriod {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
 .monthBadgeCard {
   display: flex;
   flex-direction: column;
@@ -1650,5 +1654,415 @@
   .cleanDayCell,
   .toggleGlyph {
     transition: none;
+  }
+}
+
+/* Home Peserta–matched workspace layout for Staff Pantau Presensi */
+.staffCalendarLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.staffTopBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 4px 0 6px;
+  min-width: 0;
+}
+
+.staffParticipantInfo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  min-width: 0;
+  color: var(--sigma-text-card);
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.staffMetricsRow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 16px;
+  min-width: 0;
+}
+
+.staffMetricCard {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  min-height: 88px;
+  padding: 16px;
+  border: 1px solid #d6e2f2;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.staffMetricIcon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 12px;
+}
+
+.staffMetricIcon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.staffMetricBody {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.staffMetricLabel {
+  display: block;
+  color: var(--sigma-text-card);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+}
+
+.staffMetricValue {
+  display: block;
+  color: var(--sigma-navy);
+  font-size: 1.45rem;
+  font-weight: 700;
+  line-height: 1.15;
+  font-variant-numeric: tabular-nums;
+}
+
+.staffTonePresent {
+  background: #e4f3ef;
+  color: #147d73;
+}
+
+.staffToneLeave {
+  background: #f0eaf7;
+  color: #7556a4;
+}
+
+.staffToneAbsent {
+  background: #fbecef;
+  color: #b54755;
+}
+
+.staffTonePending {
+  background: #e7eefa;
+  color: var(--sigma-navy);
+}
+
+.staffWorkspaceGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(300px, 1fr);
+  gap: 16px;
+  align-items: start;
+  min-width: 0;
+}
+
+.staffPanelCard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+  padding: 24px;
+  border: 1px solid var(--sigma-border-sub);
+  border-radius: 14px;
+  background: var(--sigma-card-background);
+}
+
+.staffMainHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  min-width: 0;
+}
+
+.staffCardTitle {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+}
+
+.staffCalendarToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  min-width: 0;
+}
+
+.staffCalendarHint {
+  color: #536074;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+
+.staffMonthControl {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.staffSideHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  min-width: 0;
+}
+
+.staffDetailDateRow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid #d6e2f2;
+}
+
+.staffDetailDayBadge {
+  display: inline-grid;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--sigma-navy);
+  color: #ffffff;
+  font-size: 0.95rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.staffDetailDateMeta {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.staffDetailDateMeta strong {
+  color: var(--sigma-navy);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.staffDetailDateMeta span {
+  color: #4b5c78;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.staffDetailGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+}
+
+.staffDetailCell {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #ffffff;
+}
+
+.staffDetailCellFull {
+  grid-column: 1 / -1;
+}
+
+.staffDetailCell dt {
+  color: #4b5c78;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.staffDetailCell dd {
+  margin: 0;
+  color: var(--sigma-navy);
+  font-size: 0.82rem;
+  font-weight: 600;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.staffSearchField {
+  min-width: 0;
+}
+
+.staffSearchField .combobox {
+  width: 280px;
+  max-width: 100%;
+}
+
+.staffSearchField .searchShell {
+  min-height: 46px;
+  padding: 0 10px 0 14px;
+  border: 1px solid #d6e2f2;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(36, 78, 150, 0.06);
+}
+
+.staffSearchField .searchShell:focus-within {
+  border-color: var(--sigma-navy);
+  background: #ffffff;
+  outline: 2px solid var(--sigma-navy);
+  outline-offset: 2px;
+}
+
+.staffSearchField .searchIcon {
+  color: var(--sigma-navy);
+  opacity: 0.9;
+}
+
+.staffSearchField .searchInput {
+  color: var(--sigma-navy);
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.staffSearchField .searchInput::placeholder {
+  color: #5b6b84;
+  font-weight: 500;
+}
+
+.staffSearchField .dropdownMenu {
+  border: 1px solid #d6e2f2;
+  border-radius: 12px;
+  background: #ffffff;
+  box-shadow: 0 14px 32px rgba(36, 78, 150, 0.16);
+}
+
+.staffSearchField .dropdownOption {
+  color: var(--sigma-navy);
+}
+
+.staffSearchField .dropdownOptionSelected {
+  background: #e7eefa;
+}
+
+@media (max-width: 980px) {
+  .staffWorkspaceGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .staffMetricsRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+@media (max-width: 560px) {
+  .staffCalendarLayout {
+    gap: 12px;
+  }
+
+  .staffTopBar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 4px 0 8px;
+  }
+
+  .staffParticipantInfo {
+    padding: 0 2px;
+    line-height: 1.4;
+  }
+
+  .staffSearchField,
+  .staffSearchField .combobox {
+    width: 100%;
+  }
+
+  .staffMetricsRow {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .staffMetricCard {
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    min-height: 92px;
+    padding: 12px;
+    border-radius: 12px;
+  }
+
+  .staffMetricIcon {
+    width: 34px;
+    height: 34px;
+    flex-basis: 34px;
+    border-radius: 10px;
+  }
+
+  .staffMetricIcon svg {
+    width: 18px;
+    height: 18px;
+  }
+
+  .staffMetricLabel {
+    font-size: 0.68rem;
+  }
+
+  .staffMetricValue {
+    font-size: 1.25rem;
+  }
+
+  .staffPanelCard {
+    gap: 12px;
+    padding: 16px;
+    border-radius: 12px;
+  }
+
+  .staffCardTitle {
+    font-size: 0.96rem;
+  }
+
+  .staffCalendarToolbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .staffCalendarHint {
+    font-size: 0.72rem;
+  }
+
+  .staffMonthControl {
+    width: 100%;
+  }
+
+  .staffDetailGrid {
+    gap: 10px;
+  }
+
+  .staffDetailCell {
+    padding: 10px 12px;
   }
 }

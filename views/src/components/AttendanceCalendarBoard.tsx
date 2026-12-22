@@ -444,6 +444,7 @@ export default function AttendanceCalendarBoard({
   inactiveNotice,
   renderExtraDetailItems,
   showOverview = true,
+  showPeriodBadge = true,
   showDetailBar = true,
   variant = 'default',
 }: {
@@ -456,6 +457,7 @@ export default function AttendanceCalendarBoard({
   inactiveNotice?: ReactNode;
   renderExtraDetailItems?: (activeDay: SharedCalendarDayRecord) => ReactNode;
   showOverview?: boolean;
+  showPeriodBadge?: boolean;
   showDetailBar?: boolean;
   variant?: 'default' | 'clean';
 }) {
@@ -479,11 +481,16 @@ export default function AttendanceCalendarBoard({
   return (
     <>
       {showOverview && (
-        <div className={styles.overviewGrid} aria-label="Ringkasan status bulan ini">
-          <div className={styles.monthBadgeCard}>
-            <span>Periode</span>
-            <strong>{formatCalendarMonthTitle(month)}</strong>
-          </div>
+        <div
+          className={`${styles.overviewGrid} ${!showPeriodBadge ? styles.overviewGridNoPeriod : ''}`}
+          aria-label="Ringkasan status bulan ini"
+        >
+          {showPeriodBadge && (
+            <div className={styles.monthBadgeCard}>
+              <span>Periode</span>
+              <strong>{formatCalendarMonthTitle(month)}</strong>
+            </div>
+          )}
           {statItems.map((item) => (
             <div className={styles.statTile} key={item.label}>
               <span className={styles.statLabelGroup}>

@@ -1,87 +1,25 @@
 /* Reusable floating modals (extracted from AppShell.css) */
 
-.user-form label {
-  display: grid;
-  gap: 7px;
-  color: #58635d;
-  font-size: .72rem;
-  font-weight: 800;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-}
-
 .user-form input,
 .user-form select {
-  width: 100%;
-  border: 1px solid #cfc5b5;
-  border-radius: 0;
-  background: #f5f1e8;
-  color: #17251f;
-  padding: 12px;
   font: inherit;
-  font-size: .82rem;
   letter-spacing: normal;
   text-transform: none;
 }
 
 .user-form {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 18px;
   margin-top: 24px;
+  display: grid;
 }
 
-@media(max-width: 700px) {
-.user-form {
-    display: grid;
-    grid-template-columns: 1fr;
-  }
-}
 .user-form button:disabled {
   cursor: wait;
   opacity: .6;
 }
 
-.user-form label {
-  color: #244e96;
-  font-size: .64rem;
-  letter-spacing: .06em;
-}
-
 .user-form input,
 .user-form select {
-  min-height: 44px;
-  border: 1px solid #c5c5c5;
-  border-radius: 7px;
-  background: #dadada;
-  color: #535151;
-  padding: 10px 12px;
   font-size: .76rem;
-}
-
-.user-form input:focus,
-.user-form select:focus {
-  outline: 2px solid #d7a156;
-  outline-offset: 2px;
-}
-
-.user-form label {
-  color: #535151;
-  letter-spacing: .06em;
-}
-
-.user-form input,
-.user-form select {
-  border: 1px solid #c5c5c5;
-  border-radius: 7px;
-  background: #dadada;
-  color: #535151;
-}
-
-.user-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px 18px;
 }
 
 .user-form label {
@@ -117,12 +55,12 @@
 }
 
 .user-form .form-actions {
-  grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
   align-items: center;
   gap: 14px;
   margin-top: 10px;
+  grid-column: auto !important;
 }
 
 .user-form .primary-action {
@@ -143,25 +81,13 @@
 }
 
 @media (max-width: 700px) {
-.user-form {
-    grid-template-columns: 1fr;
-  }
-
-.user-form .form-actions {
-    grid-column: auto;
+  .user-form .form-actions {
     justify-content: stretch;
   }
 
-.user-form .primary-action {
+  .user-form .primary-action {
     flex: 1;
   }
-}
-.user-form {
-  grid-template-columns: 1fr !important;
-}
-
-.user-form .form-actions {
-  grid-column: auto !important;
 }
 
 .user-form {
@@ -248,26 +174,20 @@
   opacity: .58;
 }
 
-@media (prefers-reduced-motion: reduce) {
-.user-delete-modal-backdrop,
-.user-delete-modal {
-    animation: none;
-  }
-}
-
 @media (max-width: 480px) {
-.user-delete-modal {
+  .user-delete-modal {
     padding: 24px;
   }
 
-.user-delete-modal-actions {
+  .user-delete-modal-actions {
     flex-direction: column-reverse;
   }
 
-.user-delete-modal-actions button {
+  .user-delete-modal-actions button {
     width: 100%;
   }
 }
+
 .user-create-modal-backdrop {
   position: fixed;
   inset: 0;
@@ -294,13 +214,9 @@
   margin-top: 24px;
 }
 
-.user-create-modal .secondary-action,
-.user-create-modal .primary-action {
+.user-create-modal .secondary-action {
   min-height: 44px;
   border-radius: 8px;
-}
-
-.user-create-modal .secondary-action {
   border: 1px solid var(--sigma-border-sub);
   background: transparent;
   color: var(--sigma-navy);
@@ -308,6 +224,8 @@
 }
 
 .user-create-modal .primary-action {
+  min-height: 44px;
+  border-radius: 8px;
   border: 0;
   background: var(--sigma-navy);
   color: #fff;
@@ -327,40 +245,42 @@
 }
 
 @media (max-width: 620px) {
-.user-create-modal-backdrop {
+  .user-create-modal-backdrop {
     padding: 12px;
     place-items: end center;
   }
 
-.user-create-modal {
-    max-height: calc(100vh - 24px);
+  .user-create-modal {
     max-height: calc(100dvh - 24px);
     border-radius: 14px 14px 0 0;
   }
 
-.user-create-modal .form-actions {
+  .user-create-modal .form-actions {
     flex-direction: column-reverse;
   }
 
-.user-create-modal .secondary-action,
-.user-create-modal .primary-action {
+  .user-create-modal .secondary-action,
+  .user-create-modal .primary-action {
     width: 100%;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-.user-create-modal-backdrop,
-.user-create-modal {
+  .user-delete-modal-backdrop,
+  .user-delete-modal,
+  .user-create-modal-backdrop,
+  .user-create-modal {
     animation: none;
   }
 }
+
 .user-create-modal .table-edit-action:focus-visible {
   outline: 3px solid rgba(44, 88, 162, .28);
   outline-offset: 2px;
 }
 
 .user-create-modal-backdrop .user-create-modal {
-  padding: 0
+  padding: 0;
 }
 
 .user-form .staff-field-helper {
