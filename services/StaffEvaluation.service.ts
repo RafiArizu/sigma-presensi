@@ -1,8 +1,7 @@
-import crypto from 'node:crypto';
 import { and, eq, isNull, sql } from 'drizzle-orm';
+import { logActivity } from '../adapters/activityLogger.js';
 import { db } from '../db/client.js';
 import {
-  auditEventsInSigmaPresensi as auditEvents,
   participantEvaluationsInSigmaPresensi as participantEvaluations,
 } from '../db/schema/schema.js';
 import {
@@ -155,23 +154,22 @@ export async function createStaffEvaluation(
         throw new Error('EVALUATION_INSERT_FAILED');
       }
 
-      await tx.insert(auditEvents).values({
-        actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
-        authorityScope: 'staff_evaluations',
-        action: 'staff_evaluation_created',
-        entityType: 'participant_evaluation',
-        entityId: String(evaluationId),
-        requestId: crypto.randomUUID(),
-        safeChanges: {
-          placementId: target.placement_id,
-          participantUserId: target.participant_user_id,
-          evaluationType: input.evaluationType,
-          periodMonth: normalizedMonth,
-          averageScore: Number(averageScore),
-        },
-      });
-
       return String(evaluationId);
+    });
+
+    logActivity({
+      actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
+      authorityScope: 'staff_evaluations',
+      action: 'staff_evaluation_created',
+      entityType: 'participant_evaluation',
+      entityId: createdId,
+      safeChanges: {
+        placementId: target.placement_id,
+        participantUserId: target.participant_user_id,
+        evaluationType: input.evaluationType,
+        periodMonth: normalizedMonth,
+        averageScore: Number(averageScore),
+      },
     });
 
     const created = await StaffEvaluationModel.findById(createdId);
@@ -250,22 +248,21 @@ export async function updateStaffEvaluation(
           eq(participantEvaluations.id, Number(existing.id)),
           isNull(participantEvaluations.deletedAt),
         ));
+    });
 
-      await tx.insert(auditEvents).values({
-        actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
-        authorityScope: 'staff_evaluations',
-        action: 'staff_evaluation_updated',
-        entityType: 'participant_evaluation',
-        entityId: existing.id,
-        requestId: crypto.randomUUID(),
-        safeChanges: {
-          placementId: existing.placement_id,
-          evaluationType: nextType,
-          periodMonth: nextPeriodMonth,
-          previousAverageScore: existing.average_score,
-          newAverageScore: Number(averageScore),
-        },
-      });
+    logActivity({
+      actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
+      authorityScope: 'staff_evaluations',
+      action: 'staff_evaluation_updated',
+      entityType: 'participant_evaluation',
+      entityId: existing.id,
+      safeChanges: {
+        placementId: existing.placement_id,
+        evaluationType: nextType,
+        periodMonth: nextPeriodMonth,
+        previousAverageScore: existing.average_score,
+        newAverageScore: Number(averageScore),
+      },
     });
 
     return StaffEvaluationModel.findById(existing.id);
@@ -300,21 +297,20 @@ export async function deleteStaffEvaluation(
         eq(participantEvaluations.id, Number(existing.id)),
         isNull(participantEvaluations.deletedAt),
       ));
+  });
 
-    await tx.insert(auditEvents).values({
-      actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
-      authorityScope: 'staff_evaluations',
-      action: 'staff_evaluation_deleted',
-      entityType: 'participant_evaluation',
-      entityId: existing.id,
-      requestId: crypto.randomUUID(),
-      safeChanges: {
-        placementId: existing.placement_id,
-        participantUserId: existing.participant_user_id,
-        evaluationType: existing.evaluation_type,
-        periodMonth: existing.period_month,
-      },
-    });
+  logActivity({
+    actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
+    authorityScope: 'staff_evaluations',
+    action: 'staff_evaluation_deleted',
+    entityType: 'participant_evaluation',
+    entityId: existing.id,
+    safeChanges: {
+      placementId: existing.placement_id,
+      participantUserId: existing.participant_user_id,
+      evaluationType: existing.evaluation_type,
+      periodMonth: existing.period_month,
+    },
   });
 
   return true;

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import FormInputField from '../../../components/FormInputField';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
 import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
@@ -39,27 +40,39 @@ const STATUS_FILTER_OPTIONS: readonly SelectDropdownOption<'Semua' | Institution
   { value: 'Non Aktif', label: 'Non Aktif' },
 ];
 
+const INSTITUTION_FORM_TYPE_OPTIONS: readonly SelectDropdownOption<InstitutionType>[] = [
+  { value: 'Sekolah', label: 'Sekolah' },
+  { value: 'Perguruan Tinggi', label: 'Perguruan Tinggi' },
+];
+
+const INSTITUTION_FORM_STATUS_OPTIONS: readonly SelectDropdownOption<InstitutionStatus>[] = [
+  { value: 'Aktif', label: 'Aktif' },
+  { value: 'Non Aktif', label: 'Non Aktif' },
+];
+
 const emptyForm: InstitutionForm = { name: '', type: 'Sekolah', status: 'Aktif' };
 
 export default function InstitutPendidikanSection({
   createTrigger = 0,
+  initialInstitutions,
   onMetricsChange,
   onInstitutionsMutated,
 }: {
   createTrigger?: number;
+  initialInstitutions?: InstitutionItem[];
   onMetricsChange?: (metrics: InstitutionMetrics) => void;
   onInstitutionsMutated?: (institutions: InstitutionItem[]) => void;
 }) {
   const [query, setQuery] = useState('');
   const [type, setType] = useState<'Semua' | InstitutionType>('Semua');
   const [status, setStatus] = useState<'Semua' | InstitutionStatus>('Semua');
-  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>(() => initialInstitutions ?? []);
   const [form, setForm] = useState<InstitutionForm>(emptyForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [detailInstitution, setDetailInstitution] = useState<InstitutionItem | null>(null);
   const [pendingDelete, setPendingDelete] = useState<InstitutionItem | null>(null);
   const [isCreateOpen, setCreateOpen] = useState(false);
-  const [isLoading, setLoading] = useState(true);
+  const [isLoading, setLoading] = useState(() => initialInstitutions === undefined);
   const [isSaving, setSaving] = useState(false);
   const [isDeleting, setDeleting] = useState(false);
   const [error, setError] = useState('');
@@ -74,12 +87,10 @@ export default function InstitutPendidikanSection({
     const ctx = gsap.context(() => {
       const cardEl = root.querySelector<HTMLElement>('[data-gsap-inst-card]');
       const filtersEl = root.querySelector<HTMLElement>('[data-gsap-inst-filters]');
-      const rows = root.querySelectorAll<HTMLElement>('[data-gsap-inst-row]');
 
-      const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out' } });
+      const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out', overwrite: 'auto' } });
       if (cardEl) tl.fromTo(cardEl, { opacity: 0, y: 14 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
       if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.06);
-      if (rows.length > 0) tl.fromTo(rows, { opacity: 0, y: 6 }, { opacity: 1, y: 0, stagger: 0.03, clearProps: 'transform,opacity' }, 0.12);
     }, root);
 
     return () => ctx.revert();
@@ -102,8 +113,13 @@ export default function InstitutPendidikanSection({
   }, [onInstitutionsMutated]);
 
   useEffect(() => {
+    if (initialInstitutions !== undefined) {
+      setInstitutions(initialInstitutions);
+      setLoading(false);
+      return;
+    }
     void loadInstitutions();
-  }, [loadInstitutions]);
+  }, [initialInstitutions, loadInstitutions]);
 
   useEffect(() => {
     if (!onMetricsChange) return;
@@ -233,22 +249,24 @@ export default function InstitutPendidikanSection({
             placeholder="Cari nama sekolah atau perguruan tinggi..."
             size="sm"
           />
-          <SelectDropdown
-            ariaLabel="Filter jenis institut"
-            className="staff-monitor-status-filter"
-            value={type}
-            options={TYPE_FILTER_OPTIONS}
-            onChange={setType}
-            size="sm"
-          />
-          <SelectDropdown
-            ariaLabel="Filter status institut"
-            className="staff-monitor-status-filter"
-            value={status}
-            options={STATUS_FILTER_OPTIONS}
-            onChange={setStatus}
-            size="sm"
-          />
+          <div className="staff-participants-filter-pair">
+            <SelectDropdown
+              ariaLabel="Filter jenis institut"
+              className="staff-monitor-status-filter"
+              value={type}
+              options={TYPE_FILTER_OPTIONS}
+              onChange={setType}
+              size="sm"
+            />
+            <SelectDropdown
+              ariaLabel="Filter status institut"
+              className="staff-monitor-status-filter"
+              value={status}
+              options={STATUS_FILTER_OPTIONS}
+              onChange={setStatus}
+              size="sm"
+            />
+          </div>
         </div>
 
         <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap">
@@ -269,7 +287,7 @@ export default function InstitutPendidikanSection({
                 </tr>
               ) : filteredInstitutions.length ? (
                 filteredInstitutions.map((institution) => (
-                  <tr key={institution.id} data-gsap-inst-row>
+                  <tr key={institution.id}>
                     <td><strong>{institution.name}</strong></td>
                     <td>{institution.type}</td>
                     <td>
@@ -380,41 +398,34 @@ export default function InstitutPendidikanSection({
                       <span className="staff-participant-note-mark" aria-hidden="true">i</span>
                       <p>Pastikan nama institut ditulis sesuai data resmi.</p>
                     </aside>
-                    <label>
-                      <span className="staff-form-label-row">
-                        Nama institut<span className="staff-required-mark" aria-hidden="true">*</span>
-                      </span>
-                      <input
-                        required
-                        value={form.name}
-                        onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
-                        placeholder="Nama sekolah/perguruan tinggi"
-                      />
-                    </label>
-                    <label>
-                      <span className="staff-form-label-row">
-                        Jenis institut pendidikan<span className="staff-required-mark" aria-hidden="true">*</span>
-                      </span>
-                      <select
-                        value={form.type}
-                        onChange={(event) => setForm((current) => ({ ...current, type: event.target.value as InstitutionType }))}
-                      >
-                        <option>Sekolah</option>
-                        <option>Perguruan Tinggi</option>
-                      </select>
-                    </label>
-                    <label>
-                      <span className="staff-form-label-row">
-                        Status<span className="staff-required-mark" aria-hidden="true">*</span>
-                      </span>
-                      <select
-                        value={form.status}
-                        onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as InstitutionStatus }))}
-                      >
-                        <option>Aktif</option>
-                        <option>Non Aktif</option>
-                      </select>
-                    </label>
+                    <FormInputField
+                      label="Nama institut"
+                      required
+                      size="lg"
+                      className="staff-participant-dropdown-field"
+                      leadingIcon="institution"
+                      value={form.name}
+                      onChange={(nextName) => setForm((current) => ({ ...current, name: nextName }))}
+                      placeholder="Nama sekolah/perguruan tinggi"
+                    />
+                    <SelectDropdown
+                      label="Jenis institut pendidikan"
+                      required
+                      size="lg"
+                      className="staff-participant-dropdown-field"
+                      value={form.type}
+                      options={INSTITUTION_FORM_TYPE_OPTIONS}
+                      onChange={(nextType) => setForm((current) => ({ ...current, type: nextType }))}
+                    />
+                    <SelectDropdown
+                      label="Status"
+                      required
+                      size="lg"
+                      className="staff-participant-dropdown-field"
+                      value={form.status}
+                      options={INSTITUTION_FORM_STATUS_OPTIONS}
+                      onChange={(nextStatus) => setForm((current) => ({ ...current, status: nextStatus }))}
+                    />
                   </div>
                   <div className="staff-participant-form-actions">
                     <button className="secondary-action" type="button" onClick={() => setCreateOpen(false)}>

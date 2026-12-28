@@ -1,16 +1,15 @@
-import crypto from 'node:crypto';
 import { and, eq, gte, inArray, isNull, lte, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceDocumentInSigmaPresensi as attendanceDocuments,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
+import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
 import { deletePrivateDocument, parseValidatedDocumentDataUrl, savePrivateDocument } from '../adapters/privateDocumentStorage.js';
 import {
   DEFAULT_ACCOUNT_PASSWORD,
@@ -57,7 +56,8 @@ export async function createParticipantLeaveRequest(input: {
     : null;
 
   try {
-    return await db.transaction(async (tx) => {
+    let pendingAudit: ActivityLogInput | null = null;
+    const createdLeave = await db.transaction(async (tx) => {
       const activeRows = await tx
         .select({
           mulaiPrakerin: peserta.mulaiPrakerin,
@@ -172,13 +172,12 @@ export async function createParticipantLeaveRequest(input: {
         documentId = insertedDoc[0] ? String(insertedDoc[0].id) : null;
       }
 
-      await tx.insert(auditEvents).values({
+      pendingAudit = {
         actorUserId: input.participantUserId,
         authorityScope: 'peserta',
         action: 'participant_leave_requested',
         entityType: 'absense_request',
         entityId: String(created.id),
-        requestId: crypto.randomUUID(),
         safeChanges: {
           type: input.type,
           startDate,
@@ -186,7 +185,7 @@ export async function createParticipantLeaveRequest(input: {
           status: 'pending',
           hasDocument: Boolean(documentId),
         },
-      });
+      };
 
       return {
         ...created,
@@ -194,6 +193,12 @@ export async function createParticipantLeaveRequest(input: {
         document_id: documentId,
       };
     });
+
+    if (pendingAudit) {
+      logActivity(pendingAudit);
+    }
+
+    return createdLeave;
   } catch (error) {
     if (storedDocument) {
       await deletePrivateDocument(storedDocument.storageKey);
@@ -206,7 +211,8 @@ export async function cancelParticipantLeaveRequest(input: {
   participantUserId: number;
   leaveId: number;
 }) {
-  return db.transaction(async (tx) => {
+  let pendingAudit: ActivityLogInput | null = null;
+  const cancelled = await db.transaction(async (tx) => {
     const rows = await tx
       .select({
         id: absenceRequests.id,
@@ -247,18 +253,23 @@ export async function cancelParticipantLeaveRequest(input: {
       });
     }
 
-    await tx.insert(auditEvents).values({
+    pendingAudit = {
       actorUserId: input.participantUserId,
       authorityScope: 'peserta',
       action: 'participant_leave_cancelled',
       entityType: 'absense_request',
       entityId: String(existing.id),
-      requestId: crypto.randomUUID(),
       safeChanges: { previousStatus: existing.status, nextStatus: 'cancelled' },
-    });
+    };
 
     return { id: String(updated[0].id), status: updated[0].status };
   });
+
+  if (pendingAudit) {
+    logActivity(pendingAudit);
+  }
+
+  return cancelled;
 }
 
 export async function updateParticipantLeaveRequest(input: {
@@ -285,6 +296,7 @@ export async function updateParticipantLeaveRequest(input: {
   const keysToDeleteAfterCommit: string[] = [];
 
   try {
+    let pendingAudit: ActivityLogInput | null = null;
     const result = await db.transaction(async (tx) => {
       const activeRows = await tx
         .select({ userId: peserta.userId })
@@ -405,20 +417,19 @@ export async function updateParticipantLeaveRequest(input: {
         }
       }
 
-      await tx.insert(auditEvents).values({
+      pendingAudit = {
         actorUserId: input.participantUserId,
         authorityScope: 'peserta',
         action: 'participant_leave_updated',
         entityType: 'absense_request',
         entityId: String(existing.id),
-        requestId: crypto.randomUUID(),
         safeChanges: {
           previousType: existing.type,
           nextType: input.type,
           replacedDocument: Boolean(storedDocument),
           removedDocument: Boolean(input.removeAttachment && !storedDocument),
         },
-      });
+      };
 
       return {
         ...updatedRow,
@@ -426,6 +437,10 @@ export async function updateParticipantLeaveRequest(input: {
         document_id: documentId,
       };
     });
+
+    if (pendingAudit) {
+      logActivity(pendingAudit);
+    }
 
     if (result && keysToDeleteAfterCommit.length > 0) {
       await Promise.all(keysToDeleteAfterCommit.map((key) => deletePrivateDocument(key)));
@@ -472,7 +487,8 @@ export async function updateParticipantProfile(input: {
     normalizedEmail = trimmedEmail;
   }
 
-  return db.transaction(async (tx) => {
+  let pendingAudit: ActivityLogInput | null = null;
+  const updatedProfile = await db.transaction(async (tx) => {
     const participantRows = await tx
       .select({ id: peserta.id, currentEmail: users.email, currentName: peserta.namaLengkap })
       .from(peserta)
@@ -525,7 +541,7 @@ export async function updateParticipantProfile(input: {
       })
       .where(eq(users.id, input.participantUserId));
 
-    await tx.insert(auditEvents).values({
+    pendingAudit = {
       actorUserId: input.participantUserId,
       authorityScope: 'peserta',
       action: normalizedEmail !== undefined || normalizedAccountName !== undefined
@@ -533,13 +549,12 @@ export async function updateParticipantProfile(input: {
         : 'participant_phone_updated',
       entityType: 'peserta',
       entityId: String(input.participantUserId),
-      requestId: crypto.randomUUID(),
       safeChanges: {
         updatedOn: jakartaToday(),
         ...(normalizedEmail !== undefined && normalizedEmail !== participantRow.currentEmail ? { emailChanged: true } : {}),
         ...(normalizedAccountName !== undefined && normalizedAccountName !== participantRow.currentName ? { accountNameChanged: true } : {}),
       },
-    });
+    };
 
     return {
       nama_lengkap: normalizedAccountName ?? participantRow.currentName,
@@ -547,6 +562,12 @@ export async function updateParticipantProfile(input: {
       email: normalizedEmail ?? participantRow.currentEmail,
     };
   });
+
+  if (pendingAudit) {
+    logActivity(pendingAudit);
+  }
+
+  return updatedProfile;
 }
 
 export async function updateParticipantPhone(input: {
@@ -630,19 +651,18 @@ export async function changeParticipantPassword(input: {
       .update(users)
       .set({ passwordHash: nextHash, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
       .where(eq(users.id, user.id));
+  });
 
-    await tx.insert(auditEvents).values({
-      actorUserId: input.participantUserId,
-      authorityScope: 'peserta',
-      action: 'participant_password_changed',
-      entityType: 'user',
-      entityId: String(user.id),
-      requestId: crypto.randomUUID(),
-      safeChanges: {
-        updatedOn: jakartaToday(),
-        firstTimeChange: usingDefaultPassword,
-      },
-    });
+  logActivity({
+    actorUserId: input.participantUserId,
+    authorityScope: 'peserta',
+    action: 'participant_password_changed',
+    entityType: 'user',
+    entityId: String(user.id),
+    safeChanges: {
+      updatedOn: jakartaToday(),
+      firstTimeChange: usingDefaultPassword,
+    },
   });
 
   await revokeUserExpressSessions(user.id, input.currentSessionId);

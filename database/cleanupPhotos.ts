@@ -1,3 +1,4 @@
+import { closeActivityLoggers } from '../adapters/activityLogger.js';
 import { pool } from '../config/database.js';
 import { cleanupExpiredAttendancePhotos } from '../services/PhotoRetention.service.js';
 
@@ -13,5 +14,6 @@ try {
   console.error(error instanceof Error ? error.message : 'Cleanup retensi foto gagal dijalankan.');
   process.exitCode = 1;
 } finally {
+  await closeActivityLoggers();
   await pool.end();
 }

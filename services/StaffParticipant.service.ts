@@ -8,6 +8,7 @@ import {
   usersInSigmaPresensi as users,
   type PesertaDivisi,
 } from '../db/schema/schema.js';
+import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
 import { verifyPassword, hashPassword } from './password.js';
 import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday, type AccountQueryDb } from './accountCredentials.js';
 import { normalizeIndonesianMobilePhone } from './phone.js';
@@ -199,6 +200,7 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
   const normalizedEmail = input.email !== undefined ? requireValidParticipantEmail(input.email) : undefined;
   const normalizedPhone = input.phone !== undefined ? requireNormalizedIndonesianMobile(input.phone) : undefined;
   try {
+    let pendingReactivationAudit: ActivityLogInput | null = null;
     const userId = await db.transaction(async (tx) => {
       const ownership = await tx
         .select({
@@ -264,7 +266,7 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
       if ((row.endDate < today || row.placementStatus === 'Selesai') && nextPlacementStatus === 'Aktif' && row.endDate < nextEndDate) {
         const inactiveFrom = shiftIsoDate(row.endDate, 1);
         if (inactiveFrom < today) {
-          await tx.insert(auditEvents).values({
+          const reactivatedPayload: ActivityLogInput = {
             actorUserId: /^\d+$/.test(staffUserId) ? Number(staffUserId) : null,
             authorityScope: 'staff_participants',
             action: 'participant_period_reactivated',
@@ -277,11 +279,25 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
               inactiveFrom,
               reactivatedAt: today,
             },
+          };
+          // Kept in PostgreSQL because attendance calendar queries participant_account history for active/inactive intervals.
+          await tx.insert(auditEvents).values({
+            actorUserId: reactivatedPayload.actorUserId,
+            authorityScope: reactivatedPayload.authorityScope,
+            action: reactivatedPayload.action,
+            entityType: reactivatedPayload.entityType,
+            entityId: reactivatedPayload.entityId,
+            requestId: reactivatedPayload.requestId!,
+            safeChanges: reactivatedPayload.safeChanges,
           });
+          pendingReactivationAudit = reactivatedPayload;
         }
       }
       return String(participantUserId);
     });
+    if (pendingReactivationAudit) {
+      logActivity(pendingReactivationAudit);
+    }
     if (!userId) return null;
     return findStaffParticipant(staffUserId, placementId);
   } catch (error) {

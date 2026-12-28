@@ -77,7 +77,9 @@ export default function StaffDashboardPage() {
           hasPlayedEntranceRef.current = true;
           const latestScale = Math.max(0, Math.min(100, progressRef.current)) / 100;
           if (progressBarEl && latestScale !== initialProgressScale) {
-            gsap.to(progressBarEl, { scaleX: latestScale, duration: DASHBOARD_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' });
+            ctx.add(() => {
+              gsap.to(progressBarEl, { scaleX: latestScale, duration: DASHBOARD_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' });
+            });
           }
         },
       });
@@ -96,17 +98,20 @@ export default function StaffDashboardPage() {
   // Smooth progress bar fill when dashboard stats finish loading or change
   useEffect(() => {
     const root = pageRef.current;
-    if (!root) return;
+    if (!root) return undefined;
     const progressBarEl = root.querySelector<HTMLElement>('[data-gsap-progress]');
-    if (!progressBarEl) return;
+    if (!progressBarEl) return undefined;
 
     const targetScale = Math.max(0, Math.min(100, progress)) / 100;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       gsap.set(progressBarEl, { scaleX: targetScale });
-      return;
+      return undefined;
     }
-    if (!hasPlayedEntranceRef.current) return;
-    gsap.to(progressBarEl, { scaleX: targetScale, duration: DASHBOARD_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' });
+    if (!hasPlayedEntranceRef.current) return undefined;
+    const tween = gsap.to(progressBarEl, { scaleX: targetScale, duration: DASHBOARD_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' });
+    return () => {
+      tween.kill();
+    };
   }, [progress]);
 
   return (

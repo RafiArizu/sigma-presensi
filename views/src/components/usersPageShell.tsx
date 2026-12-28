@@ -2,6 +2,7 @@ import SessionExpiredState from './SessionExpiredState';
 import { useEffect, useState, type ReactNode } from 'react';
 import Sidebar from './sidebar';
 import type { UserRole } from './sidebar';
+import FullPageLoading from './FullPageLoading';
 import Header from './header';
 import PasswordReminderModal from './PasswordReminderModal';
 import '../styles/AppShell.css';
@@ -91,16 +92,11 @@ export default function UsersPageShell({ children, eyebrow, title, description, 
 
   if (!user) {
     return (
-      <main className="admin-shell admin-shell-message" aria-busy="true">
-        <section className="admin-panel" role="status" aria-live="polite">
-          <div className="admin-panel-icon" aria-hidden="true">
-            <span className="admin-panel-spinner" />
-          </div>
-          <p className="admin-kicker">{role === 'peserta' ? 'SIGMA / PESERTA' : 'SIGMA / STAFF PRESENSI'}</p>
-          <h1>Memuat halaman...</h1>
-          <p>Menyiapkan sesi dan tampilan terbaru untuk Anda.</p>
-        </section>
-      </main>
+      <FullPageLoading
+        kicker={role === 'peserta' ? 'SIGMA / PESERTA' : 'SIGMA / STAFF PRESENSI'}
+        title="Memuat halaman..."
+        description="Menyiapkan tampilan halaman..."
+      />
     );
   }
 

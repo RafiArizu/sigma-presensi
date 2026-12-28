@@ -1,10 +1,9 @@
-import crypto from 'node:crypto';
 import { and, asc, eq, isNull, lte, ne } from 'drizzle-orm';
+import { logActivity } from '../adapters/activityLogger.js';
 import { removePrivatePhotoFile } from '../adapters/privatePhotoStorage.js';
 import { db } from '../db/client.js';
 import {
   attendancePhotosInSigmaPresensi as attendancePhotos,
-  auditEventsInSigmaPresensi as auditEvents,
 } from '../db/schema/schema.js';
 
 const DEFAULT_PHOTO_RETENTION_DAYS = 60;
@@ -96,25 +95,20 @@ export async function cleanupExpiredAttendancePhotos(
   }
 
   if (deletedCount > 0 || failedCount > 0) {
-    try {
-      await db.insert(auditEvents).values({
-        actorUserId: null,
-        authorityScope: 'system_retention',
-        action: 'attendance_photos_retention_cleaned',
-        entityType: 'attendance_photos',
-        entityId: null,
-        requestId: crypto.randomUUID(),
-        safeChanges: {
-          checkedCount: candidates.length,
-          deletedCount,
-          missingFileCount,
-          failedCount,
-          cutoffIso: nowIso,
-        },
-      });
-    } catch {
-      // Do not fail cleanup cycle if audit insertion fails transiently.
-    }
+    logActivity({
+      actorUserId: null,
+      authorityScope: 'system_retention',
+      action: 'attendance_photos_retention_cleaned',
+      entityType: 'attendance_photos',
+      entityId: null,
+      safeChanges: {
+        checkedCount: candidates.length,
+        deletedCount,
+        missingFileCount,
+        failedCount,
+        cutoffIso: nowIso,
+      },
+    });
   }
 
   return {

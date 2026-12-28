@@ -1,12 +1,11 @@
-import crypto from 'node:crypto';
 import { and, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
 import { db } from '../db/client.js';
 import {
   absenseDecisionsInSigmaPresensi as absenceDecisions,
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceDocumentInSigmaPresensi as attendanceDocuments,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -43,6 +42,7 @@ export async function updateStaffLeaveRequest(input: {
     });
   }
 
+  let pendingAudit: ActivityLogInput | null = null;
   const updatedItem = await db.transaction(async (tx) => {
     const scopedParticipantIds = tx
       .select({ userId: placements.participantUserId })
@@ -202,18 +202,17 @@ export async function updateStaffLeaveRequest(input: {
       }
     }
 
-    await tx.insert(auditEvents).values({
+    pendingAudit = {
       actorUserId: input.staffUserId,
       authorityScope: 'staff_presensi',
       action: 'staff_leave_request_updated',
       entityType: 'absense_request',
       entityId: String(existing.id),
-      requestId: crypto.randomUUID(),
       safeChanges: {
         previousStatus: existing.status,
         nextStatus: nextDbStatus,
       },
-    });
+    };
 
     const docRows = await tx
       .select({ mimeType: attendanceDocuments.mimeType })
@@ -237,6 +236,10 @@ export async function updateStaffLeaveRequest(input: {
       documentMimeType: docRows[0]?.mimeType ?? null,
     });
   });
+
+  if (pendingAudit) {
+    logActivity(pendingAudit);
+  }
 
   if (updatedItem) {
     await runDailyAttendanceCycle();

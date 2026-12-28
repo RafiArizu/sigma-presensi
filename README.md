@@ -11,9 +11,10 @@
 | Layer | Teknologi |
 | --- | --- |
 | Backend | Node.js 24, Express 5, TypeScript |
-| Frontend | React 19, TypeScript, Vite (`views/`), CSS Modules & CSS global |
+| Frontend | React 19, TypeScript, Vite (`views/`), CSS Modules & CSS global, GSAP (animasi UI) |
 | Database | PostgreSQL 14+, Drizzle ORM, migrasi SQL berversi (`database/migrations/`) |
 | Auth & Sesi | Cookie `HttpOnly` (`express-session` + `connect-pg-simple` pada `public.express_sessions`), Argon2id (`argon2`) |
+| Logging | Pino (`pino` — structured async JSONL harian di `logs/` via `adapters/activityLogger.ts`, rotasi & retensi otomatis) |
 | Foto & Lokasi | Storage lokal privat (`storage/private-attendance-photos/`), Leaflet + OSM, Geolocation API, validasi Haversine server (tanpa biometrik/face recognition) |
 | Scheduler, CLI & Test | `DailyWorkSession.service.ts`, `PhotoRetention.service.ts`, `database/manageStaff.ts`, Vitest (`tests/`) |
 

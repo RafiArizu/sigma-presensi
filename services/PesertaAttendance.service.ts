@@ -6,7 +6,6 @@ import {
   attendanceInSigmaPresensi as attendance,
   attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   idempotencyRecordsInSigmaPresensi as idempotencyRecords,
   locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
@@ -16,6 +15,7 @@ import {
   verificationInSigmaPresensi as verification,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
+import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
 import { deletePrivatePhoto, parseValidatedPhotoDataUrl, savePrivatePhoto } from '../adapters/privatePhotoStorage.js';
 import { findActiveShiftWithCoords } from '../models/PesertaPortalModel.js';
 import { resolveLateToleranceParts } from '../models/StaffScheduleModel.js';
@@ -287,6 +287,7 @@ export async function submitParticipantAttendance(
   });
 
   try {
+    let pendingAudit: ActivityLogInput | null = null;
     const result = await db.transaction(async (tx) => {
       const participantRows = await tx
         .select({ userId: peserta.userId })
@@ -671,13 +672,12 @@ export async function submitParticipantAttendance(
         });
       }
 
-      await tx.insert(auditEvents).values({
+      pendingAudit = {
         actorUserId: input.participantUserId,
         authorityScope: input.source === 'quick_login' ? 'quick_login' : 'peserta',
         action: input.action === 'check_in' ? 'participant_check_in' : 'participant_check_out',
         entityType: 'attendance_record',
         entityId: String(record.id),
-        requestId: crypto.randomUUID(),
         safeChanges: {
           participantUserId: input.participantUserId,
           workDate: today,
@@ -689,10 +689,14 @@ export async function submitParticipantAttendance(
           lateSeconds: responsePayload.late_seconds,
           checkoutOutsideRadius: responsePayload.checkout_outside_radius,
         },
-      });
+      };
 
       return responsePayload;
     });
+
+    if (pendingAudit) {
+      logActivity(pendingAudit);
+    }
 
     return result;
   } catch (error) {

@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import session from 'express-session';
 import connectPgSimple from 'connect-pg-simple';
 import rateLimit from 'express-rate-limit';
+import { logServerError } from './adapters/activityLogger.js';
 import { pool } from './config/database.js';
 import { sessionConfig } from './config/session.js';
 import { requireSameOrigin } from './middlewares/security.middleware.js';
@@ -48,7 +49,7 @@ app.use('/api', healthRouter);
 app.use((_request, response) => response.status(404).json({ code: 'NOT_FOUND', message: 'Route tidak ditemukan' }));
 
 // global error handler
-app.use((error: unknown, _request: express.Request, response: express.Response, _next: express.NextFunction) => {
+app.use((error: unknown, request: express.Request, response: express.Response, _next: express.NextFunction) => {
   const errObj = typeof error === 'object' && error !== null ? (error as { type?: string; status?: number }) : null;
   if (errObj?.type === 'entity.too.large' || errObj?.status === 413) {
     response.status(413).json({ code: 'PAYLOAD_TOO_LARGE', message: 'Ukuran data yang dikirim melebihi batas server (maksimal 2 MB).' });
@@ -58,6 +59,12 @@ app.use((error: unknown, _request: express.Request, response: express.Response, 
     response.status(400).json({ code: 'INVALID_JSON', message: 'Format JSON permintaan tidak valid.' });
     return;
   }
+  logServerError(error, {
+    scope: 'http',
+    method: request.method,
+    path: request.originalUrl,
+    statusCode: 500,
+  });
   console.error(error);
   response.status(500).json({ code: 'INTERNAL_ERROR', message: 'Terjadi kesalahan server' });
 });

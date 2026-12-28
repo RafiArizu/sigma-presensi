@@ -1,5 +1,7 @@
+import fs from 'node:fs/promises';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
+import { flushActivityLogs, getActivityLogFilePath } from '../adapters/activityLogger.js';
 import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
@@ -345,10 +347,25 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
     });
     expect(delRes.statusCode).toBe(204);
 
-    const auditRows = await db
+    await flushActivityLogs();
+    const auditLogRaw = await fs.readFile(getActivityLogFilePath('audit'), 'utf8');
+    const evaluationAuditEntries = auditLogRaw
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { action?: string; entityType?: string; entityId?: string })
+      .filter((entry) => entry.entityType === 'participant_evaluation' && entry.entityId === finalEvalId);
+    expect(evaluationAuditEntries.map((entry) => entry.action)).toEqual(
+      expect.arrayContaining(['staff_evaluation_created', 'staff_evaluation_deleted']),
+    );
+
+    const dbAuditRows = await db
       .select({ action: auditEvents.action })
       .from(auditEvents)
-      .where(eq(auditEvents.entityId, finalEvalId));
-    expect(auditRows.map((row) => row.action)).toEqual(expect.arrayContaining(['staff_evaluation_created', 'staff_evaluation_deleted']));
+      .where(and(
+        eq(auditEvents.entityType, 'participant_evaluation'),
+        eq(auditEvents.entityId, finalEvalId),
+      ));
+    expect(dbAuditRows).toHaveLength(0);
   });
 });

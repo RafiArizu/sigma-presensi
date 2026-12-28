@@ -1,5 +1,5 @@
-import { useLayoutEffect, useRef, type FormEvent } from 'react';
-import gsap from 'gsap';
+import { useRef, type FormEvent } from 'react';
+import { useModalGsap } from '../../../utils/useModalGsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import { AttendanceEvidenceCards, type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
 import TimePickerDropdown, { padTwoDigits } from '../../../components/TimePickerDropdown';
@@ -27,52 +27,6 @@ function ClockBadgeIcon() {
   );
 }
 
-function useModalEntrance(backdropRef: React.RefObject<HTMLDivElement | null>, dialogRef: React.RefObject<HTMLElement | null>) {
-  useLayoutEffect(() => {
-    const backdrop = backdropRef.current;
-    const dialog = dialogRef.current;
-    if (!backdrop || !dialog || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-
-    const scrollWrap = dialog.closest<HTMLElement>('.staff-participant-modal-scroll');
-    const prevDialogOverflow = dialog.style.overflow;
-    const prevScrollOverflow = scrollWrap ? scrollWrap.style.overflow : '';
-
-    dialog.style.overflow = 'hidden';
-    if (scrollWrap) scrollWrap.style.overflow = 'hidden';
-
-    const restoreOverflow = () => {
-      dialog.style.overflow = prevDialogOverflow;
-      if (scrollWrap) scrollWrap.style.overflow = prevScrollOverflow;
-    };
-
-    const ctx = gsap.context(() => {
-      gsap.set([backdrop, dialog], { animation: 'none' });
-      const tl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: restoreOverflow });
-      tl.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' }, 0);
-      tl.fromTo(
-        dialog,
-        { opacity: 0, y: 14, scale: 0.96 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.34, clearProps: 'transform,opacity' },
-        0.04,
-      );
-      const items = dialog.querySelectorAll<HTMLElement>('[data-gsap-modal-item]');
-      if (items.length > 0) {
-        tl.fromTo(
-          items,
-          { opacity: 0, y: 6 },
-          { opacity: 1, y: 0, duration: 0.24, stagger: 0.035, ease: 'power2.out', clearProps: 'transform,opacity' },
-          0.12,
-        );
-      }
-    }, backdrop);
-
-    return () => {
-      restoreOverflow();
-      ctx.revert();
-    };
-  }, [backdropRef, dialogRef]);
-}
-
 export function PantauDetailModal({
   participant,
   isViewingToday,
@@ -90,7 +44,7 @@ export function PantauDetailModal({
 }) {
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
-  useModalEntrance(backdropRef, dialogRef);
+  useModalGsap({ active: true, backdropRef, dialogRef });
 
   return (
     <div
@@ -210,7 +164,7 @@ export function PantauUpdateModal({
 }) {
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
-  useModalEntrance(backdropRef, dialogRef);
+  useModalGsap({ active: true, backdropRef, dialogRef });
 
   return (
     <div

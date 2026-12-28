@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
 import TimePickerDropdown, { padTwoDigits } from '../../../components/TimePickerDropdown';
 import scheduleStyles from '../../../styles/staffPage/ShiftScheduleExtension.module.css';
 import '../../../styles/AppShell.css';
@@ -9,6 +10,21 @@ const ALLOWED_SHIFT_DAYS = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'
 export type ShiftDay = (typeof ALLOWED_SHIFT_DAYS)[number];
 
 export const DEFAULT_SHIFT_DAYS: ShiftDay[] = ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+
+const START_DAY_OPTIONS: readonly SelectDropdownOption<ShiftDay>[] = ALLOWED_SHIFT_DAYS.map((day) => ({
+  value: day,
+  label: day,
+}));
+
+const SHIFT_STATUS_OPTIONS: readonly SelectDropdownOption<'Aktif' | 'Non Aktif'>[] = [
+  { value: 'Aktif', label: 'Aktif' },
+  { value: 'Non Aktif', label: 'Non Aktif' },
+];
+
+const CHECKOUT_OUTSIDE_OPTIONS: readonly SelectDropdownOption<'true' | 'false'>[] = [
+  { value: 'true', label: 'Diizinkan' },
+  { value: 'false', label: 'Wajib di area kantor' },
+];
 
 type Location = { id: string; alamat: string; radius_meters: string; status: string };
 type FormState = {
@@ -130,6 +146,15 @@ export function ShiftDaysField({ value, onChange }: ShiftDaysFieldProps) {
     onChange(buildShiftDayRange(startDay, nextEnd));
   }
 
+  const endDayOptions = useMemo<SelectDropdownOption<ShiftDay>[]>(
+    () => ALLOWED_SHIFT_DAYS.map((day, idx) => ({
+      value: day,
+      label: day,
+      disabled: idx < startIndex,
+    })),
+    [startIndex],
+  );
+
   return (
     <div className={scheduleStyles.daysField} role="group" aria-labelledby="shift-days-label">
       <div className={scheduleStyles.daysHeader}>
@@ -141,35 +166,29 @@ export function ShiftDaysField({ value, onChange }: ShiftDaysFieldProps) {
       </div>
 
       <div className={scheduleStyles.rangeRow}>
-        <label className={scheduleStyles.rangeSelectField} htmlFor="shift-day-start">
-          <span>Dari hari</span>
-          <select
-            id="shift-day-start"
-            value={startDay}
-            onChange={(event) => handleStartChange(event.target.value as ShiftDay)}
-          >
-            {ALLOWED_SHIFT_DAYS.map((day) => (
-              <option key={day} value={day}>{day}</option>
-            ))}
-          </select>
-        </label>
+        <SelectDropdown
+          id="shift-day-start"
+          label="Dari hari"
+          ariaLabel="Dari hari"
+          size="lg"
+          className={scheduleStyles.rangeSelectField}
+          value={startDay}
+          options={START_DAY_OPTIONS}
+          onChange={handleStartChange}
+        />
 
         <span className={scheduleStyles.rangeSeparator} aria-hidden="true">–</span>
 
-        <label className={scheduleStyles.rangeSelectField} htmlFor="shift-day-end">
-          <span>Sampai hari</span>
-          <select
-            id="shift-day-end"
-            value={endDay}
-            onChange={(event) => handleEndChange(event.target.value as ShiftDay)}
-          >
-            {ALLOWED_SHIFT_DAYS.map((day, idx) => (
-              <option key={day} value={day} disabled={idx < startIndex}>
-                {day}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectDropdown
+          id="shift-day-end"
+          label="Sampai hari"
+          ariaLabel="Sampai hari"
+          size="lg"
+          className={scheduleStyles.rangeSelectField}
+          value={endDay}
+          options={endDayOptions}
+          onChange={handleEndChange}
+        />
       </div>
     </div>
   );
@@ -197,6 +216,18 @@ export default function StaffScheduleLocationCreatePage({ locations, onClose, on
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
+  const locationOptions = useMemo<SelectDropdownOption<string>[]>(
+    () => [
+      { value: '', label: 'Pilih lokasi aktif', disabled: true },
+      ...locations.map((location) => ({
+        value: location.id,
+        label: location.alamat,
+        description: `Radius ${Number(location.radius_meters).toLocaleString('id-ID')} m`,
+      })),
+    ],
+    [locations],
+  );
+
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
     setError('');
@@ -204,6 +235,10 @@ export default function StaffScheduleLocationCreatePage({ locations, onClose, on
 
   async function submit(event: FormEvent) {
     event.preventDefault();
+    if (!form.locationId) {
+      setError('Pilih lokasi presensi aktif terlebih dahulu.');
+      return;
+    }
     const totalToleranceMinutes = form.lateToleranceHours * 60 + form.lateToleranceMinute;
     const validationError = validateShiftScheduleInput({
       days: form.days,
@@ -261,13 +296,15 @@ export default function StaffScheduleLocationCreatePage({ locations, onClose, on
                   <span className="staff-form-label-row">Nama shift<span className="staff-required-mark" aria-hidden="true">*</span></span>
                   <input required maxLength={250} value={form.name} onChange={(event) => update('name', event.target.value)} placeholder="Contoh: Shift Pagi" />
                 </label>
-                <label>
-                  <span className="staff-form-label-row">Status<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <select required value={form.status} onChange={(event) => update('status', event.target.value as FormState['status'])}>
-                    <option value="Aktif">Aktif</option>
-                    <option value="Non Aktif">Non Aktif</option>
-                  </select>
-                </label>
+                <SelectDropdown
+                  label="Status"
+                  required
+                  size="lg"
+                  className="staff-participant-dropdown-field"
+                  value={form.status}
+                  options={SHIFT_STATUS_OPTIONS}
+                  onChange={(nextStatus) => update('status', nextStatus)}
+                />
               </div>
 
               <ShiftDaysField value={form.days} onChange={(days) => update('days', days)} />
@@ -293,17 +330,15 @@ export default function StaffScheduleLocationCreatePage({ locations, onClose, on
                 />
               </div>
 
-              <label>
-                <span className="staff-form-label-row">Lokasi presensi<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                <select required value={form.locationId} onChange={(event) => update('locationId', event.target.value)}>
-                  <option value="">Pilih lokasi aktif</option>
-                  {locations.map((location) => (
-                    <option key={location.id} value={location.id}>
-                      {location.alamat} · radius {Number(location.radius_meters).toLocaleString('id-ID')} m
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <SelectDropdown
+                label="Lokasi presensi"
+                required
+                size="lg"
+                className="staff-participant-dropdown-field"
+                value={form.locationId}
+                options={locationOptions}
+                onChange={(nextLocationId) => update('locationId', nextLocationId)}
+              />
 
               <div className="staff-shift-form-row">
                 <LateToleranceDurationField
@@ -317,18 +352,16 @@ export default function StaffScheduleLocationCreatePage({ locations, onClose, on
                     setError('');
                   }}
                 />
-                <label>
-                  <span className="staff-form-label-row">
-                    Presensi pulang luar kantor<span className="staff-required-mark" aria-hidden="true">*</span>
-                  </span>
-                  <select
-                    value={form.allowCheckoutOutsideRadius ? 'true' : 'false'}
-                    onChange={(event) => update('allowCheckoutOutsideRadius', event.target.value === 'true')}
-                  >
-                    <option value="true">Diizinkan</option>
-                    <option value="false">Wajib di area kantor</option>
-                  </select>
-                </label>
+                <SelectDropdown
+                  label="Presensi pulang luar kantor"
+                  required
+                  size="lg"
+                  placement="up"
+                  className="staff-participant-dropdown-field"
+                  value={form.allowCheckoutOutsideRadius ? 'true' : 'false'}
+                  options={CHECKOUT_OUTSIDE_OPTIONS}
+                  onChange={(nextAllow) => update('allowCheckoutOutsideRadius', nextAllow === 'true')}
+                />
               </div>
 
               {error && <p className="dashboard-stats-note" role="alert">{error}</p>}

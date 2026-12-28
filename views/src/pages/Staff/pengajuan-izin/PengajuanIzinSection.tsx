@@ -94,7 +94,7 @@ export default function PengajuanIzinSection({
     const ctx = gsap.context(() => {
       const filtersEl = root.querySelector<HTMLElement>('[data-gsap-leave-filters]');
       const cardEl = root.querySelector<HTMLElement>('[data-gsap-leave-card]');
-      const rows = root.querySelectorAll<HTMLElement>('[data-gsap-leave-row]');
+      const rows = Array.from(root.querySelectorAll<HTMLElement>('[data-gsap-leave-row]')).slice(0, 8);
 
       const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out' } });
       if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
@@ -158,8 +158,8 @@ export default function PengajuanIzinSection({
     <div ref={containerRef}>
       {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
-      <section className="staff-leave-card" data-gsap-leave-card>
-        <div className="staff-leave-toolbar">
+      <section className="staff-monitor-table-card staff-participants-card" data-gsap-leave-card>
+        <div className="staff-monitor-card-heading">
           <h2>Pengajuan Izin</h2>
           <span className="staff-dashboard-count">{visible.length} pengajuan</span>
         </div>
@@ -173,26 +173,29 @@ export default function PengajuanIzinSection({
             placeholder="Cari peserta atau alasan..."
             size="sm"
           />
-          <SelectDropdown
-            ariaLabel="Filter jenis izin"
-            className="staff-monitor-status-filter"
-            value={leaveTypeFilter}
-            options={LEAVE_TYPE_FILTER_OPTIONS}
-            onChange={setLeaveTypeFilter}
-            size="sm"
-          />
-          <SelectDropdown
-            ariaLabel="Filter status pengajuan"
-            className="staff-monitor-status-filter"
-            value={filter}
-            options={LEAVE_STATUS_FILTER_OPTIONS}
-            onChange={setFilter}
-            size="sm"
-          />
+          <div className="staff-participants-filter-pair">
+            <SelectDropdown
+              ariaLabel="Filter jenis izin"
+              className="staff-monitor-status-filter"
+              value={leaveTypeFilter}
+              options={LEAVE_TYPE_FILTER_OPTIONS}
+              onChange={setLeaveTypeFilter}
+              size="sm"
+            />
+            <SelectDropdown
+              ariaLabel="Filter status pengajuan"
+              className="staff-monitor-status-filter"
+              value={filter}
+              options={LEAVE_STATUS_FILTER_OPTIONS}
+              onChange={setFilter}
+              size="sm"
+            />
+          </div>
         </div>
 
-        <BlueScrollArea className="staff-leave-table-wrap">
-          <table className="staff-leave-table">
+        <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-monitor-table-wrap">
+          <div className="staff-participants-hscroll">
+          <table className="staff-participants-table staff-participants-manage-table staff-leave-table">
             <thead>
               <tr>
                 <th>Peserta</th>
@@ -206,7 +209,7 @@ export default function PengajuanIzinSection({
             <tbody>
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="staff-leave-empty">Memuat pengajuan...</td>
+                  <td colSpan={6} className="staff-participants-empty">Memuat pengajuan...</td>
                 </tr>
               ) : visible.length ? (
                 visible.map((request) => (
@@ -221,21 +224,23 @@ export default function PengajuanIzinSection({
                       </span>
                     </td>
                     <td>
-                      <button
-                        className="table-edit-action staff-action-icon-btn staff-action-edit-icon"
-                        type="button"
-                        onClick={() => setSelected(request)}
-                        aria-label={`Update pengajuan izin ${request.participant_name}`}
-                        title="Update"
-                      >
-                        <img src={editOrUpdateIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
-                      </button>
+                      <div className="staff-participant-actions staff-monitor-link-actions">
+                        <button
+                          className="table-edit-action staff-action-icon-btn staff-action-edit-icon"
+                          type="button"
+                          onClick={() => setSelected(request)}
+                          aria-label={`Update pengajuan izin ${request.participant_name}`}
+                          title="Update"
+                        >
+                          <img src={editOrUpdateIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))
               ) : (
                 <tr>
-                  <td colSpan={6} className="staff-leave-empty">
+                  <td colSpan={6} className="staff-participants-empty staff-leave-empty">
                     <strong>{requests.length ? 'Pengajuan tidak ditemukan' : 'Belum ada pengajuan izin'}</strong>
                     <span>
                       {requests.length
@@ -247,6 +252,7 @@ export default function PengajuanIzinSection({
               )}
             </tbody>
           </table>
+          </div>
         </BlueScrollArea>
       </section>
 

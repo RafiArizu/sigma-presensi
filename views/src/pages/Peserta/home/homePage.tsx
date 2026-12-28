@@ -26,6 +26,7 @@ import {
   matchesRecapStatusFilter,
   reconcileDayWithToday,
   summarizeAttendanceDays,
+  type StatusReminderIcon,
 } from './homeAttendanceUtils';
 import {
   HomeFullRecapPanel,
@@ -37,6 +38,55 @@ import {
 } from './HomeComponents';
 
 const HOME_ANIMATION_DURATION = 0.55;
+
+function ReminderLeadIcon({ type }: { type: StatusReminderIcon }) {
+  if (type === 'camera') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h2l1.2-2h4.6l1.2 2h2A2.5 2.5 0 0 1 20 8.5v9A2.5 2.5 0 0 1 17.5 20h-11A2.5 2.5 0 0 1 4 17.5v-9Z" />
+        <circle cx="12" cy="13" r="3.2" />
+      </svg>
+    );
+  }
+  if (type === 'check') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="m8.8 12.2 2.2 2.2 4.4-4.6" />
+      </svg>
+    );
+  }
+  if (type === 'calendar') {
+    return (
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="3" y="4" width="18" height="17" rx="2.5" />
+        <path d="M8 2v4M16 2v4M3 9.5h18" />
+      </svg>
+    );
+  }
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 7.5v4.5l3 1.8" />
+    </svg>
+  );
+}
+
+function ReminderArrowIcon() {
+  return (
+    <svg className={styles.alertLinkArrow} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M5 12h14m-6-6 6 6-6 6" />
+    </svg>
+  );
+}
+
+function statusChipToneClass(tone?: 'danger' | 'warning' | 'present' | 'info' | 'muted'): string {
+  if (tone === 'danger') return styles.alertStatusChipDanger;
+  if (tone === 'warning') return styles.alertStatusChipWarning;
+  if (tone === 'present') return styles.alertStatusChipPresent;
+  if (tone === 'info') return styles.alertStatusChipInfo;
+  return styles.alertStatusChipMuted;
+}
 
 export default function PesertaHomePage() {
   const [month, setMonth] = useState(getCurrentJakartaMonth);
@@ -466,14 +516,40 @@ export default function PesertaHomePage() {
         ) : (
           <>
             <section className={`${styles.alertStrip} ${statusReminder.toneClass}`} role="status" aria-label="Status kehadiran hari ini" data-gsap-alert>
-              <strong className={styles.alertSummary}>{statusReminder.summary}</strong>
+              <div className={styles.alertLead}>
+                <span className={styles.alertIconWrap} aria-hidden="true">
+                  <ReminderLeadIcon type={statusReminder.iconType} />
+                </span>
+                <div className={styles.alertCopy}>
+                  <div className={styles.alertTitleRow}>
+                    <strong className={styles.alertSummary}>{statusReminder.summary}</strong>
+                    {statusReminder.statusTag && (
+                      <span className={`${styles.alertStatusChip} ${statusChipToneClass(statusReminder.statusTagTone)}`}>
+                        {statusReminder.statusTag}
+                      </span>
+                    )}
+                  </div>
+                  {statusReminder.subtitle && (
+                    <span className={styles.alertSubtitle}>{statusReminder.subtitle}</span>
+                  )}
+                </div>
+              </div>
               {statusReminder.badgeLabel ? (
                 <span className={`${styles.alertBadge} ${statusReminder.badgeClass ?? styles.alertBadgePresent}`}>
                   {statusReminder.badgeLabel}
                 </span>
               ) : (
-                <a className={`${styles.alertLink} ${statusReminder.ctaClass}`} href={statusReminder.href}>
-                  {statusReminder.ctaLabel}
+                <a
+                  className={`${styles.alertLink} ${statusReminder.ctaKind === 'secondary' ? styles.alertLinkSecondary : styles.alertLinkPrimary} ${statusReminder.ctaClass}`.trim()}
+                  href={statusReminder.href}
+                >
+                  {statusReminder.ctaKind === 'primary' && (
+                    <span className={styles.alertLinkIcon} aria-hidden="true">
+                      <ReminderLeadIcon type={statusReminder.iconType} />
+                    </span>
+                  )}
+                  <span>{statusReminder.ctaLabel}</span>
+                  <ReminderArrowIcon />
                 </a>
               )}
             </section>

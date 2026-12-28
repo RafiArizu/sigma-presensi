@@ -128,13 +128,16 @@ function ParticipantSearchDropdown({
   }, [selectedName]);
 
   useLayoutEffect(() => {
-    if (!isOpen || !menuRef.current || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const tween = gsap.fromTo(
-      menuRef.current,
-      { opacity: 0, y: -6, scale: 0.98 },
-      { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: 'power3.out', clearProps: 'transform,opacity' },
-    );
-    return () => { tween.kill(); };
+    const menuEl = menuRef.current;
+    if (!isOpen || !menuEl || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        menuEl,
+        { opacity: 0, y: -6, scale: 0.98 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.22, ease: 'power3.out', clearProps: 'transform,opacity' },
+      );
+    }, menuEl);
+    return () => ctx.revert();
   }, [isOpen]);
 
   useEffect(() => {
@@ -414,7 +417,7 @@ export default function AttendanceCalendarCard({
     placementCacheRef.current.clear();
   }, [reloadTick, refreshTrigger]);
 
-  // Aggregate total Hadir, Tidak Hadir, and Izin across the participant's placement period
+  // Lazy-aggregate total Hadir, Tidak Hadir, and Izin across placement months only when Total scope is active
   useEffect(() => {
     if (!data || !selectedParticipant) {
       setPlacementTotals(null);
@@ -428,6 +431,12 @@ export default function AttendanceCalendarCard({
 
     // Always store the currently loaded month snapshot fresh
     placementCacheRef.current.set(`${uid}:${data.month}`, data.days);
+
+    // Defer network fetches for additional months until user actually switches to Total scope
+    if (summaryScope !== 'total') {
+      setPlacementLoading(false);
+      return undefined;
+    }
 
     if (months.length === 0) {
       setPlacementTotals({ hadir: 0, tidakHadir: 0, izin: 0, rate: 0 });
@@ -484,18 +493,21 @@ export default function AttendanceCalendarCard({
       });
 
     return () => controller.abort();
-  }, [data, selectedParticipant, reloadTick, refreshTrigger]);
+  }, [data, selectedParticipant, summaryScope, reloadTick, refreshTrigger]);
 
   // Smooth GSAP progress bar fill for Total Penempatan
   useEffect(() => {
     const bar = placementProgressRef.current;
-    if (!bar || !placementTotals) return;
+    if (!bar || !placementTotals) return undefined;
     const scale = Math.max(0, Math.min(100, placementTotals.rate)) / 100;
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       gsap.set(bar, { scaleX: scale });
-      return;
+      return undefined;
     }
-    gsap.to(bar, { scaleX: scale, duration: 0.45, ease: 'power3.out', overwrite: 'auto' });
+    const tween = gsap.to(bar, { scaleX: scale, duration: 0.45, ease: 'power3.out', overwrite: 'auto' });
+    return () => {
+      tween.kill();
+    };
   }, [placementTotals, summaryScope]);
 
   // Subtle GSAP transition when toggling Bulan ini | Total

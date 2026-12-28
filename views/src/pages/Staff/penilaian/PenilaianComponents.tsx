@@ -1,7 +1,8 @@
-import type { FormEvent } from 'react';
+import { useRef, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import SearchSelectDropdown, { type SearchSelectOption } from '../../../components/SearchSelectDropdown';
 import SelectDropdown from '../../../components/SelectDropdown';
+import { useModalGsap } from '../../../utils/useModalGsap';
 import type {
   AttendanceSuggestion,
   EvaluationItem,
@@ -38,9 +39,8 @@ export function PenilaianDetailContent({
     <div key={criterion.key} className={styles.rubricRow}>
       <div className={styles.criterionInfo}>
         <div className={styles.criterionTitleLine}>
-          <strong>{criterion.label}</strong>
+          <strong title={criterion.hint}>{criterion.label}</strong>
         </div>
-        <p className={styles.criterionHint}>{criterion.hint}</p>
       </div>
       <span className={styles.detailScoreNum}>{val} / 5</span>
       <span className={`${styles.ratingBadge} ${ratingBadgeClass(val)}`}>
@@ -61,29 +61,28 @@ export function PenilaianDetailContent({
       <div className={styles.rubricPanel}>
         <div className={styles.rubricHeader}>
           <div className={styles.rubricTitleBlock}>
-            <h3>Rincian 9 Kriteria Nilai</h3>
-            <p className={styles.rubricLegend}>1 Sangat Kurang · 2 Kurang · 3 Cukup · 4 Baik · 5 Sangat Baik</p>
+            <h3>Rincian Penilaian</h3>
           </div>
           <span className={`${styles.liveAvgPill} ${Number(selected.average_score) >= 4 ? styles.liveAvgPillHigh : ''}`}>
-            Rata-rata: {Number(selected.average_score).toFixed(2)} / 5.00
-            {Number(selected.average_score) >= 4 ? ' · Potensi Rekrutmen' : ''}
+            Rata-rata {Number(selected.average_score).toFixed(2)} / 5.00
+            {Number(selected.average_score) >= 4 ? ' · Potensi' : ''}
           </span>
         </div>
 
-        <div className={styles.rubricSectionLabel}><span>A. Kehadiran &amp; Kedisiplinan (2 Kriteria)</span></div>
+        <div className={styles.rubricSectionLabel}><span>Kedisiplinan</span></div>
         {DISCIPLINE_CRITERIA.map((criterion) => renderReadOnlyRubricRow(criterion, selected[criterion.key]))}
 
-        <div className={styles.rubricSectionLabel}><span>B. Kompetensi, Kolaborasi &amp; Output (7 Kriteria)</span></div>
+        <div className={styles.rubricSectionLabel}><span>Kompetensi &amp; Hasil Kerja</span></div>
         {PERFORMANCE_CRITERIA.map((criterion) => renderReadOnlyRubricRow(criterion, selected[criterion.key]))}
       </div>
 
       <div className={styles.detailNotesBox}>
-        <small>Posisi yang Sesuai (Rekomendasi Rekrutmen)</small>
+        <small>Posisi yang Sesuai</small>
         <p>{selected.posisi_sesuai || 'Belum ditentukan'}</p>
       </div>
 
       <div className={styles.detailNotesBox}>
-        <small>Catatan Pembimbing Lapangan</small>
+        <small>Catatan Pembimbing</small>
         <p>{selected.catatan || 'Tidak ada catatan tambahan.'}</p>
       </div>
 
@@ -95,10 +94,6 @@ export function PenilaianDetailContent({
       </div>
 
       <div className={styles.modalFooter}>
-        <div className={styles.footerScoreSummary}>
-          <span>Skor akhir:</span>
-          <strong>{Number(selected.average_score).toFixed(2)} / 5.00</strong>
-        </div>
         <div className={styles.modalActions}>
           <button type="button" className={styles.secondaryBtn} onClick={onClose}>Tutup</button>
           <button type="button" className={styles.primaryBtn} onClick={() => onEdit(selected)}>Edit Penilaian</button>
@@ -139,18 +134,14 @@ export function PenilaianFormContent({
   onClose: () => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
-  const renderEditableRubricRow = (criterion: ScoreCriterionMeta, suggestedScore?: number | null) => {
+  const renderEditableRubricRow = (criterion: ScoreCriterionMeta) => {
     const currentScore = form[criterion.key];
     return (
       <div key={criterion.key} className={styles.rubricRow}>
         <div className={styles.criterionInfo}>
           <div className={styles.criterionTitleLine}>
-            <strong>{criterion.label}</strong>
-            {suggestedScore != null && (
-              <span className={styles.suggestTag}>Saran sistem: {suggestedScore}/5</span>
-            )}
+            <strong title={criterion.hint}>{criterion.label}</strong>
           </div>
-          <p className={styles.criterionHint}>{criterion.hint}</p>
         </div>
 
         <div className={styles.segmentedTrack} role="group" aria-label={`Nilai ${criterion.label}`}>
@@ -228,36 +219,31 @@ export function PenilaianFormContent({
       <div className={styles.rubricPanel}>
         <div className={styles.rubricHeader}>
           <div className={styles.rubricTitleBlock}>
-            <h3>Rubrik Penilaian (9 Kriteria)</h3>
-            <p className={styles.rubricLegend}>1 Sangat Kurang · 2 Kurang · 3 Cukup · 4 Baik · 5 Sangat Baik</p>
+            <h3>Rubrik Penilaian</h3>
           </div>
           <span className={`${styles.liveAvgPill} ${liveAverage >= 4 ? styles.liveAvgPillHigh : ''}`}>
-            Rata-rata: {liveAverage.toFixed(2)} / 5.00
-            {liveAverage >= 4 ? ' · Potensi Rekrutmen' : ''}
+            Rata-rata {liveAverage.toFixed(2)} / 5.00
+            {liveAverage >= 4 ? ' · Potensi' : ''}
           </span>
         </div>
 
         <div className={styles.rubricSectionLabel}>
-          <span>A. Kehadiran &amp; Kedisiplinan</span>
-          <span>2 Kriteria</span>
+          <span>Kedisiplinan</span>
         </div>
 
         {form.placementId && (
           <div className={styles.suggestInlineBar}>
             <div className={styles.suggestInlineText}>
               {loadingSuggest ? (
-                <span>Menghitung rekomendasi Kehadiran &amp; Disiplin dari data presensi...</span>
+                <span>Memuat rekomendasi presensi...</span>
               ) : suggestion ? (
                 <>
-                  <strong>Rekomendasi Presensi:</strong>{' '}
-                  Kehadiran <b>{suggestion.suggested_kehadiran}/5</b> (
-                  {suggestion.attendance_rate !== null ? `${suggestion.attendance_rate}%` : 'belum ada sesi'}), Disiplin{' '}
-                  <b>{suggestion.suggested_disiplin}/5</b> (
-                  {suggestion.on_time_rate !== null ? `${suggestion.on_time_rate}% tepat waktu` : 'belum ada hadir'}) ·{' '}
-                  {suggestion.present_days} hadir, {suggestion.late_days} telat, {suggestion.leave_days} izin, {suggestion.absent_days} alpha.
+                  <strong>Rekomendasi presensi:</strong>{' '}
+                  Kehadiran <b>{suggestion.suggested_kehadiran}/5</b> · Disiplin <b>{suggestion.suggested_disiplin}/5</b>
+                  {` (${suggestion.present_days} hadir, ${suggestion.late_days} telat)`}
                 </>
               ) : (
-                <span>Belum ada rekaman sesi presensi pada periode ini (nilai awal netral 3/5).</span>
+                <span>Belum ada data sesi presensi (nilai awal 3/5).</span>
               )}
             </div>
             <button
@@ -271,18 +257,10 @@ export function PenilaianFormContent({
           </div>
         )}
 
-        {DISCIPLINE_CRITERIA.map((criterion) => {
-          const suggestedScore = suggestion
-            ? criterion.key === 'kehadiran'
-              ? suggestion.suggested_kehadiran
-              : suggestion.suggested_disiplin
-            : null;
-          return renderEditableRubricRow(criterion, suggestedScore);
-        })}
+        {DISCIPLINE_CRITERIA.map((criterion) => renderEditableRubricRow(criterion))}
 
         <div className={styles.rubricSectionLabel}>
-          <span>B. Kompetensi Teknis, Kolaborasi &amp; Output</span>
-          <span>7 Kriteria</span>
+          <span>Kompetensi &amp; Hasil Kerja</span>
         </div>
 
         {PERFORMANCE_CRITERIA.map((criterion) => renderEditableRubricRow(criterion))}
@@ -299,7 +277,7 @@ export function PenilaianFormContent({
         <div className={styles.fieldGroup}>
           <div className={styles.fieldLabelRow}>
             <label htmlFor="eval-notes-input" className={styles.fieldLabel}>
-              Catatan Pembimbing Lapangan (Opsional)
+              Catatan Pembimbing (Opsional)
             </label>
             <span className={styles.charCounter}>{form.catatan.length}/2000</span>
           </div>
@@ -307,7 +285,7 @@ export function PenilaianFormContent({
             id="eval-notes-input"
             className={styles.textareaInput}
             maxLength={2000}
-            placeholder="Tuliskan evaluasi kualitas kerja, kekuatan utama, area pengembangan, dan pertimbangan rekrutmen..."
+            placeholder="Catatan kekuatan, area perbaikan, atau rekomendasi..."
             value={form.catatan}
             onChange={(event) => onFormChange((current) => ({ ...current, catatan: event.target.value }))}
           />
@@ -317,11 +295,6 @@ export function PenilaianFormContent({
       {formError && <p className={styles.errorBox} role="alert">{formError}</p>}
 
       <div className={styles.modalFooter}>
-        <div className={styles.footerScoreSummary}>
-          <span>Rata-rata akhir:</span>
-          <strong>{liveAverage.toFixed(2)} / 5.00</strong>
-          {liveAverage >= 4 && <span className={`${styles.ratingBadge} ${styles.ratingHigh}`}>Potensi Rekrutmen</span>}
-        </div>
         <div className={styles.modalActions}>
           <button type="button" className={styles.secondaryBtn} disabled={saving} onClick={onClose}>Batal</button>
           <button type="submit" className={styles.primaryBtn} disabled={saving}>
@@ -344,8 +317,13 @@ export function PenilaianDeleteModal({
   onClose: () => void;
   onConfirm: () => void;
 }) {
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+  useModalGsap({ active: true, backdropRef, dialogRef });
+
   return (
     <div
+      ref={backdropRef}
       className={locationStyles.deleteModalBackdrop}
       role="presentation"
       onMouseDown={(event) => {
@@ -353,6 +331,7 @@ export function PenilaianDeleteModal({
       }}
     >
       <section
+        ref={dialogRef}
         className={locationStyles.deleteModal}
         role="dialog"
         aria-modal="true"
@@ -360,7 +339,7 @@ export function PenilaianDeleteModal({
         aria-describedby="delete-evaluation-desc"
       >
         <div className={locationStyles.deleteModalIcon} aria-hidden="true">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M12 3 2.8 20h18.4L12 3Z" />
             <path d="M12 9v4m0 4h.01" />
           </svg>
@@ -396,37 +375,37 @@ export function PenilaianModalShell({
   onClose: () => void;
   children: React.ReactNode;
 }) {
+  const backdropRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
+  useModalGsap({ active: true, backdropRef, dialogRef });
+
   return (
     <div
+      ref={backdropRef}
       className="user-create-modal-backdrop"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !saving) onClose();
       }}
     >
-      <BlueScrollArea className={styles.modalScroll}>
-        <section className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="evaluation-modal-title">
+      <BlueScrollArea className={`staff-participant-modal-scroll ${styles.modalScroll}`}>
+        <section ref={dialogRef} className={styles.modalCard} role="dialog" aria-modal="true" aria-labelledby="evaluation-modal-title">
           <div className={styles.modalHeader}>
             <div>
               <span className={styles.kicker}>
                 {modalMode === 'detail'
-                  ? 'DETAIL PENILAIAN PESERTA'
+                  ? 'DETAIL PENILAIAN'
                   : modalMode === 'edit'
-                    ? 'PERBARUI PENILAIAN'
-                    : 'PENILAIAN PESERTA BARU'}
+                    ? 'EDIT PENILAIAN'
+                    : 'PENILAIAN BARU'}
               </span>
               <h2 id="evaluation-modal-title">
                 {modalMode === 'detail'
                   ? selected?.participant_name
                   : modalMode === 'edit'
                     ? `Edit Penilaian — ${selected?.participant_name}`
-                    : 'Input Penilaian Peserta PKL / Magang'}
+                    : 'Tambah penilaian peserta'}
               </h2>
-              {modalMode !== 'detail' && (
-                <p className={styles.modalSubtitle}>
-                  Evaluasi Akhir menilai keseluruhan performa peserta selama periode penempatan.
-                </p>
-              )}
             </div>
             <button type="button" className={styles.closeButton} onClick={() => !saving && onClose()} aria-label="Tutup modal penilaian">
               ×

@@ -1,12 +1,11 @@
-import crypto from 'node:crypto';
 import { and, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
+import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
 import { db } from '../db/client.js';
 import {
   absenseDecisionsInSigmaPresensi as absenceDecisions,
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceInSigmaPresensi as attendance,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -105,7 +104,8 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
     throw Object.assign(new Error('ACTIVE_SHIFT_REQUIRED'), { code: 'ACTIVE_SHIFT_REQUIRED' });
   }
 
-  return db.transaction(async (tx) => {
+  let pendingAudit: ActivityLogInput | null = null;
+  const updatedResult = await db.transaction(async (tx) => {
     const participantRows = await tx
       .select({ userId: peserta.userId })
       .from(peserta)
@@ -392,13 +392,12 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       }
     }
 
-    await tx.insert(auditEvents).values({
+    pendingAudit = {
       actorUserId: Number.isFinite(staffIdNum) ? staffIdNum : null,
       authorityScope: 'staff_presensi',
       action: 'staff_today_attendance_updated',
       entityType: 'attendance_record',
       entityId: String(recordId),
-      requestId: crypto.randomUUID(),
       safeChanges: {
         participantUserId: participantIdNum,
         workDate: targetDate,
@@ -409,7 +408,7 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
         reason: trimmedReason || null,
         checkoutLocation: mode === 'check_out' ? input.checkoutLocation ?? null : null,
       },
-    });
+    };
 
     return {
       participant_user_id: String(participantIdNum),
@@ -419,4 +418,10 @@ export async function updateParticipantTodayAttendance(input: UpdateTodayAttenda
       checkout_location: mode === 'check_out' ? input.checkoutLocation ?? null : null,
     };
   });
+
+  if (pendingAudit) {
+    logActivity(pendingAudit);
+  }
+
+  return updatedResult;
 }

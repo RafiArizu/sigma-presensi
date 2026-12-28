@@ -6,7 +6,6 @@ import {
   attendanceInSigmaPresensi as attendance,
   attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -15,6 +14,7 @@ import {
   verificationInSigmaPresensi as verification,
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
+import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
 import { deletePrivatePhoto, parseValidatedPhotoDataUrl, savePrivatePhoto } from '../adapters/privatePhotoStorage.js';
 import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
 import { jakartaToday } from './accountCredentials.js';
@@ -245,7 +245,8 @@ export async function submitParticipantMissedCheckout(input: SubmitMissedCheckou
     : null;
 
   try {
-    return await db.transaction(async (tx) => {
+    let pendingAudit: ActivityLogInput | null = null;
+    const committed = await db.transaction(async (tx) => {
       const sessionRows = await tx
         .select({
           sessionId: workSessions.id,
@@ -435,13 +436,12 @@ export async function submitParticipantMissedCheckout(input: SubmitMissedCheckou
         })
         .where(eq(attendanceRecords.id, target.recordId));
 
-      await tx.insert(auditEvents).values({
+      pendingAudit = {
         actorUserId: Number.isFinite(actorUserId) ? actorUserId : null,
         authorityScope,
         action: 'missed_checkout_h_plus_1_submitted',
         entityType: 'attendance_record',
         entityId: String(target.recordId),
-        requestId: crypto.randomUUID(),
         safeChanges: {
           participantUserId: input.participantUserId,
           workDate: target.workDate,
@@ -451,7 +451,7 @@ export async function submitParticipantMissedCheckout(input: SubmitMissedCheckou
           checkoutOutsideRadius,
           photoId,
         },
-      });
+      };
 
       return {
         participant_user_id: String(input.participantUserId),
@@ -463,6 +463,12 @@ export async function submitParticipantMissedCheckout(input: SubmitMissedCheckou
         photo_id: photoId,
       };
     });
+
+    if (pendingAudit) {
+      logActivity(pendingAudit);
+    }
+
+    return committed;
   } catch (error) {
     if (storedPhoto) {
       await deletePrivatePhoto(storedPhoto.storageKey);

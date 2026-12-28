@@ -1,4 +1,5 @@
 import { and, desc, eq, gte, inArray, isNull, lte, notExists, sql } from 'drizzle-orm';
+import { cleanupExpiredLogFiles, logServerError } from '../adapters/activityLogger.js';
 import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
@@ -713,10 +714,15 @@ export async function runDailyAttendanceCycle(now: Date = new Date()): Promise<D
 export function startDailyWorkSessionScheduler(intervalMs = 15 * 60 * 1000): () => void {
   const executeCycle = () => {
     void runDailyAttendanceCycle().catch((error) => {
+      logServerError(error, { scope: 'scheduler:daily-work-session' });
       console.error('[daily-work-session] Failed running daily attendance cycle:', error);
     });
     void cleanupExpiredAttendancePhotos().catch((error) => {
+      logServerError(error, { scope: 'scheduler:photo-retention' });
       console.error('[photo-retention] Failed cleaning up expired attendance photos:', error);
+    });
+    void cleanupExpiredLogFiles().catch((error) => {
+      logServerError(error, { scope: 'scheduler:log-retention' });
     });
   };
 

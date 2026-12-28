@@ -239,6 +239,14 @@
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
 }
 
+.staff-participants-filter-pair {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
 .staff-period-toggle:hover {
   background: #f1f5fb;
 }
@@ -267,8 +275,27 @@
 }
 
 .staff-period-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  margin-top: 0;
   overflow: hidden;
+  transition: grid-template-rows 0.28s cubic-bezier(0.22, 1, 0.36, 1), margin-top 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.staff-period-collapse-open {
+  grid-template-rows: 1fr;
   margin-top: 10px;
+}
+
+.staff-period-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .staff-period-collapse {
+    transition: none;
+  }
 }
 
 .staff-participant-period-bar {
@@ -712,21 +739,39 @@
 }
 
 .user-create-modal-backdrop .staff-participant-form-actions .primary-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   border-radius: 8px;
   background: var(--sigma-navy);
   color: #fff;
+  text-align: center;
 }
 
 .user-create-modal-backdrop .staff-participant-form-actions .secondary-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   border-radius: 8px;
+  text-align: center;
 }
 
 @media (max-width: 700px) {
   .staff-participant-form {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
+}
+
+.user-create-modal-backdrop .staff-participant-form > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.user-create-modal-backdrop .staff-participant-note p {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .user-create-modal-backdrop .staff-participant-detail-grid {
@@ -922,13 +967,17 @@
   }
 }
 
-.user-create-modal-backdrop .staff-participant-form select.staff-participant-program-type:disabled {
+.user-create-modal-backdrop .staff-participant-form .staff-participant-program-type button:disabled {
   cursor: not-allowed;
   opacity: 1 !important;
   background: #e6e6e6 !important;
   border-color: #c8c8c8 !important;
   color: #6b6b6b !important;
   -webkit-text-fill-color: #6b6b6b;
+}
+
+.user-create-modal-backdrop .staff-participant-form .staff-participant-program-type button:disabled svg {
+  color: #6b6b6b;
 }
 
 .staff-participant-modal-scroll {
@@ -948,17 +997,42 @@
 @media (max-width: 620px) {
   .staff-participant-modal-scroll {
     width: 100%;
-    max-height: calc(100dvh - 24px);
+    max-height: 55vh;
+    max-height: 55dvh;
+    overflow-y: auto;
+    overflow-x: hidden;
+    -webkit-overflow-scrolling: touch;
     border-radius: 14px 14px 0 0;
+  }
+
+  .user-create-modal-backdrop .staff-participant-modal-heading {
+    padding: 20px 18px 0;
+  }
+
+  .user-create-modal-backdrop .staff-participant-form {
+    padding: 0 18px 20px;
+  }
+
+  .user-create-modal-backdrop .staff-participant-detail-profile,
+  .user-create-modal-backdrop .staff-participant-password-note {
+    margin-left: 18px;
+    margin-right: 18px;
+  }
+
+  .user-create-modal-backdrop .staff-participant-detail-grid {
+    padding: 0 18px 20px;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 .staff-participant-form .staff-form-label-row,
 .user-form .staff-form-label-row {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 4px;
-  width: auto;
+  width: 100%;
+  min-width: 0;
 }
 
 .staff-participant-form .staff-required-mark {
@@ -972,7 +1046,8 @@
   font-size: .62rem;
   font-weight: 500;
   letter-spacing: .01em;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .staff-participant-filters {
@@ -1167,27 +1242,71 @@
 .staff-participants-table.staff-shift-table {
   width: 100%;
   min-width: 780px;
-  table-layout: auto;
+  table-layout: fixed;
 }
 
 .staff-participants-table.staff-shift-table th,
 .staff-participants-table.staff-shift-table td {
-  padding: 14px 18px;
+  padding: 14px 16px;
+  vertical-align: middle;
 }
 
-.staff-participants-table.staff-shift-table th:nth-child(n),
-.staff-participants-table.staff-shift-table td:nth-child(n) {
-  width: auto;
-  min-width: 0;
+.staff-participants-table.staff-shift-table th:nth-child(1),
+.staff-participants-table.staff-shift-table td:nth-child(1):not(.staff-participants-empty) {
+  width: 24%;
+}
+
+.staff-participants-table.staff-shift-table td.staff-participants-empty {
+  width: 100%;
+  text-align: center;
+}
+
+.staff-participants-table.staff-shift-table th:nth-child(2),
+.staff-participants-table.staff-shift-table td:nth-child(2) {
+  width: 18%;
+  white-space: nowrap;
+}
+
+.staff-participants-table.staff-shift-table th:nth-child(3),
+.staff-participants-table.staff-shift-table td:nth-child(3) {
+  width: 34%;
+}
+
+.staff-participants-table.staff-shift-table th:nth-child(4),
+.staff-participants-table.staff-shift-table td:nth-child(4) {
+  width: 11%;
+  text-align: center;
+}
+
+.staff-participants-table.staff-shift-table th:nth-child(5),
+.staff-participants-table.staff-shift-table td:nth-child(5) {
+  width: 13%;
+  text-align: center;
+}
+
+.staff-participants-table.staff-shift-table td:nth-child(5) .staff-participant-actions {
+  justify-content: center;
+}
+
+.staff-participants-table.staff-shift-table td strong,
+.staff-participants-table.staff-shift-table td small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .staff-participants-table.staff-shift-table td.staff-shift-address-cell {
-  max-width: 280px;
-  white-space: normal;
+  max-width: none;
+  white-space: nowrap;
 }
 
 .staff-participants-table.staff-shift-table tbody tr.staff-shift-row-active td {
   background: #f4f8fe;
+}
+
+.staff-participants-table.staff-shift-table tbody tr.staff-shift-row-active td:first-child {
+  box-shadow: inset 3px 0 0 var(--sigma-navy);
 }
 
 .staff-participants-table.staff-shift-table tbody tr.staff-shift-row-active:hover td {
@@ -1212,7 +1331,8 @@
 }
 
 .user-create-modal-backdrop .staff-shift-create-form .staff-participant-note,
-.staff-shift-create-form label {
+.staff-shift-create-form label,
+.staff-shift-create-form .staff-participant-dropdown-field {
   margin-bottom: 22px;
 }
 
@@ -1306,6 +1426,20 @@
     font-size: 0.96rem;
   }
 
+  .staff-participants-filter-pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .staff-participants-filter-pair .staff-monitor-status-filter {
+    width: 100%;
+    min-width: 0;
+    flex: none;
+  }
+
   .staff-participants-sort-dropdown {
     flex: 1 1 100%;
   }
@@ -1354,6 +1488,8 @@
 
   .staff-participant-form-actions button {
     width: 100%;
+    justify-content: center;
+    text-align: center;
   }
 
   .staff-participant-date-row {

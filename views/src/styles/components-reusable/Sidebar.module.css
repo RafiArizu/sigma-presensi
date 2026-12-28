@@ -38,7 +38,6 @@
   background: var(--sigma-background);
   opacity: 0;
   pointer-events: none;
-  will-change: transform, height;
 }
 
 .activeIndicator::before,
@@ -229,7 +228,6 @@
   flex: 0 0 24px;
   place-items: center;
   color: currentColor;
-  will-change: transform;
 }
 
 .navLinkActive .navIcon,
@@ -476,7 +474,6 @@
     background: var(--sigma-background);
     opacity: 0;
     pointer-events: none;
-    will-change: transform, width;
   }
 
   .mobileNavLink {
