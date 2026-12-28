@@ -42,7 +42,6 @@ export type ParticipantEvaluationItem = EvaluationScores & {
   institution_type: string;
   program_type: string;
   jurusan: string | null;
-  divisi: string | null;
   start_date: string;
   end_date: string;
   placement_status: 'Aktif' | 'Selesai';
@@ -64,7 +63,6 @@ export type PlacementEvaluationTarget = {
   institution_name: string;
   program_type: string;
   jurusan: string | null;
-  divisi: string | null;
   start_date: string;
   end_date: string;
   placement_status: 'Aktif' | 'Selesai';
@@ -178,7 +176,6 @@ const evaluationSelection = {
   institution_type: peserta.jenisInstitutPendidikan,
   program_type: peserta.jenisPrakerin,
   jurusan: peserta.jurusan,
-  divisi: peserta.divisi,
   start_date: peserta.mulaiPrakerin,
   end_date: peserta.selesaiPrakerin,
   placement_status: sql<'Aktif' | 'Selesai'>`CASE WHEN ${placements.status} = 'Aktif' AND ${peserta.mulaiPrakerin} <= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) AND ${peserta.selesaiPrakerin} >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) THEN 'Aktif' ELSE 'Selesai' END`,
@@ -212,7 +209,6 @@ function toEvaluationItem(row: {
   institution_type: string;
   program_type: string;
   jurusan: string | null;
-  divisi: string | null;
   start_date: string;
   end_date: string;
   placement_status: 'Aktif' | 'Selesai';
@@ -245,7 +241,6 @@ function toEvaluationItem(row: {
     institution_type: row.institution_type,
     program_type: row.program_type,
     jurusan: row.jurusan ?? null,
-    divisi: row.divisi ?? null,
     start_date: row.start_date,
     end_date: row.end_date,
     placement_status: row.placement_status,
@@ -294,7 +289,7 @@ export const StaffEvaluationModel = {
       conditions.push(eq(participantEvaluations.periodMonth, filters.month));
     }
     if (filters.divisi) {
-      conditions.push(sql`lower(coalesce(${peserta.divisi}::text, '')) = lower(${filters.divisi})`);
+      conditions.push(sql`lower(coalesce(${participantEvaluations.posisiSesuai}, '')) = lower(${filters.divisi})`);
     }
     if (filters.institution) {
       conditions.push(sql`lower(${peserta.namaInstitutPendidikan}) = lower(${filters.institution})`);
@@ -321,7 +316,7 @@ export const StaffEvaluationModel = {
     if (!searchQuery) return mapped;
 
     return mapped.filter((item) => (
-      `${item.participant_name} ${item.institution_name} ${item.jurusan ?? ''} ${item.divisi ?? ''} ${item.posisi_sesuai ?? ''}`
+      `${item.participant_name} ${item.institution_name} ${item.jurusan ?? ''} ${item.posisi_sesuai ?? ''}`
         .toLowerCase()
         .includes(searchQuery)
     ));
@@ -358,7 +353,6 @@ export const StaffEvaluationModel = {
         institution_name: peserta.namaInstitutPendidikan,
         program_type: peserta.jenisPrakerin,
         jurusan: peserta.jurusan,
-        divisi: peserta.divisi,
         start_date: peserta.mulaiPrakerin,
         end_date: peserta.selesaiPrakerin,
         placement_status: sql<'Aktif' | 'Selesai'>`CASE WHEN ${placements.status} = 'Aktif' AND ${peserta.mulaiPrakerin} <= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) AND ${peserta.selesaiPrakerin} >= ((CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Jakarta')::date) THEN 'Aktif' ELSE 'Selesai' END`,
@@ -385,7 +379,6 @@ export const StaffEvaluationModel = {
       institution_name: row.institution_name,
       program_type: row.program_type,
       jurusan: row.jurusan ?? null,
-      divisi: row.divisi ?? null,
       start_date: row.start_date,
       end_date: row.end_date,
       placement_status: row.placement_status,

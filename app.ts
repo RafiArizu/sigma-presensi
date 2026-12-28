@@ -20,6 +20,13 @@ const loginRateLimiter = rateLimit({
   legacyHeaders: false,
   message: { code: 'LOGIN_RATE_LIMITED', message: 'Terlalu banyak percobaan login. Coba lagi nanti.' },
 });
+const recoveryRateLimiter = rateLimit({
+  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MINUTES ?? 15) * 60 * 1000,
+  limit: Number(process.env.RATE_LIMIT_RECOVERY_MAX_REQUESTS ?? 8),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { code: 'RECOVERY_RATE_LIMITED', message: 'Terlalu banyak permintaan reset password. Coba lagi nanti.' },
+});
 
 export const app = express();
 
@@ -44,6 +51,8 @@ app.use(session({
 
 app.use('/api', requireSameOrigin);
 app.use('/api/auth/login', loginRateLimiter);
+app.use('/api/auth/forgot-password', recoveryRateLimiter);
+app.use('/api/auth/reset-password', recoveryRateLimiter);
 app.use('/api/auth/quick-attendance/challenge', loginRateLimiter);
 app.use('/api', healthRouter);
 app.use((_request, response) => response.status(404).json({ code: 'NOT_FOUND', message: 'Route tidak ditemukan' }));

@@ -220,7 +220,7 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
     expect(rejectPeriodic.payload).toMatchObject({ code: 'INVALID_EVALUATION_INPUT' });
   });
 
-  it('persists jurusan/divisi, creates final evaluations with uniqueness checks, computes suggestion, updates, and soft-deletes', async () => {
+  it('persists jurusan, creates final evaluations with uniqueness checks, computes suggestion, updates, and soft-deletes', async () => {
     const staffRow = await pool.query<{ id: string }>(
       "SELECT id::text AS id FROM sigma_presensi.users WHERE role = 'staff_presensi' AND deleted_at IS NULL ORDER BY id LIMIT 1",
     );
@@ -236,23 +236,19 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
       institutionType: 'Perguruan Tinggi',
       institutionName: 'Universitas Sigma',
       jurusan: 'Teknik Informatika',
-      divisi: 'NOC (Network Operational Center)',
       programType: 'Magang/Kerja Praktik',
       startDate: `${currentMonth}-01`,
       endDate: today,
     });
     expect(created).toBeTruthy();
     expect(created!.jurusan).toBe('Teknik Informatika');
-    expect(created!.divisi).toBe('NOC (Network Operational Center)');
     createdPlacementIds.push(created!.placement_id);
     createdUserIds.push(Number(created!.participant_user_id));
 
     const updatedProfile = await updateStaffParticipant(staffId, created!.placement_id, {
       jurusan: 'Sistem Informasi',
-      divisi: 'Teknisi',
     });
     expect(updatedProfile?.jurusan).toBe('Sistem Informasi');
-    expect(updatedProfile?.divisi).toBe('Teknisi');
 
     const suggestRes = await runController(staffEvaluationSuggestController, {
       userId: staffId,
@@ -285,12 +281,12 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
       },
     });
     expect(createFinal.statusCode).toBe(201);
-    const finalEval = (createFinal.payload as { evaluation: { id: string; average_score: number; jurusan: string; divisi: string; evaluation_type: string; period_month: string | null } }).evaluation;
+    const finalEval = (createFinal.payload as { evaluation: { id: string; average_score: number; jurusan: string; posisi_sesuai: string | null; evaluation_type: string; period_month: string | null } }).evaluation;
     const finalEvalId = finalEval.id;
     createdEvaluationIds.push(Number(finalEvalId));
     expect(finalEval.average_score).toBe(4.44);
     expect(finalEval.jurusan).toBe('Sistem Informasi');
-    expect(finalEval.divisi).toBe('Teknisi');
+    expect(finalEval.posisi_sesuai).toBe('NOC (Network Operational Center)');
     expect(finalEval.evaluation_type).toBe('final');
     expect(finalEval.period_month).toBeNull();
 

@@ -6,7 +6,6 @@ import {
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
-  type PesertaDivisi,
 } from '../db/schema/schema.js';
 import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
 import { verifyPassword, hashPassword } from './password.js';
@@ -20,7 +19,6 @@ type ParticipantInput = {
   institutionType: 'Sekolah' | 'Perguruan Tinggi';
   institutionName: string;
   jurusan?: string | null;
-  divisi?: PesertaDivisi | null;
   programType: 'PKL' | 'Magang/Kerja Praktik';
   startDate: string;
   endDate: string;
@@ -41,11 +39,6 @@ function requireNormalizedIndonesianMobile(phone: string): string {
   return normalized;
 }
 
-function normalizeOptionalDivisi(value: PesertaDivisi | null | undefined): PesertaDivisi | null | undefined {
-  if (value === undefined) return undefined;
-  return value ?? null;
-}
-
 function normalizeOptionalText(value: string | null | undefined): string | null | undefined {
   if (value === undefined) return undefined;
   if (value === null) return null;
@@ -63,7 +56,6 @@ type ParticipantRow = {
   institution_type: string;
   institution_name: string;
   jurusan: string | null;
-  divisi: PesertaDivisi | null;
   program_type: string;
   start_date: string;
   end_date: string;
@@ -87,7 +79,6 @@ const participantSelection = {
   institution_type: peserta.jenisInstitutPendidikan,
   institution_name: peserta.namaInstitutPendidikan,
   jurusan: peserta.jurusan,
-  divisi: peserta.divisi,
   program_type: peserta.jenisPrakerin,
   start_date: peserta.mulaiPrakerin,
   end_date: peserta.selesaiPrakerin,
@@ -124,7 +115,6 @@ const toParticipant = async (row: ParticipantRow) => ({
   institution_type: row.institution_type,
   institution_name: row.institution_name,
   jurusan: row.jurusan ?? null,
-  divisi: row.divisi ?? null,
   program_type: row.program_type,
   start_date: row.start_date,
   end_date: row.end_date,
@@ -170,7 +160,6 @@ export async function createStaffParticipant(staffUserId: string, input: Partici
         jenisInstitutPendidikan: input.institutionType,
         namaInstitutPendidikan: input.institutionName,
         jurusan: normalizeOptionalText(input.jurusan) ?? null,
-        divisi: normalizeOptionalDivisi(input.divisi) ?? null,
         jenisPrakerin: input.programType,
         mulaiPrakerin: input.startDate,
         selesaiPrakerin: input.endDate,
@@ -251,7 +240,6 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
           ...(input.institutionType !== undefined ? { jenisInstitutPendidikan: input.institutionType } : {}),
           ...(input.institutionName !== undefined ? { namaInstitutPendidikan: input.institutionName } : {}),
           ...(input.jurusan !== undefined ? { jurusan: normalizeOptionalText(input.jurusan) ?? null } : {}),
-          ...(input.divisi !== undefined ? { divisi: normalizeOptionalDivisi(input.divisi) ?? null } : {}),
           ...(input.programType !== undefined ? { jenisPrakerin: input.programType } : {}),
           ...(input.startDate !== undefined ? { mulaiPrakerin: input.startDate } : {}),
           ...(input.endDate !== undefined ? { selesaiPrakerin: input.endDate } : {}),

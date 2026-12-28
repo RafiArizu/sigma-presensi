@@ -36,7 +36,6 @@
   border-left: 4px solid var(--sigma-navy);
   border-radius: 14px;
   background: #ffffff;
-  box-shadow: 0 4px 14px rgba(27, 61, 113, 0.05);
 }
 
 .alertLead {

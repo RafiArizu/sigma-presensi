@@ -54,7 +54,6 @@ export function PenilaianDetailContent({
       <div className={styles.detailMetaGrid}>
         <div><small>Sekolah / Kampus</small><strong>{selected.institution_name}</strong></div>
         <div><small>Jurusan</small><strong>{selected.jurusan || 'Belum diisi'}</strong></div>
-        <div><small>Divisi</small><strong>{selected.divisi || 'Belum diisi'}</strong></div>
         <div><small>Program</small><strong>{selected.program_type}</strong></div>
       </div>
 
@@ -177,7 +176,7 @@ export function PenilaianFormContent({
           options={participantSelectOptions}
           disabled={modalMode === 'edit'}
           placeholder="Pilih peserta PKL / Magang"
-          searchPlaceholder="Cari nama, sekolah, jurusan, divisi..."
+          searchPlaceholder="Cari nama, sekolah, atau jurusan..."
           emptyText="Belum ada data peserta dalam penempatan"
           onChange={(nextPlacementId) => onFormChange((current) => ({ ...current, placementId: nextPlacementId }))}
         />
@@ -195,13 +194,6 @@ export function PenilaianFormContent({
               <span className={styles.contextLabel}>Jurusan:</span>
               <span className={selectedParticipantProfile.jurusan ? styles.contextValue : styles.contextMuted}>
                 {selectedParticipantProfile.jurusan || 'Belum diisi'}
-              </span>
-            </span>
-            <span className={styles.contextDot} aria-hidden="true">·</span>
-            <span className={styles.contextItem}>
-              <span className={styles.contextLabel}>Divisi:</span>
-              <span className={selectedParticipantProfile.divisi ? styles.contextValue : styles.contextMuted}>
-                {selectedParticipantProfile.divisi || 'Belum diisi'}
               </span>
             </span>
             <span className={styles.contextDot} aria-hidden="true">·</span>

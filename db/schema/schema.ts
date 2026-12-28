@@ -17,7 +17,6 @@ export const PESERTA_DIVISI_VALUES = [
   'RND (Research and Development)',
 ] as const;
 export type PesertaDivisi = (typeof PESERTA_DIVISI_VALUES)[number];
-export const pesertaDivisiInSigmaPresensi = sigmaPresensi.enum("peserta_divisi", PESERTA_DIVISI_VALUES)
 
 
 export const workSessionsInSigmaPresensi = sigmaPresensi.table("work_sessions", {
@@ -522,7 +521,6 @@ export const pesertaInSigmaPresensi = sigmaPresensi.table("peserta", {
 	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }),
 	namaInstitutPendidikan: varchar("nama_institut_pendidikan", { length: 200 }).notNull(),
 	jurusan: varchar({ length: 150 }).default(sql`NULL`),
-	divisi: pesertaDivisiInSigmaPresensi("divisi").default(sql`NULL`),
 }, (table) => [
 	index("idx_peserta_deleted_at").using("btree", table.deletedAt.asc().nullsLast().op("timestamptz_ops")),
 	index("idx_peserta_institut_pendidikan").using("btree", table.institutPendidikanId.asc().nullsLast().op("int8_ops")),

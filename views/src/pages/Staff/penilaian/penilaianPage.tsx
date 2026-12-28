@@ -160,18 +160,17 @@ export default function StaffEvaluationPage() {
 
   const divisiOptions = useMemo<SelectDropdownOption[]>(() => {
     const unique = new Set<string>(PT_VAIOTECH_DIVISIONS);
-    for (const item of evaluations) if (item.divisi) unique.add(item.divisi);
-    for (const item of participants) if (item.divisi) unique.add(item.divisi);
+    for (const item of evaluations) if (item.posisi_sesuai) unique.add(item.posisi_sesuai);
     return [{ value: 'all', label: 'Semua divisi' }, ...Array.from(unique).map((divisi) => ({ value: divisi, label: divisi }))];
-  }, [evaluations, participants]);
+  }, [evaluations]);
 
   const participantSelectOptions = useMemo<SearchSelectOption[]>(
     () =>
       participants.map((item) => ({
         value: item.placement_id,
         label: item.participant_name,
-        description: `${item.institution_name}${item.divisi ? ` · ${item.divisi}` : ''} · ${item.program_type}`,
-        keywords: `${item.jurusan ?? ''} ${item.divisi ?? ''} ${item.institution_name}`,
+        description: `${item.institution_name} · ${item.program_type}`,
+        keywords: `${item.jurusan ?? ''} ${item.institution_name}`,
       })),
     [participants],
   );
@@ -179,9 +178,9 @@ export default function StaffEvaluationPage() {
   const visibleEvaluations = useMemo(() => {
     const query = search.trim().toLowerCase();
     const filtered = evaluations.filter((item) => {
-      if (divisiFilter !== 'all' && (item.divisi ?? '').toLowerCase() !== divisiFilter.toLowerCase()) return false;
+      if (divisiFilter !== 'all' && (item.posisi_sesuai ?? '').toLowerCase() !== divisiFilter.toLowerCase()) return false;
       if (query) {
-        const haystack = [item.participant_name, item.institution_name, item.jurusan ?? '', item.divisi ?? '', item.posisi_sesuai ?? ''].join(' ').toLowerCase();
+        const haystack = [item.participant_name, item.institution_name, item.jurusan ?? '', item.posisi_sesuai ?? ''].join(' ').toLowerCase();
         if (!haystack.includes(query)) return false;
       }
       return true;
@@ -228,7 +227,6 @@ export default function StaffEvaluationPage() {
         institution_name: selected.institution_name,
         program_type: selected.program_type,
         jurusan: selected.jurusan,
-        divisi: selected.divisi,
         start_date: selected.start_date,
         end_date: selected.end_date,
         placement_status: selected.placement_status,
@@ -312,9 +310,9 @@ export default function StaffEvaluationPage() {
         isEdit ? selected.id : undefined,
       );
       if (saved) {
-        if (divisiFilter !== 'all' && (saved.divisi ?? '').toLowerCase() !== divisiFilter.toLowerCase()) setDivisiFilter('all');
+        if (divisiFilter !== 'all' && (saved.posisi_sesuai ?? '').toLowerCase() !== divisiFilter.toLowerCase()) setDivisiFilter('all');
         const q = search.trim().toLowerCase();
-        if (q && ![saved.participant_name, saved.institution_name, saved.jurusan ?? '', saved.divisi ?? '', saved.posisi_sesuai ?? ''].join(' ').toLowerCase().includes(q)) {
+        if (q && ![saved.participant_name, saved.institution_name, saved.jurusan ?? '', saved.posisi_sesuai ?? ''].join(' ').toLowerCase().includes(q)) {
           setSearch('');
         }
       }
@@ -523,7 +521,6 @@ export default function StaffEvaluationPage() {
                   <tr>
                     <th>Peserta</th>
                     <th>Institusi &amp; Jurusan</th>
-                    <th>Divisi</th>
                     <th>Periode</th>
                     <th className={styles.thCenter}>Rata-rata</th>
                     <th>Posisi Sesuai</th>
@@ -532,10 +529,10 @@ export default function StaffEvaluationPage() {
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td className="staff-participants-empty" colSpan={7}>Memuat data penilaian peserta...</td></tr>
+                    <tr><td className="staff-participants-empty" colSpan={6}>Memuat data penilaian peserta...</td></tr>
                   ) : visibleEvaluations.length === 0 ? (
                     <tr>
-                      <td className="staff-participants-empty" colSpan={7}>
+                      <td className="staff-participants-empty" colSpan={6}>
                         {evaluations.length ? (
                           <div className={styles.emptyFilteredBox}>
                             <span>Tidak ada penilaian yang sesuai dengan filter ({evaluations.length} data tersimpan).</span>
@@ -560,7 +557,6 @@ export default function StaffEvaluationPage() {
                             <strong title={item.institution_name}>{item.institution_name}</strong>
                             <small title={item.jurusan || undefined}>{item.jurusan || 'Jurusan belum diisi'}</small>
                           </td>
-                          <td className={styles.cellText} title={item.divisi || undefined}>{item.divisi || '-'}</td>
                           <td className={styles.cellPeriod}>
                             {formatPenilaianDate(item.start_date)} – {formatPenilaianDate(item.end_date)}
                           </td>

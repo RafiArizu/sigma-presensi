@@ -1,4 +1,5 @@
 import { closeActivityLoggers } from './adapters/activityLogger.js';
+import { closeEmailTransporter } from './adapters/emailSender.js';
 import { app } from './app.js';
 import { startDailyWorkSessionScheduler } from './services/DailyWorkSession.service.js';
 
@@ -10,7 +11,7 @@ const server = app.listen(port, '127.0.0.1', () => {
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
-    void closeActivityLoggers().finally(() => {
+    void Promise.allSettled([closeActivityLoggers(), closeEmailTransporter()]).finally(() => {
       server.close(() => process.exit(0));
     });
   });
