@@ -79,10 +79,6 @@ async function main(): Promise<void> {
         [staffId, locationId],
       )).rows[0]?.id;
       if (!shiftId) throw new Error('SEED_SHIFT_CREATE_FAILED');
-      await client.query(
-        `INSERT INTO sigma_presensi.shift_participants (shift_id, participant_user_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [shiftId, userId],
-      );
       const sessionResult = await client.query<{ id: string }>(
         `SELECT id FROM sigma_presensi.work_sessions WHERE participant_user_id = $1 AND work_date = CURRENT_DATE ORDER BY id LIMIT 1`,
         [userId],

@@ -6,7 +6,6 @@ import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   participantEvaluationsInSigmaPresensi as participantEvaluations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -85,7 +84,6 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
   afterAll(async () => {
     if (createdEvaluationIds.length > 0) {
       await db.delete(participantEvaluations).where(inArray(participantEvaluations.id, createdEvaluationIds));
-      await db.delete(auditEvents).where(inArray(auditEvents.entityId, createdEvaluationIds.map(String)));
     }
     if (createdUserIds.length > 0) {
       const sessionRows = await db
@@ -97,7 +95,6 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
         await db.delete(attendanceRecords).where(inArray(attendanceRecords.workSessionId, sessionIds));
         await db.delete(workSessions).where(inArray(workSessions.id, sessionIds));
       }
-      await db.delete(auditEvents).where(inArray(auditEvents.actorUserId, createdUserIds));
     }
     if (createdPlacementIds.length > 0) {
       await db.delete(placements).where(inArray(placements.id, createdPlacementIds.map((id) => BigInt(id))));
@@ -354,14 +351,5 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
     expect(evaluationAuditEntries.map((entry) => entry.action)).toEqual(
       expect.arrayContaining(['staff_evaluation_created', 'staff_evaluation_deleted']),
     );
-
-    const dbAuditRows = await db
-      .select({ action: auditEvents.action })
-      .from(auditEvents)
-      .where(and(
-        eq(auditEvents.entityType, 'participant_evaluation'),
-        eq(auditEvents.entityId, finalEvalId),
-      ));
-    expect(dbAuditRows).toHaveLength(0);
   });
 });

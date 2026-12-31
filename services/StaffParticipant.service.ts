@@ -2,7 +2,6 @@ import crypto from 'node:crypto';
 import { and, asc, desc, eq, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -268,16 +267,6 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
               reactivatedAt: today,
             },
           };
-          // Kept in PostgreSQL because attendance calendar queries participant_account history for active/inactive intervals.
-          await tx.insert(auditEvents).values({
-            actorUserId: reactivatedPayload.actorUserId,
-            authorityScope: reactivatedPayload.authorityScope,
-            action: reactivatedPayload.action,
-            entityType: reactivatedPayload.entityType,
-            entityId: reactivatedPayload.entityId,
-            requestId: reactivatedPayload.requestId!,
-            safeChanges: reactivatedPayload.safeChanges,
-          });
           pendingReactivationAudit = reactivatedPayload;
         }
       }

@@ -3,12 +3,8 @@ import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   accountTokensInSigmaPresensi as accountTokens,
-  auditEventsInSigmaPresensi as auditEvents,
-  consentRecordsInSigmaPresensi as consentRecords,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
-  sessionsInSigmaPresensi as sessions,
-  shiftParticipantsInSigmaPresensi as shiftParticipants,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
 import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
@@ -226,16 +222,6 @@ export const UserModel = {
             effectiveDate: jakartaToday(),
           },
         };
-        // Kept in PostgreSQL because attendance calendar queries participant_account history for active/inactive intervals.
-        await tx.insert(auditEvents).values({
-          actorUserId: statusChangePayload.actorUserId,
-          authorityScope: statusChangePayload.authorityScope,
-          action: statusChangePayload.action,
-          entityType: statusChangePayload.entityType,
-          entityId: statusChangePayload.entityId,
-          requestId: statusChangePayload.requestId!,
-          safeChanges: statusChangePayload.safeChanges,
-        });
         pendingStatusAudit = statusChangePayload;
       }
       return result[0].id;
@@ -268,12 +254,7 @@ export const UserModel = {
   async permanentDelete(id: string): Promise<boolean> {
     const userId = Number(id);
     return db.transaction(async (tx) => {
-      await tx.update(auditEvents).set({ actorUserId: null }).where(eq(auditEvents.actorUserId, userId));
-      await tx.delete(auditEvents).where(and(eq(auditEvents.entityType, 'participant_account'), eq(auditEvents.entityId, String(userId))));
-      await tx.delete(sessions).where(eq(sessions.userId, userId));
       await tx.delete(accountTokens).where(eq(accountTokens.userId, userId));
-      await tx.delete(consentRecords).where(eq(consentRecords.userId, userId));
-      await tx.delete(shiftParticipants).where(eq(shiftParticipants.participantUserId, userId));
       await tx.delete(placements).where(eq(placements.participantUserId, userId));
       await tx.delete(peserta).where(eq(peserta.userId, userId));
       const result = await tx

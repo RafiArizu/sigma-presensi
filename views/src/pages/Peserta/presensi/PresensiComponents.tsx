@@ -265,6 +265,7 @@ export function PresensiHistoryCard({
     5,
     loading,
   );
+  const activeStatusLabel = HISTORY_STATUS_OPTIONS.find((option) => option.value === statusFilter)?.label ?? 'Semua status';
 
   return (
     <section className={styles.card} aria-label="Riwayat kehadiran peserta" data-gsap-history-card>
@@ -379,6 +380,12 @@ export function PresensiHistoryCard({
             </tbody>
           </table>
         </BlueScrollArea>
+
+        {!loading && (
+          <p className={styles.historyCount}>
+            {activeStatusLabel}: <strong>{visibleHistory.length}</strong>
+          </p>
+        )}
       </div>
     </section>
   );

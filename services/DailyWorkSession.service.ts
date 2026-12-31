@@ -5,7 +5,6 @@ import {
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceInSigmaPresensi as attendance,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  correctionRequestInSigmaPresensi as correctionRequests,
   locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -143,7 +142,6 @@ async function clearUntouchedTodaySessionsTx(
       isNull(attendanceRecords.effectiveCheckOutAt),
       notExists(tx.select({ id: attendance.id }).from(attendance).where(eq(attendance.attendanceRecordId, attendanceRecords.id))),
       notExists(tx.select({ id: verification.id }).from(verification).where(eq(verification.workSessionId, workSessions.id))),
-      notExists(tx.select({ id: correctionRequests.id }).from(correctionRequests).where(eq(correctionRequests.workSessionId, workSessions.id))),
       ...(scopedUserIds ? [inArray(workSessions.participantUserId, scopedUserIds)] : []),
     ));
 

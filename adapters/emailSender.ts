@@ -155,7 +155,7 @@ export async function sendPasswordResetOtpEmail(input: {
     </tr>
     <tr>
       <td style="padding:14px 28px;background:#F8FAFD;border-top:1px solid #E2EBF6;font-size:12px;color:#64748B;">
-        PT. Vaiotech Lintas Nusantara · Sistem Presensi SIGMA
+       SIGMA Presensi
       </td>
     </tr>
   </table>

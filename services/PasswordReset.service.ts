@@ -7,7 +7,6 @@ import { db } from '../db/client.js';
 import {
   accountTokensInSigmaPresensi as accountTokens,
   pesertaInSigmaPresensi as peserta,
-  sessionsInSigmaPresensi as sessions,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
 import { DEFAULT_ACCOUNT_PASSWORD } from './accountCredentials.js';
@@ -420,11 +419,6 @@ export async function confirmPasswordReset(input: {
         isNull(accountTokens.consumedAt),
         isNull(accountTokens.revokedAt),
       ));
-
-    await tx
-      .update(sessions)
-      .set({ revokedAt: sql`CURRENT_TIMESTAMP(6)` })
-      .where(and(eq(sessions.userId, userRow.id), isNull(sessions.revokedAt)));
 
     return userRow.id;
   });

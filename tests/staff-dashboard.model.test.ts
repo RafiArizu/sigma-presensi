@@ -7,7 +7,6 @@ import {
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceInSigmaPresensi as attendance,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -282,21 +281,15 @@ describe('Staff dashboard Drizzle model & today attendance management', () => {
         }
         const sessionRows = await db.select({ id: workSessions.id }).from(workSessions).where(eq(workSessions.participantUserId, createdUserId));
         const sessionIds = sessionRows.map((item) => item.id);
-        let recordIdsAsText: string[] = [];
         if (sessionIds.length > 0) {
           const recordRows = await db.select({ id: attendanceRecords.id }).from(attendanceRecords).where(inArray(attendanceRecords.workSessionId, sessionIds));
           const recordIds = recordRows.map((item) => item.id);
-          recordIdsAsText = recordIds.map((id) => String(id));
           if (recordIds.length > 0) {
             await db.delete(attendance).where(inArray(attendance.attendanceRecordId, recordIds));
             await db.delete(attendanceRecords).where(inArray(attendanceRecords.id, recordIds));
           }
           await db.delete(workSessions).where(inArray(workSessions.id, sessionIds));
         }
-        if (recordIdsAsText.length > 0) {
-          await db.delete(auditEvents).where(and(eq(auditEvents.entityType, 'attendance_record'), inArray(auditEvents.entityId, recordIdsAsText)));
-        }
-        await db.delete(auditEvents).where(and(eq(auditEvents.entityType, 'participant_account'), eq(auditEvents.entityId, String(createdUserId))));
       }
       if (createdPlacementId) {
         await db.delete(placements).where(eq(placements.id, BigInt(createdPlacementId)));

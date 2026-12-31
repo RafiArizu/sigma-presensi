@@ -5,7 +5,6 @@ import {
   absenseDecisionsInSigmaPresensi as absenceDecisions,
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -77,7 +76,6 @@ describe('Staff leave requests controller, service, and Drizzle model', () => {
       await db.delete(workSessions).where(inArray(workSessions.id, sessionIds));
     }
 
-    await db.delete(auditEvents).where(inArray(auditEvents.actorUserId, createdParticipantUserIds));
     await db.delete(placements).where(inArray(placements.participantUserId, createdParticipantUserIds));
     await db.delete(peserta).where(inArray(peserta.userId, createdParticipantUserIds));
     await db.delete(users).where(inArray(users.id, createdParticipantUserIds));

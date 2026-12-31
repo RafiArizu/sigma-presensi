@@ -6,7 +6,6 @@ import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
   attendancePhotosInSigmaPresensi as attendancePhotos,
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -64,7 +63,6 @@ describe('Photo retention service & expired physical cleanup', () => {
       await db.delete(users).where(inArray(users.id, createdParticipantIds));
     }
 
-    await db.delete(auditEvents).where(eq(auditEvents.authorityScope, 'system_retention'));
     await pool.end();
   });
 

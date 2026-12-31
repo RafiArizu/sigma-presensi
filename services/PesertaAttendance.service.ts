@@ -16,6 +16,7 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
+import { verifyAttendanceFacePhoto } from '../adapters/faceDetector.js';
 import { deletePrivatePhoto, parseValidatedPhotoDataUrl, savePrivatePhoto } from '../adapters/privatePhotoStorage.js';
 import { findActiveShiftWithCoords } from '../models/PesertaPortalModel.js';
 import { resolveLateToleranceParts } from '../models/StaffScheduleModel.js';
@@ -279,6 +280,14 @@ export async function submitParticipantAttendance(
       });
     }
   }
+
+  const faceDetection = await verifyAttendanceFacePhoto({
+    buffer: validatedPhoto.buffer,
+    participantUserId: input.participantUserId,
+    action: input.action,
+    source: input.source ?? 'web',
+    workDate: today,
+  });
 
   const storedPhoto = await savePrivatePhoto({
     participantUserId: input.participantUserId,
@@ -688,6 +697,12 @@ export async function submitParticipantAttendance(
           lateMinutes: responsePayload.late_minutes,
           lateSeconds: responsePayload.late_seconds,
           checkoutOutsideRadius: responsePayload.checkout_outside_radius,
+          faceDetection: {
+            detected: faceDetection.detected,
+            faceCount: faceDetection.faceCount,
+            confidence: faceDetection.confidence,
+            model: faceDetection.model,
+          },
         },
       };
 

@@ -4,7 +4,6 @@ import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   shiftsInSigmaPresensi as shifts,
@@ -243,7 +242,6 @@ describe('Staff attendance monthly calendar model & controller', () => {
         await db.delete(placements).where(eq(placements.id, BigInt(createdPlacementId)));
       }
       if (createdUserId) {
-        await db.delete(auditEvents).where(and(eq(auditEvents.entityType, 'participant_account'), eq(auditEvents.entityId, String(createdUserId))));
         await db.delete(peserta).where(eq(peserta.userId, createdUserId));
         await db.delete(users).where(eq(users.id, createdUserId));
       }

@@ -1,5 +1,6 @@
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { setFaceDetectorForTests } from '../adapters/faceDetector.js';
 import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
@@ -7,7 +8,6 @@ import {
   attendanceInSigmaPresensi as attendance,
   attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -291,10 +291,6 @@ describe('H+1 missed check-out eligibility & recovery (Feature 3)', () => {
       }
       if (createdRecordIds.length > 0) {
         await db.delete(attendance).where(inArray(attendance.attendanceRecordId, createdRecordIds));
-        await db.delete(auditEvents).where(and(
-          eq(auditEvents.entityType, 'attendance_record'),
-          inArray(auditEvents.entityId, createdRecordIds.map(String)),
-        ));
       }
       if (createdUserId) {
         await db.delete(attendancePhotos).where(eq(attendancePhotos.userId, createdUserId));
@@ -482,14 +478,12 @@ describe('H+1 missed check-out eligibility & recovery (Feature 3)', () => {
           const rIds = recs.map((r) => r.id);
           if (rIds.length > 0) {
             await db.delete(attendance).where(inArray(attendance.attendanceRecordId, rIds));
-            await db.delete(auditEvents).where(and(eq(auditEvents.entityType, 'attendance_record'), inArray(auditEvents.entityId, rIds.map(String))));
           }
           await db.delete(attendancePhotos).where(eq(attendancePhotos.userId, createdUserId));
           await db.delete(verification).where(eq(verification.userId, createdUserId));
           await db.delete(attendanceRecords).where(inArray(attendanceRecords.workSessionId, sIds));
           await db.delete(workSessions).where(inArray(workSessions.id, sIds));
         }
-        await db.delete(auditEvents).where(eq(auditEvents.actorUserId, createdUserId));
       }
       if (createdPlacementId) await db.delete(placements).where(eq(placements.id, BigInt(createdPlacementId)));
       if (createdUserId) {
@@ -507,6 +501,20 @@ describe('H+1 missed check-out eligibility & recovery (Feature 3)', () => {
   });
 });
 
+beforeAll(() => {
+  setFaceDetectorForTests(async () => ({
+    detected: true,
+    faceCount: 1,
+    confidence: 0.95,
+    faceWidthRatio: 0.35,
+    faceHeightRatio: 0.42,
+    reason: 'FACE_VERIFIED',
+    durationMs: 5,
+    model: 'test-mock',
+  }));
+});
+
 afterAll(async () => {
+  setFaceDetectorForTests(null);
   await pool.end();
 });

@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq, inArray, sql } from 'drizzle-orm';
+import { eq, inArray } from 'drizzle-orm';
 import { flushActivityLogs, getActivityLogFilePath } from '../adapters/activityLogger.js';
 import { setEmailSenderForTests, type SendEmailInput } from '../adapters/emailSender.js';
 import { pool } from '../config/database.js';
@@ -8,7 +8,6 @@ import { db } from '../db/client.js';
 import {
   accountTokensInSigmaPresensi as accountTokens,
   pesertaInSigmaPresensi as peserta,
-  sessionsInSigmaPresensi as sessions,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
 import {
@@ -89,7 +88,6 @@ describe('Auth forgot-password & email OTP reset-password flow', () => {
     }
     if (createdUserIds.length > 0) {
       await db.delete(accountTokens).where(inArray(accountTokens.userId, createdUserIds));
-      await db.delete(sessions).where(inArray(sessions.userId, createdUserIds));
       await db.delete(peserta).where(inArray(peserta.userId, createdUserIds));
       await db.delete(users).where(inArray(users.id, createdUserIds));
     }
@@ -198,7 +196,7 @@ describe('Auth forgot-password & email OTP reset-password flow', () => {
       selesaiPrakerin: '2026-12-31',
     });
 
-    // Seed an active express session and DB session to verify full revocation on reset
+    // Seed an active express session to verify full revocation on reset
     const expressSid = `test-reset-sid-${uniqueSuffix}`;
     createdExpressSids.push(expressSid);
     await pool.query(
@@ -206,13 +204,6 @@ describe('Auth forgot-password & email OTP reset-password flow', () => {
        VALUES ($1, $2::json, CURRENT_TIMESTAMP + INTERVAL '1 hour')`,
       [expressSid, JSON.stringify({ userId: String(userId), role: 'peserta' })],
     );
-
-    const sessionIdHash = uniqueSuffix.padEnd(64, '0').slice(0, 64);
-    await db.insert(sessions).values({
-      idHash: sessionIdHash,
-      userId,
-      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-    });
 
     // 1. Request OTP
     const req1 = await runController(forgotPasswordController, { email: testEmail.toUpperCase() });
@@ -328,12 +319,6 @@ describe('Auth forgot-password & email OTP reset-password flow', () => {
       [expressSid],
     );
     expect(Number(remainingExpressSessions.rows[0]?.count ?? 0)).toBe(0);
-
-    const activeDbSessions = await db
-      .select({ idHash: sessions.idHash })
-      .from(sessions)
-      .where(sql`${sessions.userId} = ${userId} AND ${sessions.revokedAt} IS NULL`);
-    expect(activeDbSessions).toHaveLength(0);
 
     // 10. Verify Pino audit trail logged recovery events without secrets
     await flushActivityLogs();

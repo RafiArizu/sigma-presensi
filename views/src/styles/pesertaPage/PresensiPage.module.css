@@ -524,6 +524,20 @@
   text-align: center;
 }
 
+.historyCount {
+  margin: 10px 0 0;
+  color: #4b5c78;
+  font-size: 0.76rem;
+  font-weight: 500;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.historyCount strong {
+  color: var(--sigma-navy);
+  font-weight: 700;
+}
+
 .statusPill {
   display: inline-flex;
   align-items: center;

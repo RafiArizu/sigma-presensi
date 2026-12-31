@@ -583,7 +583,7 @@ export default function PesertaHomePage() {
                         setViewMode('all');
                       }}
                     >
-                      Seluruh Penempatan
+                      Rekap Kehadiran
                     </button>
                   </div>
                 </div>

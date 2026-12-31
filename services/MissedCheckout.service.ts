@@ -15,6 +15,7 @@ import {
   workSessionsInSigmaPresensi as workSessions,
 } from '../db/schema/schema.js';
 import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
+import { verifyAttendanceFacePhoto, type FaceDetectionResult } from '../adapters/faceDetector.js';
 import { deletePrivatePhoto, parseValidatedPhotoDataUrl, savePrivatePhoto } from '../adapters/privatePhotoStorage.js';
 import { StaffScheduleModel } from '../models/StaffScheduleModel.js';
 import { jakartaToday } from './accountCredentials.js';
@@ -236,6 +237,41 @@ export async function submitParticipantMissedCheckout(input: SubmitMissedCheckou
 
   const validatedPhoto = input.photoDataUrl ? parseValidatedPhotoDataUrl(input.photoDataUrl) : null;
   const ssotPolicy = await loadCurrentSsotLocationAndPolicy();
+
+  if (authorityScope === 'peserta' && input.checkoutOutsideRadiusOverride === undefined && ssotPolicy) {
+    const hasCoords =
+      typeof input.latitude === 'number'
+      && Number.isFinite(input.latitude)
+      && typeof input.longitude === 'number'
+      && Number.isFinite(input.longitude);
+    const preDistance = hasCoords
+      ? calculateDistanceMeters(
+          { latitude: Number(ssotPolicy.latitude), longitude: Number(ssotPolicy.longitude) },
+          { latitude: input.latitude!, longitude: input.longitude! },
+        )
+      : null;
+    const preLocEval = evaluateVerificationLocation({
+      action: 'check_out',
+      distanceMeters: preDistance,
+      radiusMeters: ssotPolicy.radiusMeters,
+      allowCheckoutOutsideRadius: ssotPolicy.allowCheckoutOutsideRadius,
+    });
+    if (!preLocEval.allowed) {
+      throw Object.assign(new Error(preLocEval.code), { code: preLocEval.code, message: preLocEval.message });
+    }
+  }
+
+  let faceDetection: FaceDetectionResult | null = null;
+  if (authorityScope === 'peserta' && validatedPhoto) {
+    faceDetection = await verifyAttendanceFacePhoto({
+      buffer: validatedPhoto.buffer,
+      participantUserId: input.participantUserId,
+      action: 'missed_checkout',
+      source: 'web',
+      workDate: targetWorkDate,
+    });
+  }
+
   const storedPhoto = input.photoDataUrl
     ? await savePrivatePhoto({
         participantUserId: input.participantUserId,
@@ -450,6 +486,14 @@ export async function submitParticipantMissedCheckout(input: SubmitMissedCheckou
           nextStatus: 'completed',
           checkoutOutsideRadius,
           photoId,
+          ...(faceDetection ? {
+            faceDetection: {
+              detected: faceDetection.detected,
+              faceCount: faceDetection.faceCount,
+              confidence: faceDetection.confidence,
+              model: faceDetection.model,
+            },
+          } : {}),
         },
       };
 

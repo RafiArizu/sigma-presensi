@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { and, eq, inArray } from 'drizzle-orm';
+import { setFaceDetectorForTests } from '../adapters/faceDetector.js';
 import { deletePrivatePhoto } from '../adapters/privatePhotoStorage.js';
 import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
@@ -8,7 +9,6 @@ import {
   attendanceInSigmaPresensi as attendance,
   attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   idempotencyRecordsInSigmaPresensi as idempotencyRecords,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -245,7 +245,6 @@ describe('Quick Attendance (FR-009) & Staff Evidence Access (FR-005/FR-012)', ()
           await db.delete(attendanceRecords).where(inArray(attendanceRecords.workSessionId, sessionIds));
           await db.delete(workSessions).where(inArray(workSessions.id, sessionIds));
         }
-        await db.delete(auditEvents).where(eq(auditEvents.actorUserId, createdUserId));
       }
       if (createdPlacementId) {
         await db.delete(placements).where(eq(placements.id, BigInt(createdPlacementId)));
@@ -258,6 +257,20 @@ describe('Quick Attendance (FR-009) & Staff Evidence Access (FR-005/FR-012)', ()
   });
 });
 
+beforeAll(() => {
+  setFaceDetectorForTests(async () => ({
+    detected: true,
+    faceCount: 1,
+    confidence: 0.95,
+    faceWidthRatio: 0.35,
+    faceHeightRatio: 0.42,
+    reason: 'FACE_VERIFIED',
+    durationMs: 5,
+    model: 'test-mock',
+  }));
+});
+
 afterAll(async () => {
+  setFaceDetectorForTests(null);
   await pool.end();
 });

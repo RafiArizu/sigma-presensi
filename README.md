@@ -16,7 +16,7 @@
 | Auth & Sesi | Cookie `HttpOnly` (`express-session` + `connect-pg-simple` pada `public.express_sessions`), Argon2id (`argon2`) |
 | Email & Recovery | Nodemailer (`nodemailer` SMTP pooled via `adapters/emailSender.ts` — reset password OTP 6-digit peserta via email + fallback `[DEV EMAIL PREVIEW]` di development) |
 | Logging | Pino (`pino` — structured async JSONL harian di `logs/` via `adapters/activityLogger.ts`, rotasi & retensi otomatis) |
-| Foto & Lokasi | Storage lokal privat (`storage/private-attendance-photos/`), Leaflet + OSM, Geolocation API, validasi Haversine server (tanpa biometrik/face recognition) |
+| Foto, Wajah & Lokasi | Storage lokal privat (`storage/private-attendance-photos/`), Leaflet + OSM, Geolocation API, validasi Haversine server, & Face Detection hybrid (`@mediapipe/tasks-vision` BlazeFace lokal di browser + verifikasi ulang `onnxruntime-node` UltraFace + `sharp` di `adapters/faceDetector.ts`, dicatat di Pino, tanpa penyimpanan biometrik/face recognition) |
 | Scheduler, CLI & Test | `DailyWorkSession.service.ts`, `PhotoRetention.service.ts`, `database/manageStaff.ts`, Vitest (`tests/`) |
 
 ---
@@ -69,6 +69,8 @@ SMTP_FROM_NAME="SIGMA Presensi"
 SMTP_FROM_EMAIL=no-reply@sigma.local
 PASSWORD_RESET_OTP_TTL_SECONDS=300
 RATE_LIMIT_RECOVERY_MAX_REQUESTS=8
+
+# Test Email OTP Menggunakan Mailpit tanpa login pada tahap development, arahkan SMTP_HOST ke localhost (127.0.0.1) dan SMTP_PORT ke port default Mailpit (1025)
 ```
 
 Migrasi, seed, dan jalankan development:

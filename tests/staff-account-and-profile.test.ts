@@ -3,7 +3,6 @@ import { inArray } from 'drizzle-orm';
 import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
-  auditEventsInSigmaPresensi as auditEvents,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
 import {
@@ -48,7 +47,6 @@ describe('Staff CLI management & self-service profile/password', () => {
       await pool.query('DELETE FROM public.express_sessions WHERE sid = ANY($1::text[])', [createdSessionIds]);
     }
     if (createdStaffIds.length > 0) {
-      await db.delete(auditEvents).where(inArray(auditEvents.entityId, createdStaffIds.map(String)));
       await db.delete(users).where(inArray(users.id, createdStaffIds));
     }
     await pool.end();

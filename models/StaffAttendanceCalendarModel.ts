@@ -5,7 +5,6 @@ import {
   attendanceInSigmaPresensi as attendance,
   attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -407,7 +406,7 @@ export const StaffAttendanceCalendarModel = {
 
     const targetUserId = Number(baseParticipant.participant_user_id);
 
-    const [sessionRows, leaveRows, statusMetaRows, auditRows, activeShift] = await Promise.all([
+    const [sessionRows, leaveRows, statusMetaRows, activeShift] = await Promise.all([
       db
         .select({
           workDate: workSessions.workDate,
@@ -473,18 +472,6 @@ export const StaffAttendanceCalendarModel = {
         .innerJoin(users, eq(users.id, peserta.userId))
         .where(and(managedParticipantFilter(), eq(peserta.userId, targetUserId)))
         .limit(1),
-      db
-        .select({
-          action: auditEvents.action,
-          safeChanges: auditEvents.safeChanges,
-          occurredAt: auditEvents.occurredAt,
-        })
-        .from(auditEvents)
-        .where(and(
-          eq(auditEvents.entityType, 'participant_account'),
-          eq(auditEvents.entityId, String(targetUserId)),
-        ))
-        .orderBy(asc(auditEvents.occurredAt), asc(auditEvents.id)),
       StaffScheduleModel.findActiveShift(),
     ]);
 
@@ -496,7 +483,7 @@ export const StaffAttendanceCalendarModel = {
       userStatus: statusMeta?.userStatus ?? (baseParticipant.account_status === 'Aktif' ? 'active' : 'inactive'),
       placementStatus: statusMeta?.placementStatus ?? 'Aktif',
       userUpdatedAt: statusMeta?.userUpdatedAt ?? today,
-      statusEvents: auditRows,
+      statusEvents: [],
     });
 
     const selectedParticipant: CalendarParticipantOption = {

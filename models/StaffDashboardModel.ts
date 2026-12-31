@@ -5,7 +5,6 @@ import {
   attendanceInSigmaPresensi as attendance,
   attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  correctionRequestInSigmaPresensi as correctionRequests,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -89,7 +88,7 @@ export const StaffDashboardModel = {
     }
 
     const scope = participantScopeForDate(selectedDate, isToday);
-    const [participantRows, todaySessionRows, todayLeaveRows, absenceCount, correctionCount, activeShift] = await Promise.all([
+    const [participantRows, todaySessionRows, todayLeaveRows, absenceCount, activeShift] = await Promise.all([
       db
         .selectDistinctOn([peserta.userId], {
           userId: peserta.userId,
@@ -157,9 +156,6 @@ export const StaffDashboardModel = {
         .orderBy(desc(absenceRequests.updatedAt)),
       db.select({ total: countDistinct(absenceRequests.id).mapWith(Number) }).from(absenceRequests).where(and(
         inArray(absenceRequests.participantUserId, scope), eq(absenceRequests.status, 'pending'),
-      )),
-      db.select({ total: countDistinct(correctionRequests.id).mapWith(Number) }).from(correctionRequests).innerJoin(workSessions, eq(workSessions.id, correctionRequests.workSessionId)).where(and(
-        inArray(workSessions.participantUserId, scope), eq(correctionRequests.status, 'pending'),
       )),
       StaffScheduleModel.findActiveShift(),
     ]);
@@ -240,7 +236,7 @@ export const StaffDashboardModel = {
         participants,
         checkedIn,
         notPresent: participants - checkedIn,
-        pendingRequests: Number(absenceCount[0]?.total ?? 0) + Number(correctionCount[0]?.total ?? 0),
+        pendingRequests: Number(absenceCount[0]?.total ?? 0),
       },
       attendance: presentParticipants.map((item) => ({
         name: item.name,
