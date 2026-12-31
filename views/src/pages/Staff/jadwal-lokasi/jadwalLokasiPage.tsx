@@ -6,7 +6,7 @@ import SearchInput from '../../../components/SearchInput';
 import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
 import '../../../styles/AppShell.css';
 import LocationFeedback from '../../../components/LocationFeedback';
-import { useModalGsap } from '../../../utils/useModalGsap';
+import DeleteConfirmModal from '../../../components/DeleteConfirmModal';
 import StaffScheduleLocationDetailPage from './jadwalLokasiDetailPage';
 import StaffScheduleLocationEditPage from './jadwalLokasiEditPage';
 import StaffScheduleLocationCreatePage, {
@@ -161,8 +161,6 @@ export default function StaffScheduleLocationPage() {
   const previousTabRef = useRef<'shift' | 'lokasi'>('shift');
   const previousActiveShiftIdRef = useRef<string | null | undefined>(undefined);
   const hasPlayedEntranceRef = useRef(false);
-  const deleteBackdropRef = useRef<HTMLDivElement | null>(null);
-  const deleteDialogRef = useRef<HTMLElement | null>(null);
 
   async function load() {
     try {
@@ -278,15 +276,6 @@ export default function StaffScheduleLocationPage() {
     const matchesDay = dayFilter === 'Semua' || (shift.hari ?? []).includes(dayFilter);
     const matchesStatus = statusFilter === 'Semua' || shift.shift_status === statusFilter;
     return matchesQuery && matchesDay && matchesStatus;
-  });
-
-  useModalGsap({
-    active: Boolean(pendingDelete),
-    backdropRef: deleteBackdropRef,
-    dialogRef: deleteDialogRef,
-    dialogDuration: 0.3,
-    backdropDuration: 0.2,
-    animateItems: false,
   });
 
   // GSAP Quiet Hierarchical Cascade: waits for UsersPageShell to mount pageRootNode (StrictMode-safe)
@@ -762,29 +751,19 @@ export default function StaffScheduleLocationPage() {
       </div>
 
       {modal && <StaffScheduleLocationCreatePage locations={locations} onClose={() => setModal(null)} onSaved={saveCreate} />}
-      {pendingDelete && (
-        <div ref={deleteBackdropRef} className={styles.deleteModalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deletingId) setPendingDelete(null); }}>
-          <section ref={deleteDialogRef} className={styles.deleteModal} role="dialog" aria-modal="true" aria-labelledby="delete-shift-title" aria-describedby="delete-shift-description">
-            <div className={styles.deleteModalIcon} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3 2.8 20h18.4L12 3Z" />
-                <path d="M12 9v4m0 4h.01" />
-              </svg>
-            </div>
-            <div className={styles.deleteModalContent}>
-              <span className={styles.kicker}>KONFIRMASI TINDAKAN</span>
-              <h2 id="delete-shift-title">Hapus shift?</h2>
-              <p id="delete-shift-description">Shift <strong>{pendingDelete.nama_shift}</strong> akan dihapus dari jadwal dan lokasi terkelola.</p>
-            </div>
-            <div className={styles.deleteModalActions}>
-              <button className={styles.deleteCancel} type="button" disabled={Boolean(deletingId)} onClick={() => setPendingDelete(null)}>Batal</button>
-              <button className={styles.deleteConfirm} type="button" disabled={Boolean(deletingId)} onClick={() => void remove()}>
-                {deletingId ? 'Menghapus...' : 'Hapus shift'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      <DeleteConfirmModal
+        open={Boolean(pendingDelete)}
+        title="Hapus shift?"
+        description={
+          pendingDelete ? (
+            <>Shift <strong>{pendingDelete.nama_shift}</strong> akan dihapus dari jadwal dan lokasi terkelola.</>
+          ) : null
+        }
+        confirmLabel="Hapus shift"
+        busy={Boolean(deletingId)}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void remove()}
+      />
       {detailShift && <StaffScheduleLocationDetailPage shift={detailShift} onClose={() => setDetailShift(null)} />}
       {editShift && <StaffScheduleLocationEditPage shift={editShift} locations={locations} onClose={() => setEditShift(null)} onSaved={saveEdit} />}
       {feedback && <LocationFeedback resource={feedback.resource} message={feedback.message} variant={feedback.variant} onClose={() => setFeedback(null)} />}

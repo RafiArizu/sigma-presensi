@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import DeleteConfirmModal from '../../../components/DeleteConfirmModal';
 import FormInputField from '../../../components/FormInputField';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
@@ -442,55 +443,19 @@ export default function InstitutPendidikanSection({
         </div>
       )}
 
-      {pendingDelete && (
-        <div
-          className="user-delete-modal-backdrop"
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !isDeleting) setPendingDelete(null);
-          }}
-        >
-          <section
-            className="user-delete-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="delete-institution-title"
-            aria-describedby="delete-institution-description"
-          >
-            <div className={styles.deleteIcon} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3 2.8 20h18.4L12 3Z" />
-                <path d="M12 9v4m0 4h.01" />
-              </svg>
-            </div>
-            <div className={styles.deleteContent}>
-              <span className="admin-kicker">KONFIRMASI TINDAKAN</span>
-              <h2 id="delete-institution-title">Hapus institut pendidikan?</h2>
-              <p id="delete-institution-description">
-                Data institut <strong>{pendingDelete.name}</strong> akan dihapus dari daftar aktif.
-              </p>
-            </div>
-            <div className="user-delete-modal-actions">
-              <button
-                className="secondary-action"
-                type="button"
-                disabled={isDeleting}
-                onClick={() => setPendingDelete(null)}
-              >
-                Batal
-              </button>
-              <button
-                className={styles.deleteConfirm}
-                type="button"
-                disabled={isDeleting}
-                onClick={() => void confirmDeleteInstitution()}
-              >
-                {isDeleting ? 'Menghapus...' : 'Hapus institut'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      <DeleteConfirmModal
+        open={Boolean(pendingDelete)}
+        title="Hapus institut pendidikan?"
+        description={
+          pendingDelete ? (
+            <>Data institut <strong>{pendingDelete.name}</strong> akan dihapus dari daftar aktif.</>
+          ) : null
+        }
+        confirmLabel="Hapus institut"
+        busy={isDeleting}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void confirmDeleteInstitution()}
+      />
 
       {feedback && (
         <LocationFeedback

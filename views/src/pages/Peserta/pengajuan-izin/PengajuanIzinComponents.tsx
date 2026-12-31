@@ -1,5 +1,6 @@
 import { useRef, type ChangeEvent, type FormEvent, type RefObject } from 'react';
 import BlueScrollArea, { useTableMaxRowsStyle } from '../../../components/BlueScrollArea';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import searchIcon from '../../../assets/icons/icons-search.svg';
@@ -118,8 +119,22 @@ export function PengajuanIzinMetricsRow({
   );
 }
 
+const LEAVE_TYPE_OPTIONS: readonly SelectDropdownOption<LeaveType>[] = [
+  { value: 'Izin', label: 'Izin' },
+  { value: 'Sakit', label: 'Sakit' },
+];
+
+const LEAVE_FILTER_STATUS_OPTIONS: readonly SelectDropdownOption<'Semua' | LeaveStatus>[] = [
+  { value: 'Semua', label: 'Semua status' },
+  { value: 'pending', label: 'Menunggu' },
+  { value: 'approved', label: 'Disetujui' },
+  { value: 'rejected', label: 'Ditolak' },
+  { value: 'cancelled', label: 'Dibatalkan' },
+];
+
 export function PengajuanIzinFormCard({
   todayIso,
+  hasAttendanceToday,
   type,
   reason,
   attachmentName,
@@ -134,6 +149,7 @@ export function PengajuanIzinFormCard({
   onReset,
 }: {
   todayIso: string;
+  hasAttendanceToday: boolean;
   type: LeaveType;
   reason: string;
   attachmentName: string;
@@ -147,6 +163,8 @@ export function PengajuanIzinFormCard({
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
   onReset: () => void;
 }) {
+  const formDisabled = hasAttendanceToday || submitting;
+
   return (
     <article className={styles.card} data-gsap-main-card>
       <div className={styles.cardHeading}>
@@ -156,40 +174,48 @@ export function PengajuanIzinFormCard({
         </div>
       </div>
 
-      <form className={styles.form} onSubmit={onSubmit}>
-        <label className={styles.field}>
+      {hasAttendanceToday && (
+        <div className={styles.attendedBadge} role="status" aria-live="polite">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="9.5" />
+            <path d="m8.5 12.3 2.3 2.3 4.8-4.8" />
+          </svg>
+          <span>Sudah presensi hari ini, Izin dinonaktifkan</span>
+        </div>
+      )}
+
+      <form className={`${styles.form} ${hasAttendanceToday ? styles.formLocked : ''}`} onSubmit={onSubmit}>
+        <div className={styles.field}>
           <span className={styles.fieldLabel}>Jenis Pengajuan</span>
-          <div className={styles.selectWrap}>
-            <select
-              className={styles.select}
-              value={type}
-              onChange={(event) => onTypeChange(event.target.value as LeaveType)}
-            >
-              <option value="Izin">Izin</option>
-              <option value="Sakit">Sakit</option>
-            </select>
-            <svg width="16" height="16" className={styles.selectChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </div>
-        </label>
+          <SelectDropdown
+            ariaLabel="Jenis Pengajuan"
+            value={type}
+            options={LEAVE_TYPE_OPTIONS}
+            size="md"
+            disabled={formDisabled}
+            className={hasAttendanceToday ? styles.lockedSelect : styles.formSelectDropdown}
+            onChange={onTypeChange}
+          />
+        </div>
 
         <div className={styles.field}>
           <label className={styles.fieldLabel} htmlFor="leave-proof-upload">
             Lampiran Bukti (Opsional)
           </label>
-          <div className={styles.uploadField}>
+          <div className={`${styles.uploadField} ${hasAttendanceToday ? styles.uploadFieldDisabled : ''}`}>
             <input
               id="leave-proof-upload"
               ref={fileInputRef}
               className={styles.uploadInput}
               type="file"
               accept="image/png,image/jpeg,application/pdf,.png,.jpg,.jpeg,.pdf"
+              disabled={formDisabled}
               onChange={onFileChange}
             />
             <button
               type="button"
               className={styles.uploadTrigger}
+              disabled={formDisabled}
               onClick={() => fileInputRef.current?.click()}
             >
               Pilih Berkas
@@ -197,6 +223,7 @@ export function PengajuanIzinFormCard({
             <button
               type="button"
               className={styles.uploadNameButton}
+              disabled={formDisabled}
               onClick={() => fileInputRef.current?.click()}
               title={attachmentName || 'PNG, JPG, atau PDF (maks. 5 MB)'}
             >
@@ -210,6 +237,7 @@ export function PengajuanIzinFormCard({
               <button
                 type="button"
                 className={styles.uploadClear}
+                disabled={formDisabled}
                 onClick={onClearAttachment}
                 aria-label="Hapus berkas lampiran"
                 title="Hapus berkas"
@@ -227,6 +255,7 @@ export function PengajuanIzinFormCard({
             required
             minLength={5}
             maxLength={500}
+            disabled={formDisabled}
             value={reason}
             onChange={(event) => onReasonChange(event.target.value)}
             placeholder="Tuliskan alasan izin atau kondisi sakit secara jelas..."
@@ -235,14 +264,14 @@ export function PengajuanIzinFormCard({
         </label>
 
         <div className={styles.formActions}>
-          <button type="submit" className={styles.primaryButton} disabled={submitting}>
+          <button type="submit" className={styles.primaryButton} disabled={formDisabled}>
             {submitting ? 'Mengirim...' : 'Kirim Pengajuan'}
           </button>
           <button
             type="button"
             className={styles.resetButton}
             onClick={onReset}
-            disabled={submitting}
+            disabled={formDisabled}
             aria-label="Reset formulir pengajuan"
             title="Reset formulir"
           >
@@ -304,21 +333,13 @@ export function PengajuanIzinTableCard({
             placeholder="Cari alasan atau jenis..."
           />
           <div className={styles.filterSelectWrap}>
-            <select
-              aria-label="Filter status pengajuan"
-              className={styles.filterSelect}
+            <SelectDropdown
+              ariaLabel="Filter status pengajuan"
               value={filterStatus}
-              onChange={(event) => onFilterStatusChange(event.target.value as 'Semua' | LeaveStatus)}
-            >
-              <option value="Semua">Semua status</option>
-              <option value="pending">Menunggu</option>
-              <option value="approved">Disetujui</option>
-              <option value="rejected">Ditolak</option>
-              <option value="cancelled">Dibatalkan</option>
-            </select>
-            <svg width="14" height="14" className={styles.filterSelectChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m6 9 6 6 6-6" />
-            </svg>
+              options={LEAVE_FILTER_STATUS_OPTIONS}
+              size="md"
+              onChange={onFilterStatusChange}
+            />
           </div>
         </div>
       </div>
@@ -472,23 +493,18 @@ export function PengajuanIzinEditModal({
         {editError && <p className={styles.feedbackError} role="alert">{editError}</p>}
 
         <form className={styles.form} onSubmit={onSubmit}>
-          <label className={styles.field}>
+          <div className={styles.field}>
             <span className={styles.fieldLabel}>Jenis Pengajuan</span>
-            <div className={styles.selectWrap}>
-              <select
-                className={styles.select}
-                value={editType}
-                onChange={(event) => onTypeChange(event.target.value as LeaveType)}
-                disabled={updatingEdit}
-              >
-                <option value="Izin">Izin</option>
-                <option value="Sakit">Sakit</option>
-              </select>
-              <svg width="16" height="16" className={styles.selectChevron} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </div>
-          </label>
+            <SelectDropdown
+              ariaLabel="Jenis Pengajuan"
+              value={editType}
+              options={LEAVE_TYPE_OPTIONS}
+              size="md"
+              disabled={updatingEdit}
+              className={styles.formSelectDropdown}
+              onChange={onTypeChange}
+            />
+          </div>
 
           <div className={styles.field}>
             <label className={styles.fieldLabel} htmlFor="edit-leave-proof-upload">

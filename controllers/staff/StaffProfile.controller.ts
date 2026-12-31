@@ -114,8 +114,10 @@ export const staffPasswordChangeController: RequestHandler = async (req, res, ne
   }
 
   try {
+    const userId = req.session.userId;
+    const role = req.session.role ?? 'staff_presensi';
     const result = await changeStaffPassword({
-      staffUserId: Number(req.session.userId),
+      staffUserId: Number(userId),
       currentPassword: parsed.data.currentPassword,
       newPassword: parsed.data.newPassword,
       currentSessionId: req.sessionID,
@@ -124,6 +126,20 @@ export const staffPasswordChangeController: RequestHandler = async (req, res, ne
       res.status(404).json({ code: 'STAFF_NOT_FOUND', message: 'Akun staff presensi tidak ditemukan.' });
       return;
     }
+
+    if (typeof req.session.regenerate === 'function') {
+      req.session.regenerate((regenError) => {
+        if (regenError) {
+          next(regenError);
+          return;
+        }
+        req.session.userId = userId;
+        req.session.role = role;
+        res.json(result);
+      });
+      return;
+    }
+
     res.json(result);
   } catch (error) {
     handleProfileError(error, res, next);

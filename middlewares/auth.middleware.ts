@@ -1,5 +1,7 @@
 import type { RequestHandler } from 'express';
+import { PesertaModel } from '../models/PesertaModel.js';
 import { UserModel, type UserRole } from '../models/UserModel.js';
+import { jakartaToday } from '../services/accountCredentials.js';
 
 export const requireAuthentication: RequestHandler = async (request, response, next) => {
   if (!request.session.userId) {
@@ -29,6 +31,16 @@ export function requireRole(...roles: UserRole[]): RequestHandler {
         response.status(403).json({ code: 'FORBIDDEN', message: 'Akses tidak diizinkan' });
         return;
       }
+
+      if (user.role === 'peserta') {
+        const peserta = await PesertaModel.findByUserId(user.id);
+        if (!peserta || peserta.selesai_prakerin < jakartaToday()) {
+          request.session.destroy?.(() => undefined);
+          response.status(401).json({ code: 'SESSION_INVALID', message: 'Sesi tidak valid' });
+          return;
+        }
+      }
+
       next();
     } catch (error) {
       next(error);

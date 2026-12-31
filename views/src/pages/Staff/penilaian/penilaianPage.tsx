@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import DeleteConfirmModal from '../../../components/DeleteConfirmModal';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
 import { type SearchSelectOption } from '../../../components/SearchSelectDropdown';
@@ -23,8 +24,8 @@ import '../../../styles/AppShell.css';
 import locationStyles from '../../../styles/staffPage/lokasiPage.module.css';
 import styles from '../../../styles/staffPage/PenilaianPage.module.css';
 import {
-  PT_VAIOTECH_DIVISIONS,
   SORT_OPTIONS,
+  buildPosisiSesuaiOptions,
   computeClientAverage,
   createBlankForm,
   formatPenilaianDate,
@@ -32,7 +33,6 @@ import {
   type PenilaianFormState,
 } from './penilaianUtils';
 import {
-  PenilaianDeleteModal,
   PenilaianDetailContent,
   PenilaianFormContent,
   PenilaianModalShell,
@@ -71,6 +71,7 @@ const PENILAIAN_ANIMATION_DURATION = 0.52;
 export default function StaffEvaluationPage() {
   const [evaluations, setEvaluations] = useState<EvaluationItem[]>([]);
   const [participants, setParticipants] = useState<ParticipantOption[]>([]);
+  const [divisions, setDivisions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -108,6 +109,7 @@ export default function StaffEvaluationPage() {
       const overview = await fetchStaffEvaluationsOverview();
       setEvaluations(overview.evaluations);
       setParticipants(overview.participants);
+      setDivisions(overview.divisions);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Data penilaian gagal dimuat');
     } finally {
@@ -159,10 +161,15 @@ export default function StaffEvaluationPage() {
   }, [modalMode, form.placementId]);
 
   const divisiOptions = useMemo<SelectDropdownOption[]>(() => {
-    const unique = new Set<string>(PT_VAIOTECH_DIVISIONS);
+    const unique = new Set<string>(divisions);
     for (const item of evaluations) if (item.posisi_sesuai) unique.add(item.posisi_sesuai);
     return [{ value: 'all', label: 'Semua divisi' }, ...Array.from(unique).map((divisi) => ({ value: divisi, label: divisi }))];
-  }, [evaluations]);
+  }, [divisions, evaluations]);
+
+  const posisiSesuaiOptions = useMemo<SelectDropdownOption[]>(
+    () => buildPosisiSesuaiOptions(divisions),
+    [divisions],
+  );
 
   const participantSelectOptions = useMemo<SearchSelectOption[]>(
     () =>
@@ -263,7 +270,7 @@ export default function StaffEvaluationPage() {
       problem_solving: item.problem_solving,
       sikap_kerja: item.sikap_kerja,
       hasil_kerja: item.hasil_kerja,
-      posisiSesuai: isKnownDivision(item.posisi_sesuai) ? (item.posisi_sesuai ?? '') : '',
+      posisiSesuai: isKnownDivision(item.posisi_sesuai, divisions) ? (item.posisi_sesuai ?? '') : '',
       catatan: item.catatan ?? '',
     });
     setSuggestion(null);
@@ -598,6 +605,7 @@ export default function StaffEvaluationPage() {
               modalMode={modalMode === 'edit' ? 'edit' : 'create'}
               form={form}
               participantSelectOptions={participantSelectOptions}
+              posisiSesuaiOptions={posisiSesuaiOptions}
               selectedParticipantProfile={selectedParticipantProfile}
               suggestion={suggestion}
               loadingSuggest={loadingSuggest}
@@ -618,9 +626,19 @@ export default function StaffEvaluationPage() {
         <LocationFeedback message={feedback.message} subtitle={feedback.subtitle} variant={feedback.variant} resource="evaluation" onClose={() => setFeedback(null)} />
       )}
 
-      {pendingDelete && (
-        <PenilaianDeleteModal target={pendingDelete} deletingId={deletingId} onClose={() => setPendingDelete(null)} onConfirm={() => void confirmDelete()} />
-      )}
+      <DeleteConfirmModal
+        open={Boolean(pendingDelete)}
+        title="Hapus penilaian peserta?"
+        description={
+          pendingDelete ? (
+            <>Data evaluasi akhir untuk <strong>{pendingDelete.participant_name}</strong> akan dihapus.</>
+          ) : null
+        }
+        confirmLabel="Hapus penilaian"
+        busy={Boolean(deletingId)}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void confirmDelete()}
+      />
     </UsersPageShell>
   );
 }

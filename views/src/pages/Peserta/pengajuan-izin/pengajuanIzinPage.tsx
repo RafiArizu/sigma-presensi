@@ -29,6 +29,7 @@ const LEAVE_ANIMATION_DURATION = 0.55;
 export default function PesertaPengajuanIzinPage() {
   const [requests, setRequests] = useState<LeaveRequestItem[]>([]);
   const [period, setPeriod] = useState<PlacementPeriod | null>(null);
+  const [hasAttendanceToday, setHasAttendanceToday] = useState(false);
   const [loading, setLoading] = useState(true);
   const [initialized, setInitialized] = useState(false);
   const [error, setError] = useState('');
@@ -78,6 +79,7 @@ export default function PesertaPengajuanIzinPage() {
     try {
       const payload = await fetchPesertaLeaveRequests();
       setPeriod(payload.placementPeriod);
+      setHasAttendanceToday(payload.hasAttendanceToday);
       setRequests(payload.requests);
     } catch (reasonErr) {
       setError(reasonErr instanceof Error ? reasonErr.message : 'Daftar pengajuan izin gagal dimuat.');
@@ -220,6 +222,7 @@ export default function PesertaPengajuanIzinPage() {
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (hasAttendanceToday) return;
     if (reason.trim().length < 5) {
       setFeedbackPopup({
         message: 'Pengajuan izin belum lengkap',
@@ -395,6 +398,7 @@ export default function PesertaPengajuanIzinPage() {
             <section className={styles.mainGrid}>
               <PengajuanIzinFormCard
                 todayIso={todayIso}
+                hasAttendanceToday={hasAttendanceToday}
                 type={type}
                 reason={reason}
                 attachmentName={attachmentName}

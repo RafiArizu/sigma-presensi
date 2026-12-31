@@ -10,6 +10,7 @@ import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.j
 import { verifyPassword, hashPassword } from './password.js';
 import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday, type AccountQueryDb } from './accountCredentials.js';
 import { normalizeIndonesianMobilePhone } from './phone.js';
+import { revokeUserExpressSessions } from './StaffAccountAdmin.service.js';
 
 type ParticipantInput = {
   name: string;
@@ -189,6 +190,7 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
   const normalizedPhone = input.phone !== undefined ? requireNormalizedIndonesianMobile(input.phone) : undefined;
   try {
     let pendingReactivationAudit: ActivityLogInput | null = null;
+    let shouldRevokeSessionsForUserId: number | null = null;
     const userId = await db.transaction(async (tx) => {
       const ownership = await tx
         .select({
@@ -250,6 +252,10 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
         .set({ status: nextPlacementStatus, updatedAt: sql`CURRENT_TIMESTAMP(6)` })
         .where(eq(placements.id, BigInt(placementId)));
 
+      if (nextPlacementStatus === 'Selesai') {
+        shouldRevokeSessionsForUserId = participantUserId;
+      }
+
       if ((row.endDate < today || row.placementStatus === 'Selesai') && nextPlacementStatus === 'Aktif' && row.endDate < nextEndDate) {
         const inactiveFrom = shiftIsoDate(row.endDate, 1);
         if (inactiveFrom < today) {
@@ -275,6 +281,9 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
     if (pendingReactivationAudit) {
       logActivity(pendingReactivationAudit);
     }
+    if (shouldRevokeSessionsForUserId !== null) {
+      await revokeUserExpressSessions(shouldRevokeSessionsForUserId);
+    }
     if (!userId) return null;
     return findStaffParticipant(staffUserId, placementId);
   } catch (error) {
@@ -284,7 +293,8 @@ export async function updateStaffParticipant(staffUserId: string, placementId: s
 }
 
 export async function removeStaffParticipant(_staffUserId: string, placementId: string): Promise<boolean> {
-  return db.transaction(async (tx) => {
+  let revokedUserId: number | null = null;
+  const removed = await db.transaction(async (tx) => {
     const ownership = await tx
       .select({ userId: placements.participantUserId })
       .from(placements)
@@ -306,9 +316,14 @@ export async function removeStaffParticipant(_staffUserId: string, placementId: 
     if (!activePlacement[0]) {
       await tx.update(peserta).set({ deletedAt: sql`CURRENT_TIMESTAMP(6)`, updatedAt: sql`CURRENT_TIMESTAMP(6)` }).where(eq(peserta.userId, userId));
       await tx.update(users).set({ status: 'inactive', deletedAt: sql`CURRENT_TIMESTAMP(6)`, updatedAt: sql`CURRENT_TIMESTAMP(6)` }).where(eq(users.id, userId));
+      revokedUserId = userId;
     }
     return true;
   });
+  if (revokedUserId !== null) {
+    await revokeUserExpressSessions(revokedUserId);
+  }
+  return removed;
 }
 
 export { DEFAULT_ACCOUNT_PASSWORD as defaultParticipantPassword };

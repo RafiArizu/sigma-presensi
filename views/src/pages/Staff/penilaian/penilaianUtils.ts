@@ -36,23 +36,15 @@ export const SORT_OPTIONS: readonly SelectDropdownOption<EvaluationSortOrder>[] 
   { value: 'updated_desc', label: 'Terbaru Diubah' },
 ];
 
-export const PT_VAIOTECH_DIVISIONS = [
-  'NOC (Network Operational Center)',
-  'Digital Marketing',
-  'Teknisi',
-  'Sales',
-  'Admin',
-  'Customer Service',
-  'RND (Research and Development)',
-] as const;
+export function buildPosisiSesuaiOptions(divisions: readonly string[]): SelectDropdownOption[] {
+  return [
+    { value: '', label: 'Belum ditentukan' },
+    ...divisions.map((divisi) => ({ value: divisi, label: divisi })),
+  ];
+}
 
-export const POSISI_SESUAI_OPTIONS: readonly SelectDropdownOption[] = [
-  { value: '', label: 'Belum ditentukan' },
-  ...PT_VAIOTECH_DIVISIONS.map((divisi) => ({ value: divisi, label: divisi })),
-];
-
-export function isKnownDivision(value: string | null | undefined): boolean {
-  return Boolean(value && (PT_VAIOTECH_DIVISIONS as readonly string[]).includes(value));
+export function isKnownDivision(value: string | null | undefined, divisions: readonly string[]): boolean {
+  return Boolean(value && divisions.includes(value));
 }
 
 export function createBlankForm(): PenilaianFormState {

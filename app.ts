@@ -13,19 +13,34 @@ import { healthRouter } from './routes/health.routes.js';
 
 const PgSession = connectPgSimple(session);
 const frontendOrigin = process.env.FRONTEND_ORIGIN ?? 'http://localhost:5173';
+const rateLimitWindowMs = Number(process.env.RATE_LIMIT_WINDOW_MINUTES ?? 15) * 60 * 1000;
 const loginRateLimiter = rateLimit({
-  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MINUTES ?? 15) * 60 * 1000,
+  windowMs: rateLimitWindowMs,
   limit: Number(process.env.RATE_LIMIT_LOGIN_MAX_REQUESTS ?? 10),
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: { code: 'LOGIN_RATE_LIMITED', message: 'Terlalu banyak percobaan login. Coba lagi nanti.' },
 });
 const recoveryRateLimiter = rateLimit({
-  windowMs: Number(process.env.RATE_LIMIT_WINDOW_MINUTES ?? 15) * 60 * 1000,
+  windowMs: rateLimitWindowMs,
   limit: Number(process.env.RATE_LIMIT_RECOVERY_MAX_REQUESTS ?? 8),
   standardHeaders: 'draft-8',
   legacyHeaders: false,
   message: { code: 'RECOVERY_RATE_LIMITED', message: 'Terlalu banyak permintaan reset password. Coba lagi nanti.' },
+});
+const quickSubmitRateLimiter = rateLimit({
+  windowMs: rateLimitWindowMs,
+  limit: Number(process.env.RATE_LIMIT_QUICK_SUBMIT_MAX_REQUESTS ?? 20),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { code: 'QUICK_SUBMIT_RATE_LIMITED', message: 'Terlalu banyak pengiriman presensi cepat. Coba lagi nanti.' },
+});
+const passwordChangeRateLimiter = rateLimit({
+  windowMs: rateLimitWindowMs,
+  limit: Number(process.env.RATE_LIMIT_PASSWORD_CHANGE_MAX_REQUESTS ?? 10),
+  standardHeaders: 'draft-8',
+  legacyHeaders: false,
+  message: { code: 'PASSWORD_CHANGE_RATE_LIMITED', message: 'Terlalu banyak percobaan ubah password. Coba lagi nanti.' },
 });
 
 export const app = express();
@@ -33,6 +48,14 @@ export const app = express();
 app.set('trust proxy', process.env.TRUST_PROXY === 'true' ? 1 : false);
 app.use(helmet());
 app.use(cors({ origin: frontendOrigin, credentials: true, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] }));
+app.use('/api', requireSameOrigin);
+app.use('/api/auth/login', loginRateLimiter);
+app.use('/api/auth/forgot-password', recoveryRateLimiter);
+app.use('/api/auth/reset-password', recoveryRateLimiter);
+app.use('/api/auth/quick-attendance/challenge', loginRateLimiter);
+app.use('/api/auth/quick-attendance/submit', quickSubmitRateLimiter);
+app.use('/api/staff/profile/password', passwordChangeRateLimiter);
+app.use('/api/peserta/profile/password', passwordChangeRateLimiter);
 app.use('/api/peserta/leave-requests', express.json({ limit: '8mb' }));
 app.use(express.json({ limit: '2mb' }));
 app.use(session({
@@ -49,11 +72,6 @@ app.use(session({
   },
 }));
 
-app.use('/api', requireSameOrigin);
-app.use('/api/auth/login', loginRateLimiter);
-app.use('/api/auth/forgot-password', recoveryRateLimiter);
-app.use('/api/auth/reset-password', recoveryRateLimiter);
-app.use('/api/auth/quick-attendance/challenge', loginRateLimiter);
 app.use('/api', healthRouter);
 app.use((_request, response) => response.status(404).json({ code: 'NOT_FOUND', message: 'Route tidak ditemukan' }));
 

@@ -1,19 +1,17 @@
 import { useRef, type FormEvent } from 'react';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import SearchSelectDropdown, { type SearchSelectOption } from '../../../components/SearchSelectDropdown';
-import SelectDropdown from '../../../components/SelectDropdown';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
 import { useModalGsap } from '../../../utils/useModalGsap';
 import type {
   AttendanceSuggestion,
   EvaluationItem,
   ParticipantOption,
 } from '../../../api/staffPenilaian';
-import locationStyles from '../../../styles/staffPage/lokasiPage.module.css';
 import styles from '../../../styles/staffPage/PenilaianPage.module.css';
 import {
   DISCIPLINE_CRITERIA,
   PERFORMANCE_CRITERIA,
-  POSISI_SESUAI_OPTIONS,
   formatPenilaianDate,
   scoreLabelText,
   type PenilaianFormState,
@@ -106,6 +104,7 @@ export function PenilaianFormContent({
   modalMode,
   form,
   participantSelectOptions,
+  posisiSesuaiOptions,
   selectedParticipantProfile,
   suggestion,
   loadingSuggest,
@@ -121,6 +120,7 @@ export function PenilaianFormContent({
   modalMode: 'create' | 'edit';
   form: PenilaianFormState;
   participantSelectOptions: SearchSelectOption[];
+  posisiSesuaiOptions: readonly SelectDropdownOption[];
   selectedParticipantProfile: ParticipantOption | null;
   suggestion: AttendanceSuggestion | null;
   loadingSuggest: boolean;
@@ -263,7 +263,7 @@ export function PenilaianFormContent({
           label="Posisi yang Sesuai (Opsional)"
           size="lg"
           value={form.posisiSesuai}
-          options={POSISI_SESUAI_OPTIONS}
+          options={posisiSesuaiOptions}
           onChange={(nextValue) => onFormChange((current) => ({ ...current, posisiSesuai: nextValue }))}
         />
         <div className={styles.fieldGroup}>
@@ -295,62 +295,6 @@ export function PenilaianFormContent({
         </div>
       </div>
     </form>
-  );
-}
-
-export function PenilaianDeleteModal({
-  target,
-  deletingId,
-  onClose,
-  onConfirm,
-}: {
-  target: EvaluationItem;
-  deletingId: string | null;
-  onClose: () => void;
-  onConfirm: () => void;
-}) {
-  const backdropRef = useRef<HTMLDivElement>(null);
-  const dialogRef = useRef<HTMLElement>(null);
-  useModalGsap({ active: true, backdropRef, dialogRef });
-
-  return (
-    <div
-      ref={backdropRef}
-      className={locationStyles.deleteModalBackdrop}
-      role="presentation"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget && !deletingId) onClose();
-      }}
-    >
-      <section
-        ref={dialogRef}
-        className={locationStyles.deleteModal}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="delete-evaluation-title"
-        aria-describedby="delete-evaluation-desc"
-      >
-        <div className={locationStyles.deleteModalIcon} aria-hidden="true">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 3 2.8 20h18.4L12 3Z" />
-            <path d="M12 9v4m0 4h.01" />
-          </svg>
-        </div>
-        <div className={locationStyles.deleteModalContent}>
-          <span className={locationStyles.kicker}>KONFIRMASI TINDAKAN</span>
-          <h2 id="delete-evaluation-title">Hapus penilaian peserta?</h2>
-          <p id="delete-evaluation-desc">
-            Data evaluasi akhir untuk <strong>{target.participant_name}</strong> akan dihapus.
-          </p>
-        </div>
-        <div className={locationStyles.deleteModalActions}>
-          <button className={locationStyles.deleteCancel} type="button" disabled={Boolean(deletingId)} onClick={onClose}>Batal</button>
-          <button className={locationStyles.deleteConfirm} type="button" disabled={Boolean(deletingId)} onClick={onConfirm}>
-            {deletingId ? 'Menghapus...' : 'Hapus penilaian'}
-          </button>
-        </div>
-      </section>
-    </div>
   );
 }
 

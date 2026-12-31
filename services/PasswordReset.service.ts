@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { and, desc, eq, gt, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, gte, isNull, sql } from 'drizzle-orm';
 import { logActivity, logServerError } from '../adapters/activityLogger.js';
 import { sendPasswordResetOtpEmail } from '../adapters/emailSender.js';
 import { sessionConfig } from '../config/session.js';
@@ -9,7 +9,7 @@ import {
   pesertaInSigmaPresensi as peserta,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
-import { DEFAULT_ACCOUNT_PASSWORD } from './accountCredentials.js';
+import { DEFAULT_ACCOUNT_PASSWORD, jakartaToday } from './accountCredentials.js';
 import { hashPassword, verifyPassword } from './password.js';
 import { revokeUserExpressSessions } from './StaffAccountAdmin.service.js';
 
@@ -19,28 +19,30 @@ const OTP_RESEND_COOLDOWN_SECONDS = 60;
 const GRANT_TTL_SECONDS = 600;
 const MAX_OTP_ATTEMPTS = 5;
 
-const failedOtpAttempts = new Map<number, number>();
-
 function getOtpTtlSeconds(): number {
   const configured = Number(process.env.PASSWORD_RESET_OTP_TTL_SECONDS ?? 300);
   if (!Number.isFinite(configured)) return 300;
   return Math.max(60, Math.min(900, Math.floor(configured)));
 }
 
-function getHmacSecret(): string {
-  return sessionConfig.secret;
+function getHmacKey(): Buffer {
+  const baseSecret = (process.env.PASSWORD_RESET_HMAC_SECRET ?? '').trim() || sessionConfig.secret;
+  return crypto
+    .createHmac('sha256', baseSecret)
+    .update('sigma:password-reset-hmac-key:v1')
+    .digest();
 }
 
 function computeOtpHash(userId: number, otp: string, expiresEpochSeconds: number): string {
   return crypto
-    .createHmac('sha256', getHmacSecret())
+    .createHmac('sha256', getHmacKey())
     .update(`${PURPOSE_OTP}:${userId}:${otp}:${expiresEpochSeconds}`)
     .digest('hex');
 }
 
 function computeGrantHash(resetToken: string): string {
   return crypto
-    .createHmac('sha256', getHmacSecret())
+    .createHmac('sha256', getHmacKey())
     .update(`${PURPOSE_GRANT}:${resetToken}`)
     .digest('hex');
 }
@@ -53,14 +55,9 @@ function constantTimeHexEqual(leftHex: string, rightHex: string): boolean {
   return crypto.timingSafeEqual(leftBuf, rightBuf);
 }
 
-function pruneAttemptCache() {
-  if (failedOtpAttempts.size > 5_000) {
-    failedOtpAttempts.clear();
-  }
-}
-
+/** Retained as a no-op for test compatibility now that attempt counts live in PostgreSQL. */
 export function clearOtpAttemptCacheForTests(): void {
-  failedOtpAttempts.clear();
+  // No-op: failed attempts are stored persistently on account_tokens.failed_attempts.
 }
 
 async function findEligiblePesertaByEmail(rawEmail: string): Promise<{
@@ -71,6 +68,7 @@ async function findEligiblePesertaByEmail(rawEmail: string): Promise<{
   const normalized = rawEmail.trim().toLowerCase();
   if (!normalized) return null;
 
+  const today = jakartaToday();
   const rows = await db
     .select({
       id: users.id,
@@ -86,6 +84,7 @@ async function findEligiblePesertaByEmail(rawEmail: string): Promise<{
       eq(users.role, 'peserta'),
       eq(users.status, 'active'),
       isNull(users.deletedAt),
+      gte(peserta.selesaiPrakerin, today),
     ))
     .limit(1);
 
@@ -139,8 +138,9 @@ export async function requestPasswordResetOtp(rawEmail: string): Promise<Request
   if (latest) {
     const elapsedSec = (Date.now() - new Date(latest.createdAt).getTime()) / 1000;
     if (elapsedSec < OTP_RESEND_COOLDOWN_SECONDS) {
+      // Return uniform cooldownSeconds to prevent email/role enumeration via decrementing timers.
       return {
-        cooldownSeconds: Math.max(1, Math.ceil(OTP_RESEND_COOLDOWN_SECONDS - elapsedSec)),
+        cooldownSeconds: OTP_RESEND_COOLDOWN_SECONDS,
         expiresInSeconds: otpTtlSeconds,
       };
     }
@@ -255,17 +255,22 @@ export async function verifyPasswordResetOtp(rawEmail: string, rawOtp: string): 
   const matches = constantTimeHexEqual(activeOtp.tokenHash, candidateHash);
 
   if (!matches) {
-    pruneAttemptCache();
-    const nextAttempts = (failedOtpAttempts.get(activeOtp.id) ?? 0) + 1;
-    failedOtpAttempts.set(activeOtp.id, nextAttempts);
+    const updatedAttempt = await db
+      .update(accountTokens)
+      .set({
+        failedAttempts: sql`${accountTokens.failedAttempts} + 1`,
+        revokedAt: sql`CASE WHEN ${accountTokens.failedAttempts} + 1 >= ${MAX_OTP_ATTEMPTS} THEN CURRENT_TIMESTAMP(6) ELSE ${accountTokens.revokedAt} END`,
+      })
+      .where(and(
+        eq(accountTokens.id, activeOtp.id),
+        isNull(accountTokens.consumedAt),
+        isNull(accountTokens.revokedAt),
+      ))
+      .returning({ failedAttempts: accountTokens.failedAttempts });
+
+    const nextAttempts = updatedAttempt[0]?.failedAttempts ?? MAX_OTP_ATTEMPTS;
 
     if (nextAttempts >= MAX_OTP_ATTEMPTS) {
-      await db
-        .update(accountTokens)
-        .set({ revokedAt: sql`CURRENT_TIMESTAMP(6)` })
-        .where(and(eq(accountTokens.id, activeOtp.id), isNull(accountTokens.consumedAt), isNull(accountTokens.revokedAt)));
-      failedOtpAttempts.delete(activeOtp.id);
-
       logActivity({
         actorUserId: account.id,
         authorityScope: 'auth_recovery',
@@ -326,7 +331,6 @@ export async function verifyPasswordResetOtp(rawEmail: string, rawOtp: string): 
     throw invalidError;
   }
 
-  failedOtpAttempts.delete(activeOtp.id);
   logActivity({
     actorUserId: account.id,
     authorityScope: 'auth_recovery',

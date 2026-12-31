@@ -288,6 +288,7 @@ export const accountTokensInSigmaPresensi = sigmaPresensi.table("account_tokens"
 	issuedBy: bigint("issued_by", { mode: "number" }).notNull(),
 	tokenHash: char("token_hash", { length: 64 }).notNull(),
 	purpose: varchar({ length: 32 }).notNull(),
+	failedAttempts: smallint("failed_attempts").default(0).notNull(),
 	expiresAt: timestamp("expires_at", { precision: 6, withTimezone: true, mode: 'string' }).notNull(),
 	consumedAt: timestamp("consumed_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
 	revokedAt: timestamp("revoked_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),

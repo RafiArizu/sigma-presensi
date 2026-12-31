@@ -88,16 +88,18 @@ async function readJson<T>(response: Response): Promise<T> {
 export async function fetchStaffEvaluationsOverview(): Promise<{
   evaluations: EvaluationItem[];
   participants: ParticipantOption[];
+  divisions: string[];
 }> {
   const [evalRes, participantsRes] = await Promise.all([
     fetch('/api/staff/evaluations', { credentials: 'include', cache: 'no-store' }),
     fetch('/api/staff/participants', { credentials: 'include', cache: 'no-store' }),
   ]);
-  const evalData = await readJson<{ evaluations?: EvaluationItem[] }>(evalRes);
+  const evalData = await readJson<{ evaluations?: EvaluationItem[]; divisions?: string[] }>(evalRes);
   const participantsData = await readJson<{ participants?: ParticipantOption[] }>(participantsRes);
   return {
     evaluations: evalData.evaluations ?? [],
     participants: participantsData.participants ?? [],
+    divisions: evalData.divisions ?? [],
   };
 }
 

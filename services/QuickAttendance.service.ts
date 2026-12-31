@@ -12,11 +12,12 @@ import {
 } from '../db/schema/schema.js';
 import { findActiveShiftWithCoords } from '../models/PesertaPortalModel.js';
 import { UserModel } from '../models/UserModel.js';
+import { logActivity } from '../adapters/activityLogger.js';
 import { parseValidatedPhotoDataUrl } from '../adapters/privatePhotoStorage.js';
 import { jakartaToday } from './accountCredentials.js';
 import { evaluateCheckInWindow, evaluateCheckOutWindow } from './AttendancePolicy.service.js';
 import { ensureTodayWorkSessions } from './DailyWorkSession.service.js';
-import { verifyPassword } from './password.js';
+import { verifyPasswordConstantTime } from './password.js';
 import {
   submitParticipantAttendance,
   type ParticipantAttendanceSubmitResult,
@@ -60,15 +61,26 @@ export async function issueQuickAttendanceChallenge(input: {
   action: QuickAttendanceAction;
   now?: Date;
 }): Promise<QuickAttendanceChallengeResult> {
-  const user = input.identifier.includes('@')
+  const isEmailIdentifier = input.identifier.includes('@');
+  const user = isEmailIdentifier
     ? await UserModel.findByEmail(input.identifier)
     : await UserModel.findByUsername(input.identifier);
 
-  const passwordMatches = user?.password_hash
-    ? await verifyPassword(user.password_hash, input.password)
-    : false;
+  const passwordMatches = await verifyPasswordConstantTime(user?.password_hash, input.password);
 
   if (!user || user.status !== 'active' || user.role !== 'peserta' || !passwordMatches) {
+    logActivity({
+      actorUserId: user && /^\d+$/.test(user.id) ? Number(user.id) : null,
+      authorityScope: 'auth_quick_attendance',
+      action: 'quick_attendance_auth_failed',
+      entityType: 'user',
+      entityId: user ? user.id : null,
+      safeChanges: {
+        action: input.action,
+        identifierType: isEmailIdentifier ? 'email' : 'username',
+        reason: !user ? 'user_not_found' : !passwordMatches ? 'invalid_password' : 'account_ineligible',
+      },
+    });
     throwDomainError('INVALID_CREDENTIALS', 'Username/email atau password salah.');
   }
 

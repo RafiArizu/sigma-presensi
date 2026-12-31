@@ -24,6 +24,7 @@ export type PlacementPeriod = {
 
 export type LeaveRequestsPayload = {
   placementPeriod: PlacementPeriod | null;
+  hasAttendanceToday: boolean;
   requests: LeaveRequestItem[];
 };
 
@@ -38,6 +39,7 @@ export async function fetchPesertaLeaveRequests(): Promise<LeaveRequestsPayload>
   }
   return {
     placementPeriod: (json.placementPeriod as PlacementPeriod | undefined) ?? null,
+    hasAttendanceToday: Boolean(json.hasAttendanceToday),
     requests: Array.isArray(json.requests) ? (json.requests as LeaveRequestItem[]) : [],
   };
 }

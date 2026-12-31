@@ -12,6 +12,8 @@ export type LeaveRequest = {
   participant_name: string;
   leave_type: string;
   request_date: string;
+  start_date?: string;
+  end_date?: string;
   reason: string;
   decision_reason?: string | null;
   status: RequestStatus;

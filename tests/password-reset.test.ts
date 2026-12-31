@@ -205,15 +205,18 @@ describe('Auth forgot-password & email OTP reset-password flow', () => {
       [expressSid, JSON.stringify({ userId: String(userId), role: 'peserta' })],
     );
 
-    // 1. Request OTP
+    // 1. Request OTP (subject must NOT leak OTP digits)
     const req1 = await runController(forgotPasswordController, { email: testEmail.toUpperCase() });
     expect(req1.statusCode).toBe(200);
+    expect(req1.payload.cooldownSeconds).toBe(60);
     expect(sentEmails).toHaveLength(1);
     const firstOtp = extractOtpFromEmail(sentEmails[0]!);
+    expect(sentEmails[0]!.subject).not.toContain(firstOtp);
 
-    // 2. Immediate second request hits silent cooldown (no email bombing)
+    // 2. Immediate second request hits silent cooldown with UNIFORM cooldownSeconds (anti-enumeration)
     const reqCooldown = await runController(forgotPasswordController, { email: testEmail });
     expect(reqCooldown.statusCode).toBe(200);
+    expect(reqCooldown.payload.cooldownSeconds).toBe(60);
     expect(sentEmails).toHaveLength(1);
 
     // 3. Five consecutive wrong OTP attempts lock & revoke the active OTP
@@ -232,6 +235,15 @@ describe('Auth forgot-password & email OTP reset-password flow', () => {
     });
     expect(lockedRes.statusCode).toBe(429);
     expect(lockedRes.payload.code).toBe('OTP_ATTEMPTS_EXCEEDED');
+
+    // Verify failed_attempts persisted in PostgreSQL (survives process restarts)
+    const [lockedTokenRow] = await db
+      .select({ failedAttempts: accountTokens.failedAttempts, revokedAt: accountTokens.revokedAt })
+      .from(accountTokens)
+      .where(eq(accountTokens.userId, userId))
+      .limit(1);
+    expect(lockedTokenRow?.failedAttempts).toBe(5);
+    expect(lockedTokenRow?.revokedAt).toBeTruthy();
 
     // Original OTP must no longer work after lockout
     const revokedOtpRes = await runController(verifyResetOtpController, {

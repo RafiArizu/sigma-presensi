@@ -332,7 +332,10 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
       query: { divisi: 'Teknisi', search: 'Evaluasi Peserta Uji' },
     });
     expect(listFinal.statusCode).toBe(200);
-    expect((listFinal.payload as { evaluations: Array<{ id: string }> }).evaluations.some((row) => row.id === finalEvalId)).toBe(true);
+    const listPayload = listFinal.payload as { evaluations: Array<{ id: string }>; divisions: string[] };
+    expect(listPayload.evaluations.some((row) => row.id === finalEvalId)).toBe(true);
+    expect(listPayload.divisions).toContain('Teknisi');
+    expect(listPayload.divisions.length).toBeGreaterThanOrEqual(7);
 
     const delRes = await runController(staffEvaluationDeleteController, {
       userId: staffId,

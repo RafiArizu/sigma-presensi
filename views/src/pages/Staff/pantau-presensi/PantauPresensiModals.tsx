@@ -302,28 +302,58 @@ export function PantauUpdateModal({
                   )}
                 </>
               ) : (
-                <label htmlFor="today-checkout-location">
-                  <span className="staff-form-label-row">Lokasi absen<span className="staff-required-mark" aria-hidden="true">*</span></span>
-                  <select
-                    id="today-checkout-location"
-                    value={form.checkoutLocation}
-                    onChange={(event) => {
-                      onClearError();
-                      onFormChange((current) => ({ ...current, checkoutLocation: event.target.value as CheckoutLocationOption }));
-                    }}
-                  >
-                    <option value="in_office">Di Kantor</option>
-                    <option value="outside_office">Di Luar Kantor</option>
-                  </select>
-                </label>
+                <>
+                  <label htmlFor="today-checkout-location">
+                    <span className="staff-form-label-row">Lokasi absen<span className="staff-required-mark" aria-hidden="true">*</span></span>
+                    <select
+                      id="today-checkout-location"
+                      value={form.checkoutLocation}
+                      onChange={(event) => {
+                        onClearError();
+                        onFormChange((current) => ({ ...current, checkoutLocation: event.target.value as CheckoutLocationOption }));
+                      }}
+                    >
+                      <option value="in_office">Di Kantor</option>
+                      <option value="outside_office">Di Luar Kantor</option>
+                    </select>
+                  </label>
+
+                  {!participant.check_in_at ? (
+                    <div className="staff-monitor-notice staff-monitor-notice-warning" role="status" aria-live="polite">
+                      <span className="staff-monitor-notice-badge">Belum Masuk</span>
+                      <p>Peserta belum tercatat masuk {isViewingToday ? 'hari ini' : `pada ${selectedDateLabel}`}. Catat Presensi Masuk terlebih dahulu.</p>
+                    </div>
+                  ) : participant.check_out_at ? (
+                    <div className="staff-monitor-notice staff-monitor-notice-success" role="status" aria-live="polite">
+                      <span className="staff-monitor-notice-badge">Sudah Pulang</span>
+                      <p>Presensi pulang sudah tercatat. Menyimpan akan memperbarui lokasi pulang.</p>
+                    </div>
+                  ) : (
+                    <div className="staff-monitor-notice staff-monitor-notice-info" role="status" aria-live="polite">
+                      <span className="staff-monitor-notice-badge">Siap Pulang</span>
+                      <p>Peserta sudah tercatat masuk. Siap mencatat Presensi Pulang.</p>
+                    </div>
+                  )}
+                </>
               )}
 
-              {saveError && <p className="dashboard-stats-note" role="alert">{saveError}</p>}
+              {saveError && (
+                <div className="staff-monitor-notice staff-monitor-notice-danger" role="alert">
+                  <span className="staff-monitor-notice-badge">Gagal</span>
+                  <p>{saveError}</p>
+                </div>
+              )}
             </div>
 
             <div className="staff-participant-form-actions">
               <button type="button" className="secondary-action" disabled={saving} onClick={onClose}>Batal</button>
-              <button type="submit" className="primary-action" disabled={saving}>{saving ? 'Menyimpan...' : 'Simpan status'}</button>
+              <button
+                type="submit"
+                className="primary-action"
+                disabled={saving || (form.attendanceMode === 'check_out' && !participant.check_in_at)}
+              >
+                {saving ? 'Menyimpan...' : 'Simpan status'}
+              </button>
             </div>
           </form>
         </section>

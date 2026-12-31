@@ -132,9 +132,10 @@ export const pesertaDashboardController: RequestHandler = async (request, respon
 export const pesertaLeaveListController: RequestHandler = async (request, response, next) => {
   try {
     const participantUserId = Number(request.session.userId);
-    const [profile, requests] = await Promise.all([
+    const [profile, requests, hasAttendanceToday] = await Promise.all([
       PesertaPortalModel.getParticipantProfile(participantUserId),
       PesertaPortalModel.listLeaveRequests(participantUserId),
+      PesertaPortalModel.hasAttendanceToday(participantUserId),
     ]);
     if (!profile) {
       response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Data peserta tidak ditemukan.' });
@@ -142,6 +143,7 @@ export const pesertaLeaveListController: RequestHandler = async (request, respon
     }
     response.json({
       placementPeriod: { startDate: profile.mulai_prakerin, endDate: profile.selesai_prakerin },
+      hasAttendanceToday,
       requests,
     });
   } catch (error) {
@@ -343,8 +345,10 @@ export const pesertaPasswordChangeController: RequestHandler = async (request, r
   }
 
   try {
+    const userId = request.session.userId;
+    const role = request.session.role ?? 'peserta';
     const result = await changeParticipantPassword({
-      participantUserId: Number(request.session.userId),
+      participantUserId: Number(userId),
       ...(parsed.data.currentPassword && parsed.data.currentPassword.length > 0
         ? { currentPassword: parsed.data.currentPassword }
         : {}),
@@ -355,6 +359,20 @@ export const pesertaPasswordChangeController: RequestHandler = async (request, r
       response.status(404).json({ code: 'PARTICIPANT_NOT_FOUND', message: 'Akun peserta tidak ditemukan.' });
       return;
     }
+
+    if (typeof request.session.regenerate === 'function') {
+      request.session.regenerate((regenError) => {
+        if (regenError) {
+          next(regenError);
+          return;
+        }
+        request.session.userId = userId;
+        request.session.role = role;
+        response.json(result);
+      });
+      return;
+    }
+
     response.json(result);
   } catch (error) {
     handleDomainError(error, response, next);

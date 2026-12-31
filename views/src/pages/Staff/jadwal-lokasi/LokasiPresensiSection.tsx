@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import DeleteConfirmModal from '../../../components/DeleteConfirmModal';
 import FormInputField from '../../../components/FormInputField';
 import LocationMap from '../../../components/LocationMap';
 import SearchInput from '../../../components/SearchInput';
 import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
-import { useModalGsap } from '../../../utils/useModalGsap';
 import formStyles from '../../../styles/staffPage/lokasiForm.module.css';
 import styles from '../../../styles/staffPage/lokasiPage.module.css';
 import extStyles from '../../../styles/staffPage/ShiftScheduleExtension.module.css';
@@ -305,17 +305,6 @@ export default function LokasiPresensiSection({
   const [pendingDelete, setPendingDelete] = useState<StaffLocationItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const workspaceRef = useRef<HTMLDivElement | null>(null);
-  const deleteBackdropRef = useRef<HTMLDivElement | null>(null);
-  const deleteDialogRef = useRef<HTMLElement | null>(null);
-
-  useModalGsap({
-    active: Boolean(pendingDelete),
-    backdropRef: deleteBackdropRef,
-    dialogRef: deleteDialogRef,
-    dialogDuration: 0.3,
-    backdropDuration: 0.2,
-    animateItems: false,
-  });
 
   useLayoutEffect(() => {
     const root = workspaceRef.current;
@@ -667,40 +656,19 @@ export default function LokasiPresensiSection({
         />
       )}
 
-      {pendingDelete && (
-        <div
-          ref={deleteBackdropRef}
-          className={styles.deleteModalBackdrop}
-          role="presentation"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && !deletingId) setPendingDelete(null);
-          }}
-        >
-          <section ref={deleteDialogRef} className={styles.deleteModal} role="dialog" aria-modal="true" aria-labelledby="staff-delete-location-title" aria-describedby="staff-delete-location-description">
-            <div className={styles.deleteModalIcon} aria-hidden="true">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 3 2.8 20h18.4L12 3Z" />
-                <path d="M12 9v4m0 4h.01" />
-              </svg>
-            </div>
-            <div className={styles.deleteModalContent}>
-              <span className={styles.kicker}>KONFIRMASI TINDAKAN</span>
-              <h2 id="staff-delete-location-title">Hapus lokasi?</h2>
-              <p id="staff-delete-location-description">
-                Lokasi <strong>{pendingDelete.alamat}</strong> akan dinonaktifkan dari daftar lokasi terkelola.
-              </p>
-            </div>
-            <div className={styles.deleteModalActions}>
-              <button className={styles.deleteCancel} type="button" disabled={Boolean(deletingId)} onClick={() => setPendingDelete(null)}>
-                Batal
-              </button>
-              <button className={styles.deleteConfirm} type="button" disabled={Boolean(deletingId)} onClick={() => void handleDelete()}>
-                {deletingId ? 'Menghapus...' : 'Hapus lokasi'}
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+      <DeleteConfirmModal
+        open={Boolean(pendingDelete)}
+        title="Hapus lokasi?"
+        description={
+          pendingDelete ? (
+            <>Lokasi <strong>{pendingDelete.alamat}</strong> akan dinonaktifkan dari daftar lokasi terkelola.</>
+          ) : null
+        }
+        confirmLabel="Hapus lokasi"
+        busy={Boolean(deletingId)}
+        onCancel={() => setPendingDelete(null)}
+        onConfirm={() => void handleDelete()}
+      />
     </>
   );
 }

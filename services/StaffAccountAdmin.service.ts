@@ -20,15 +20,21 @@ export type StaffAccountSummary = {
   deleted_at: string | null;
 };
 
+const passwordSchema = z
+  .string()
+  .min(8, 'Password minimal 8 karakter.')
+  .max(128, 'Password maksimal 128 karakter.')
+  .refine((value) => /\d/.test(value) && /[^A-Za-z0-9\s]/.test(value), {
+    message: 'Password harus mengandung kombinasi angka dan simbol (contoh: !, @, #, *).',
+  });
+
 const createStaffSchema = z.object({
   name: z.string().trim().min(2, 'Nama akun minimal 2 karakter.').max(150, 'Nama akun maksimal 150 karakter.'),
   email: z.string().trim().min(1, 'Email wajib diisi.').email('Format email tidak valid.').max(254),
   phone: z.string().trim().max(32).optional().nullable(),
-  password: z.string().min(8, 'Password minimal 8 karakter.').max(128, 'Password maksimal 128 karakter.'),
+  password: passwordSchema,
   status: z.enum(['active', 'inactive']).default('active'),
 });
-
-const passwordSchema = z.string().min(8, 'Password minimal 8 karakter.').max(128, 'Password maksimal 128 karakter.');
 
 /** Deletes persisted Express sessions belonging to a user, optionally keeping the current session ID. */
 export async function revokeUserExpressSessions(userId: number, keepSessionId?: string): Promise<number> {

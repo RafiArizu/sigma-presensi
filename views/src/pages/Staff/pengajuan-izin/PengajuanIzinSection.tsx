@@ -80,6 +80,7 @@ export default function PengajuanIzinSection({
   const [requests, setRequests] = useState<LeaveRequest[]>([]);
   const [filter, setFilter] = useState<Filter>('Semua');
   const [leaveTypeFilter, setLeaveTypeFilter] = useState<LeaveTypeFilter>('Semua');
+  const [dateFilter, setDateFilter] = useState('');
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<LeaveRequest | null>(null);
   const [loading, setLoading] = useState(true);
@@ -138,13 +139,20 @@ export default function PengajuanIzinSection({
 
   const visible = useMemo(
     () =>
-      requests.filter(
-        (request) =>
-          (filter === 'Semua' || request.status === filter)
+      requests.filter((request) => {
+        const matchesDate = !dateFilter || (
+          request.start_date && request.end_date
+            ? request.start_date <= dateFilter && request.end_date >= dateFilter
+            : request.request_date.slice(0, 10) === dateFilter
+        );
+        return (
+          matchesDate
+          && (filter === 'Semua' || request.status === filter)
           && (leaveTypeFilter === 'Semua' || request.leave_type.toLowerCase() === leaveTypeFilter.toLowerCase())
-          && `${request.participant_name} ${request.leave_type} ${request.reason}`.toLowerCase().includes(query.toLowerCase()),
-      ),
-    [filter, leaveTypeFilter, query, requests],
+          && `${request.participant_name} ${request.leave_type} ${request.reason}`.toLowerCase().includes(query.toLowerCase())
+        );
+      }),
+    [dateFilter, filter, leaveTypeFilter, query, requests],
   );
 
   async function saveRequest(request: LeaveRequest) {
@@ -191,6 +199,12 @@ export default function PengajuanIzinSection({
               size="sm"
             />
           </div>
+          <input
+            type="date"
+            aria-label="Filter tanggal pengajuan izin"
+            value={dateFilter}
+            onChange={(event) => setDateFilter(event.target.value)}
+          />
         </div>
 
         <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-monitor-table-wrap">
@@ -244,7 +258,7 @@ export default function PengajuanIzinSection({
                     <strong>{requests.length ? 'Pengajuan tidak ditemukan' : 'Belum ada pengajuan izin'}</strong>
                     <span>
                       {requests.length
-                        ? 'Coba ubah kata kunci atau filter status.'
+                        ? 'Coba ubah kata kunci, tanggal, atau filter status.'
                         : 'Pengajuan peserta akan muncul di sini saat tersedia.'}
                     </span>
                   </td>

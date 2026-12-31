@@ -1,4 +1,4 @@
-import { and, desc, eq, gte, isNull, lte, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   absenseDecisionsInSigmaPresensi as absenceDecisions,
@@ -770,6 +770,22 @@ export const PesertaPortalModel = {
       mime_type: row.mimeType,
       private_storage_key: row.privateStorageKey,
     };
+  },
+
+  async hasAttendanceToday(participantUserId: number): Promise<boolean> {
+    const today = jakartaToday();
+    const rows = await db
+      .select({ id: workSessions.id })
+      .from(workSessions)
+      .innerJoin(attendanceRecords, eq(attendanceRecords.workSessionId, workSessions.id))
+      .where(and(
+        eq(workSessions.participantUserId, participantUserId),
+        eq(workSessions.workDate, today),
+        inArray(attendanceRecords.status, ['in_progress', 'completed']),
+      ))
+      .limit(1);
+
+    return Boolean(rows[0]);
   },
 
   async getParticipantSchedules(participantUserId: number): Promise<{

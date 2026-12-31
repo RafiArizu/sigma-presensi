@@ -73,8 +73,10 @@ export async function sendEmail(input: SendEmailInput): Promise<EmailSendResult>
   const transporter = getSmtpTransporter();
 
   if (!transporter) {
-    if (process.env.NODE_ENV === 'production') {
-      throw Object.assign(new Error('SMTP_HOST belum dikonfigurasi pada environment produksi.'), {
+    const nodeEnv = (process.env.NODE_ENV ?? '').trim();
+    const isExplicitDevOrTest = nodeEnv === 'development' || nodeEnv === 'test';
+    if (!isExplicitDevOrTest) {
+      throw Object.assign(new Error('SMTP_HOST belum dikonfigurasi pada environment non-development.'), {
         code: 'EMAIL_NOT_CONFIGURED',
       });
     }
@@ -111,7 +113,7 @@ export async function sendPasswordResetOtpEmail(input: {
 }): Promise<EmailSendResult> {
   const safeName = escapeHtml(input.recipientName);
   const safeOtp = escapeHtml(input.otp);
-  const subject = `[SIGMA Presensi] Kode OTP Reset Password (${input.otp})`;
+  const subject = '[SIGMA Presensi] Kode OTP Reset Password';
 
   const text = [
     `Halo ${input.recipientName},`,

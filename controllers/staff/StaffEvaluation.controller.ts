@@ -110,7 +110,7 @@ export const staffEvaluationsListController: RequestHandler = async (request, re
 
   try {
     const evaluations = await listStaffEvaluations(parsed.data);
-    response.json({ evaluations });
+    response.json({ evaluations, divisions: [...PESERTA_DIVISI_VALUES] });
   } catch (error) {
     next(error);
   }
