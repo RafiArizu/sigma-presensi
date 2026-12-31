@@ -1,8 +1,7 @@
-import crypto from 'node:crypto';
 import { and, eq, isNull, ne, sql } from 'drizzle-orm';
+import { logActivity } from '../adapters/activityLogger.js';
 import { db } from '../db/client.js';
 import {
-  auditEventsInSigmaPresensi as auditEvents,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
 import { jakartaToday, validateAccountName } from './accountCredentials.js';
@@ -76,7 +75,7 @@ export async function updateStaffProfile(input: {
     }
   }
 
-  return db.transaction(async (tx) => {
+  const updatedProfile = await db.transaction(async (tx) => {
     if (normalizedEmail !== undefined) {
       const conflict = await tx
         .select({ id: users.id })
@@ -121,26 +120,29 @@ export async function updateStaffProfile(input: {
     const row = updated[0];
     if (!row) return null;
 
-    await tx.insert(auditEvents).values({
-      actorUserId: input.staffUserId,
-      authorityScope: 'staff_presensi',
-      action: 'staff_profile_updated',
-      entityType: 'user',
-      entityId: String(row.id),
-      requestId: crypto.randomUUID(),
-      safeChanges: { updatedOn: jakartaToday() },
-    });
-
     return {
       id: String(row.id),
       user_name: row.userName,
       account_name: row.namaAkun || row.userName,
       email: row.email,
       no_telp: row.noTelp ?? null,
-      role: 'staff_presensi',
+      role: 'staff_presensi' as const,
       status: row.status as StaffProfileDetail['status'],
     };
   });
+
+  if (updatedProfile) {
+    logActivity({
+      actorUserId: input.staffUserId,
+      authorityScope: 'staff_presensi',
+      action: 'staff_profile_updated',
+      entityType: 'user',
+      entityId: updatedProfile.id,
+      safeChanges: { updatedOn: jakartaToday() },
+    });
+  }
+
+  return updatedProfile;
 }
 
 /** Verifies current password, updates hash with Argon2id, and revokes other active sessions. */
@@ -193,16 +195,15 @@ export async function changeStaffPassword(input: {
         updatedAt: sql`CURRENT_TIMESTAMP(6)`,
       })
       .where(eq(users.id, user.id));
+  });
 
-    await tx.insert(auditEvents).values({
-      actorUserId: input.staffUserId,
-      authorityScope: 'staff_presensi',
-      action: 'staff_password_changed',
-      entityType: 'user',
-      entityId: String(user.id),
-      requestId: crypto.randomUUID(),
-      safeChanges: { updatedOn: jakartaToday() },
-    });
+  logActivity({
+    actorUserId: input.staffUserId,
+    authorityScope: 'staff_presensi',
+    action: 'staff_password_changed',
+    entityType: 'user',
+    entityId: String(user.id),
+    safeChanges: { updatedOn: jakartaToday() },
   });
 
   await revokeUserExpressSessions(user.id, input.currentSessionId);

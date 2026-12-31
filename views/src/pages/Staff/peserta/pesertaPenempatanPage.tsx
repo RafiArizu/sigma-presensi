@@ -12,15 +12,15 @@ import extStyles from '../../../styles/staffPage/ShiftScheduleExtension.module.c
 import locationStyles from '../../../styles/staffPage/lokasiPage.module.css';
 import LocationFeedback from '../../../components/LocationFeedback';
 import { formatIndonesianPhoneForSubmit, stripIndonesianPrefixForInput } from '../../../utils/phone';
+import { useModalGsap } from '../../../utils/useModalGsap';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
 import searchIcon from '../../../assets/icons/icons-search.svg';
 
-type Participant = { placement_id: string; participant_user_id: string; user_name: string; email: string; participant_name: string; phone: string; institution_type: 'Sekolah' | 'Perguruan Tinggi'; institution_name: string; jurusan: string | null; divisi: string | null; program_type: 'PKL' | 'Magang/Kerja Praktik'; start_date: string; end_date: string; placement_status: 'Aktif' | 'Selesai'; password_changed: boolean; created_at?: string };
+type Participant = { placement_id: string; participant_user_id: string; user_name: string; email: string; participant_name: string; phone: string; institution_type: 'Sekolah' | 'Perguruan Tinggi'; institution_name: string; jurusan: string | null; program_type: 'PKL' | 'Magang/Kerja Praktik'; start_date: string; end_date: string; placement_status: 'Aktif' | 'Selesai'; password_changed: boolean; created_at?: string };
 type SortOrder = 'name_asc' | 'created_desc';
-type InstitutionOption = { id: string; name: string; type: Participant['institution_type']; status: 'Aktif' | 'Non Aktif' };
-type FormState = { userName: string; name: string; email: string; phone: string; institutionType: Participant['institution_type']; institutionName: string; jurusan: string; divisi: string; programType: Participant['program_type']; startDate: string; endDate: string };
-const blankForm: FormState = { userName: '', name: '', email: '', phone: '', institutionType: 'Sekolah', institutionName: '', jurusan: '', divisi: '', programType: 'PKL', startDate: '', endDate: '' };
+type FormState = { userName: string; name: string; email: string; phone: string; institutionType: Participant['institution_type']; institutionName: string; jurusan: string; programType: Participant['program_type']; startDate: string; endDate: string };
+const blankForm: FormState = { userName: '', name: '', email: '', phone: '', institutionType: 'Sekolah', institutionName: '', jurusan: '', programType: 'PKL', startDate: '', endDate: '' };
 const PROGRAM_FILTER_OPTIONS: readonly SelectDropdownOption[] = [
   { value: 'all', label: 'Semua jenis' },
   { value: 'PKL', label: 'PKL' },
@@ -39,15 +39,9 @@ const INSTITUTION_TYPE_OPTIONS: readonly SelectDropdownOption<FormState['institu
   { value: 'Sekolah', label: 'Sekolah' },
   { value: 'Perguruan Tinggi', label: 'Perguruan Tinggi' },
 ];
-const DIVISI_OPTIONS: readonly SelectDropdownOption[] = [
-  { value: '', label: 'Belum ditentukan' },
-  { value: 'NOC (Network Operational Center)', label: 'NOC (Network Operational Center)' },
-  { value: 'Digital Marketing', label: 'Digital Marketing' },
-  { value: 'Teknisi', label: 'Teknisi' },
-  { value: 'Sales', label: 'Sales' },
-  { value: 'Admin', label: 'Admin' },
-  { value: 'Customer Service', label: 'Customer Service' },
-  { value: 'RND (Research and Development)', label: 'RND (Research and Development)' },
+const PROGRAM_TYPE_OPTIONS: readonly SelectDropdownOption<FormState['programType']>[] = [
+  { value: 'PKL', label: 'PKL' },
+  { value: 'Magang/Kerja Praktik', label: 'Magang/Kerja Praktik' },
 ];
 function programTypeForInstitution(value: FormState['institutionType']): FormState['programType'] { return value === 'Sekolah' ? 'PKL' : 'Magang/Kerja Praktik'; }
 
@@ -73,7 +67,7 @@ function shortProgramLabel(programType: Participant['program_type']) {
   return programType === 'Magang/Kerja Praktik' ? 'Magang' : programType;
 }
 function toInputDate(value: string) { return value ? value.slice(0, 10) : ''; }
-async function readResponse(response: Response) { const text = await response.text(); let data: { message?: string; participants?: Participant[]; participant?: Participant; account?: { username?: string }; institutions?: InstitutionOption[] } = {}; if (text.trim()) { try { data = JSON.parse(text); } catch { /* non-JSON server response */ } } if (!response.ok) throw new Error(data.message ?? `Server error (${response.status})`); return data; }
+async function readResponse(response: Response) { const text = await response.text(); let data: { message?: string; participants?: Participant[]; participant?: Participant; account?: { username?: string }; institutions?: InstitutionItem[] } = {}; if (text.trim()) { try { data = JSON.parse(text); } catch { /* non-JSON server response */ } } if (!response.ok) throw new Error(data.message ?? `Server error (${response.status})`); return data; }
 
 function BuildingIcon() {
   return (
@@ -84,6 +78,8 @@ function BuildingIcon() {
 }
 
 export type ParticipantsTab = 'peserta' | 'institusi';
+
+const PENEMPATAN_ANIMATION_DURATION = 0.55;
 
 export default function StaffParticipantsPage({
   initialTab = 'peserta',
@@ -96,7 +92,9 @@ export default function StaffParticipantsPage({
   const [institutionCreateTrigger, setInstitutionCreateTrigger] = useState(0);
   const [institutionMetrics, setInstitutionMetrics] = useState<InstitutionMetrics>({ total: 0, schools: 0, colleges: 0 });
   const [participants, setParticipants] = useState<Participant[]>([]);
-  const [institutions, setInstitutions] = useState<InstitutionOption[]>([]);
+  const [participantsLoaded, setParticipantsLoaded] = useState(false);
+  const [institutions, setInstitutions] = useState<InstitutionItem[]>([]);
+  const [institutionsLoaded, setInstitutionsLoaded] = useState(false);
   const [filter, setFilter] = useState('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [programFilter, setProgramFilter] = useState('all');
@@ -107,13 +105,19 @@ export default function StaffParticipantsPage({
   const [sortOrder, setSortOrder] = useState<SortOrder>('name_asc');
   const periodCollapseRef = useRef<HTMLDivElement | null>(null);
   const periodBarRef = useRef<HTMLDivElement | null>(null);
-  const periodTlRef = useRef<gsap.core.Timeline | null>(null);
   const modalBackdropRef = useRef<HTMLDivElement | null>(null);
   const modalDialogRef = useRef<HTMLElement | null>(null);
   const deleteBackdropRef = useRef<HTMLDivElement | null>(null);
   const deleteDialogRef = useRef<HTMLElement | null>(null);
+  const [pageRootNode, setPageRootNode] = useState<HTMLDivElement | null>(null);
+  const pageRootRef = useRef<HTMLDivElement | null>(null);
+  const setPageRootRef = useCallback((node: HTMLDivElement | null) => {
+    pageRootRef.current = node;
+    setPageRootNode(node);
+  }, []);
   const pesertaPanelRef = useRef<HTMLDivElement | null>(null);
   const previousTabRef = useRef<ParticipantsTab>(initialTab);
+  const hasPlayedEntranceRef = useRef(false);
   const [error, setError] = useState('');
   const [phoneError, setPhoneError] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger' } | null>(null);
@@ -128,14 +132,25 @@ export default function StaffParticipantsPage({
     setActiveTab(initialTab);
   }, [initialTab]);
 
-  async function loadParticipants() { try { setError(''); const data = await readResponse(await fetch('/api/staff/participants', { credentials: 'include', cache: 'no-store' })); setParticipants(data.participants ?? []); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Data peserta gagal dimuat'); } }
+  async function loadParticipants() {
+    try {
+      setError('');
+      const data = await readResponse(await fetch('/api/staff/participants', { credentials: 'include', cache: 'no-store' }));
+      setParticipants(data.participants ?? []);
+      setParticipantsLoaded(true);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Data peserta gagal dimuat');
+      setParticipantsLoaded(true);
+    }
+  }
   async function loadInstitutions() {
     try {
       const response = await fetch('/api/staff/institutions', { credentials: 'include', cache: 'no-store' });
       if (!response.ok) return;
-      const data = await response.json() as { institutions?: InstitutionOption[] };
+      const data = await response.json() as { institutions?: InstitutionItem[] };
       const list = data.institutions ?? [];
       setInstitutions(list);
+      setInstitutionsLoaded(true);
       setInstitutionMetrics({
         total: list.length,
         schools: list.filter((item) => item.type === 'Sekolah').length,
@@ -146,12 +161,8 @@ export default function StaffParticipantsPage({
   useEffect(() => { void loadParticipants(); void loadInstitutions(); }, []);
 
   const handleInstitutionsMutated = useCallback((nextInstitutions: InstitutionItem[]) => {
-    setInstitutions(nextInstitutions.map((item) => ({
-      id: item.id,
-      name: item.name,
-      type: item.type,
-      status: item.status,
-    })));
+    setInstitutions(nextInstitutions);
+    setInstitutionsLoaded(true);
   }, []);
 
   const handleInstitutionMetricsChange = useCallback((metrics: InstitutionMetrics) => {
@@ -160,7 +171,7 @@ export default function StaffParticipantsPage({
   useEffect(() => { if (!pendingDelete) return; const onKeyDown = (event: KeyboardEvent) => { if (event.key === 'Escape' && !deletingId) setPendingDelete(null); }; window.addEventListener('keydown', onKeyDown); return () => window.removeEventListener('keydown', onKeyDown); }, [pendingDelete, deletingId]);
 
   function openCreate() { setSelected(null); setForm(blankForm); setError(''); setPhoneError(''); setModal('create'); void loadInstitutions(); }
-  function openEdit(participant: Participant) { setSelected(participant); setForm({ userName: participant.user_name, name: participant.participant_name, email: participant.email ?? '', phone: stripIndonesianPrefixForInput(participant.phone), institutionType: participant.institution_type, institutionName: participant.institution_name, jurusan: participant.jurusan ?? '', divisi: participant.divisi ?? '', programType: programTypeForInstitution(participant.institution_type), startDate: toInputDate(participant.start_date), endDate: toInputDate(participant.end_date) }); setError(''); setPhoneError(''); setModal('edit'); void loadInstitutions(); }
+  function openEdit(participant: Participant) { setSelected(participant); setForm({ userName: participant.user_name, name: participant.participant_name, email: participant.email ?? '', phone: stripIndonesianPrefixForInput(participant.phone), institutionType: participant.institution_type, institutionName: participant.institution_name, jurusan: participant.jurusan ?? '', programType: programTypeForInstitution(participant.institution_type), startDate: toInputDate(participant.start_date), endDate: toInputDate(participant.end_date) }); setError(''); setPhoneError(''); setModal('edit'); void loadInstitutions(); }
   function updateField<K extends keyof FormState>(key: K, value: FormState[K]) { setForm((current) => ({ ...current, [key]: value })); }
   function handlePhoneChange(value: string) {
     setPhoneError('');
@@ -227,8 +238,8 @@ export default function StaffParticipantsPage({
     try {
       const endpoint = selected ? `/api/staff/participants/${selected.placement_id}` : '/api/staff/participants';
       const payload = selected
-        ? { ...form, email: normalizedEmail, phone: normalizedPhone, jurusan: form.jurusan.trim() || null, divisi: form.divisi.trim() || null }
-        : (({ userName: _userName, ...createForm }) => ({ ...createForm, email: normalizedEmail, phone: normalizedPhone, jurusan: form.jurusan.trim() || null, divisi: form.divisi.trim() || null }))(form);
+        ? { ...form, email: normalizedEmail, phone: normalizedPhone, jurusan: form.jurusan.trim() || null }
+        : (({ userName: _userName, ...createForm }) => ({ ...createForm, email: normalizedEmail, phone: normalizedPhone, jurusan: form.jurusan.trim() || null }))(form);
       const response = await fetch(endpoint, { method: selected ? 'PUT' : 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
       const data = await readResponse(response);
       await loadParticipants();
@@ -250,7 +261,7 @@ export default function StaffParticipantsPage({
   const visibleParticipants = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const filtered = participants.filter((participant) => {
-      const searchMatches = !query || `${participant.participant_name} ${participant.user_name} ${participant.institution_name} ${participant.jurusan ?? ''} ${participant.divisi ?? ''} ${participant.program_type}`
+      const searchMatches = !query || `${participant.participant_name} ${participant.user_name} ${participant.institution_name} ${participant.jurusan ?? ''} ${participant.program_type}`
         .toLowerCase()
         .includes(query);
       const participantStart = participant.start_date.slice(0, 10);
@@ -278,170 +289,118 @@ export default function StaffParticipantsPage({
 
   const isParticipantTab = activeTab === 'peserta';
 
-  // GSAP smooth expand/collapse pushing the table and card wrapper only
-  useEffect(() => {
-    if (showPeriodFilter) {
-      setPeriodFilterMounted(true);
-    }
-  }, [showPeriodFilter]);
-
+  // GSAP GPU-only bar reveal paired with CSS grid-template-rows collapse (no forced offsetHeight reflow)
   useLayoutEffect(() => {
     if (!periodFilterMounted) return undefined;
-    const collapse = periodCollapseRef.current;
     const bar = periodBarRef.current;
-    if (!collapse || !bar) return undefined;
-
-    periodTlRef.current?.kill();
+    if (!bar) return undefined;
 
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       if (!showPeriodFilter) setPeriodFilterMounted(false);
       return undefined;
     }
 
-    const tl = gsap.timeline({
-      onComplete: () => {
-        if (showPeriodFilter) {
-          gsap.set(collapse, { clearProps: 'height,marginTop' });
-        } else {
-          setPeriodFilterMounted(false);
-        }
-      },
-    });
+    let isCancelled = false;
+    const ctx = gsap.context(() => {
+      if (showPeriodFilter) {
+        gsap.fromTo(
+          bar,
+          { opacity: 0, y: -8 },
+          { opacity: 1, y: 0, duration: 0.28, ease: 'power3.out', overwrite: 'auto', clearProps: 'transform,opacity' },
+        );
+      } else {
+        gsap.to(bar, {
+          opacity: 0,
+          y: -6,
+          duration: 0.2,
+          ease: 'power2.in',
+          overwrite: 'auto',
+          onComplete: () => {
+            if (!isCancelled) setPeriodFilterMounted(false);
+          },
+        });
+      }
+    }, bar);
 
-    if (showPeriodFilter) {
-      const targetHeight = bar.offsetHeight;
-      tl.fromTo(
-        collapse,
-        { height: 0, marginTop: 0 },
-        { height: targetHeight, marginTop: 10, duration: 0.34, ease: 'power3.out' },
-        0,
-      );
-      tl.fromTo(
-        bar,
-        { opacity: 0, y: -10 },
-        { opacity: 1, y: 0, duration: 0.28, ease: 'power3.out', clearProps: 'transform,opacity' },
-        0.04,
-      );
-    } else {
-      const currentHeight = collapse.offsetHeight;
-      tl.set(collapse, { height: currentHeight });
-      tl.to(
-        bar,
-        { opacity: 0, y: -8, duration: 0.2, ease: 'power2.in' },
-        0,
-      );
-      tl.to(
-        collapse,
-        { height: 0, marginTop: 0, duration: 0.26, ease: 'power2.inOut' },
-        0.02,
-      );
-    }
-
-    periodTlRef.current = tl;
     return () => {
-      tl.kill();
+      isCancelled = true;
+      ctx.revert();
     };
   }, [showPeriodFilter, periodFilterMounted]);
 
-  // GSAP modal entrance for Detail, Edit & Create Peserta (zero scrollbar flash)
+  useModalGsap({ active: Boolean(modal), backdropRef: modalBackdropRef, dialogRef: modalDialogRef });
+  useModalGsap({
+    active: Boolean(pendingDelete),
+    backdropRef: deleteBackdropRef,
+    dialogRef: deleteDialogRef,
+    dialogDuration: 0.3,
+    backdropDuration: 0.2,
+    animateItems: false,
+  });
+
+  // GSAP Quiet Hierarchical Cascade: waits for UsersPageShell to actually mount pageRootNode (StrictMode-safe)
   useLayoutEffect(() => {
-    if (!modal) return undefined;
-    const backdrop = modalBackdropRef.current;
-    const dialog = modalDialogRef.current;
-    if (!backdrop || !dialog || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-
-    const scrollWrap = dialog.closest<HTMLElement>('.staff-participant-modal-scroll');
-    const prevDialogOverflow = dialog.style.overflow;
-    const prevScrollOverflow = scrollWrap ? scrollWrap.style.overflow : '';
-
-    dialog.style.overflow = 'hidden';
-    if (scrollWrap) scrollWrap.style.overflow = 'hidden';
-
-    const restoreOverflow = () => {
-      dialog.style.overflow = prevDialogOverflow;
-      if (scrollWrap) scrollWrap.style.overflow = prevScrollOverflow;
-    };
+    if (!pageRootNode || hasPlayedEntranceRef.current) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
 
     const ctx = gsap.context(() => {
-      gsap.set([backdrop, dialog], { animation: 'none' });
-      const tl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: restoreOverflow });
-      tl.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' }, 0);
-      tl.fromTo(
-        dialog,
-        { opacity: 0, y: 14, scale: 0.96 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.34, clearProps: 'transform,opacity' },
-        0.04,
-      );
-      const items = dialog.querySelectorAll<HTMLElement>('[data-gsap-modal-item]');
-      if (items.length > 0) {
-        tl.fromTo(
-          items,
-          { opacity: 0, y: 6 },
-          { opacity: 1, y: 0, duration: 0.24, stagger: 0.035, ease: 'power2.out', clearProps: 'transform,opacity' },
-          0.12,
-        );
-      }
-    }, backdrop);
+      const heroEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-hero]');
+      const actionRowEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-action-row]');
+      const metricEls = pageRootNode.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+      const cardEl = pageRootNode.querySelector<HTMLElement>('.staff-participants-card');
+      const toolbarEl = pageRootNode.querySelector<HTMLElement>('.staff-monitor-toolbar');
 
-    return () => {
-      restoreOverflow();
-      ctx.revert();
-    };
-  }, [modal]);
+      const tl = gsap.timeline({
+        defaults: { duration: PENEMPATAN_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+        },
+      });
 
-  // GSAP modal entrance for Delete Peserta confirmation (zero scrollbar flash)
-  useLayoutEffect(() => {
-    if (!pendingDelete) return undefined;
-    const backdrop = deleteBackdropRef.current;
-    const dialog = deleteDialogRef.current;
-    if (!backdrop || !dialog || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+      if (heroEl) tl.fromTo(heroEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+      if (actionRowEl) tl.fromTo(actionRowEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.05);
+      if (metricEls.length > 0) tl.fromTo(metricEls, { opacity: 0, y: 14 }, { opacity: 1, y: 0, stagger: 0.06, clearProps: 'transform,opacity' }, 0.1);
+      if (cardEl) tl.fromTo(cardEl, { opacity: 0, y: 16 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.16);
+      if (toolbarEl) tl.fromTo(toolbarEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.22);
+    }, pageRootNode);
 
-    const prevBackdropOverflow = backdrop.style.overflow;
-    const prevDialogOverflow = dialog.style.overflow;
-    backdrop.style.overflow = 'hidden';
-    dialog.style.overflow = 'hidden';
+    return () => ctx.revert();
+  }, [pageRootNode]);
 
-    const restoreOverflow = () => {
-      backdrop.style.overflow = prevBackdropOverflow;
-      dialog.style.overflow = prevDialogOverflow;
-    };
-
-    const ctx = gsap.context(() => {
-      gsap.set([backdrop, dialog], { animation: 'none' });
-      const tl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: restoreOverflow });
-      tl.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.out', clearProps: 'opacity' }, 0);
-      tl.fromTo(
-        dialog,
-        { opacity: 0, y: 14, scale: 0.96 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.3, clearProps: 'transform,opacity' },
-        0.04,
-      );
-    }, backdrop);
-
-    return () => {
-      restoreOverflow();
-      ctx.revert();
-    };
-  }, [pendingDelete]);
-
-  // GSAP smooth transition when switching from Institut Pendidikan to Peserta & Penempatan
+  // GSAP subtle metric & heading refresh when switching between Peserta & Institut tabs
   useLayoutEffect(() => {
     const prevTab = previousTabRef.current;
     previousTabRef.current = activeTab;
-    if (prevTab !== 'institusi' || activeTab !== 'peserta') return undefined;
+    if (prevTab === activeTab) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const root = pageRootRef.current;
     const panel = pesertaPanelRef.current;
-    if (!panel || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
 
     const ctx = gsap.context(() => {
-      const cardEl = panel.querySelector<HTMLElement>('.staff-participants-card');
-      const filtersEl = panel.querySelector<HTMLElement>('.staff-monitor-toolbar');
-      const rows = panel.querySelectorAll<HTMLElement>('tbody tr');
+      if (root) {
+        const heroTitle = root.querySelector<HTMLElement>('[data-gsap-hero] h1');
+        const metricEls = root.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+        if (heroTitle) {
+          gsap.fromTo(heroTitle, { opacity: 0, y: 6 }, { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' });
+        }
+        if (metricEls.length > 0) {
+          gsap.fromTo(metricEls, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.32, stagger: 0.04, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' });
+        }
+      }
 
-      const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out', overwrite: 'auto' } });
-      if (cardEl) tl.fromTo(cardEl, { opacity: 0, y: 14 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
-      if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.06);
-      if (rows.length > 0) tl.fromTo(rows, { opacity: 0, y: 6 }, { opacity: 1, y: 0, stagger: 0.03, clearProps: 'transform,opacity' }, 0.12);
-    }, panel);
+      if (prevTab === 'institusi' && activeTab === 'peserta' && panel) {
+        const cardEl = panel.querySelector<HTMLElement>('[data-gsap-peserta-card]');
+        const filtersEl = panel.querySelector<HTMLElement>('[data-gsap-peserta-filters]');
+
+        const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out', overwrite: 'auto' } });
+        if (cardEl) tl.fromTo(cardEl, { opacity: 0, y: 14 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+        if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.06);
+      }
+    }, root ?? undefined);
 
     return () => ctx.revert();
   }, [activeTab]);
@@ -450,12 +409,12 @@ export default function StaffParticipantsPage({
 
   const pageContent = (
     <>
-    <div className="staff-participants-page">
-      <section className="staff-participants-hero-row">
+    <div ref={setPageRootRef} className="staff-participants-page">
+      <section className="staff-participants-hero-row" data-gsap-hero>
         <h1>{isParticipantTab ? 'Peserta dan Penempatan' : 'Institut Pendidikan'}</h1>
       </section>
 
-      <div className="staff-participants-action-row">
+      <div className="staff-participants-action-row" data-gsap-action-row>
         <div className={extStyles.tabBar} role="tablist" aria-label="Kelola peserta dan institut pendidikan">
           <button
             type="button"
@@ -507,15 +466,15 @@ export default function StaffParticipantsPage({
       <section className="staff-participants-metrics" aria-label={isParticipantTab ? 'Ringkasan peserta' : 'Ringkasan institut'}>
         {isParticipantTab ? (
           <>
-            <article><span className="staff-participants-icon"><PeopleIcon /></span><div><span>Total peserta</span><strong>{participants.length}</strong></div></article>
-            <article><span className="staff-participants-icon staff-participants-icon-active"><PeopleIcon /></span><div><span>Aktif</span><strong>{active}</strong></div></article>
-            <article><span className="staff-participants-icon staff-participants-icon-muted"><PeopleIcon /></span><div><span>Selesai</span><strong>{inactive}</strong></div></article>
+            <article data-gsap-metric><span className="staff-participants-icon"><PeopleIcon /></span><div><span>Total peserta</span><strong>{participants.length}</strong></div></article>
+            <article data-gsap-metric><span className="staff-participants-icon staff-participants-icon-active"><PeopleIcon /></span><div><span>Aktif</span><strong>{active}</strong></div></article>
+            <article data-gsap-metric><span className="staff-participants-icon staff-participants-icon-muted"><PeopleIcon /></span><div><span>Selesai</span><strong>{inactive}</strong></div></article>
           </>
         ) : (
           <>
-            <article><span className="staff-participants-icon"><BuildingIcon /></span><div><span>Total institut</span><strong>{institutionMetrics.total}</strong></div></article>
-            <article><span className="staff-participants-icon staff-participants-icon-active"><BuildingIcon /></span><div><span>Sekolah</span><strong>{institutionMetrics.schools}</strong></div></article>
-            <article><span className="staff-participants-icon staff-participants-icon-muted"><BuildingIcon /></span><div><span>Perguruan tinggi</span><strong>{institutionMetrics.colleges}</strong></div></article>
+            <article data-gsap-metric><span className="staff-participants-icon"><BuildingIcon /></span><div><span>Total institut</span><strong>{institutionMetrics.total}</strong></div></article>
+            <article data-gsap-metric><span className="staff-participants-icon staff-participants-icon-active"><BuildingIcon /></span><div><span>Sekolah</span><strong>{institutionMetrics.schools}</strong></div></article>
+            <article data-gsap-metric><span className="staff-participants-icon staff-participants-icon-muted"><BuildingIcon /></span><div><span>Perguruan tinggi</span><strong>{institutionMetrics.colleges}</strong></div></article>
           </>
         )}
       </section>
@@ -523,13 +482,13 @@ export default function StaffParticipantsPage({
       {isParticipantTab ? (
         <div ref={pesertaPanelRef} id="panel-peserta" role="tabpanel" aria-labelledby="tab-peserta" className={extStyles.panelContent}>
           {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
-          <section className="staff-participants-card">
+          <section className="staff-participants-card" data-gsap-peserta-card>
             <div className="staff-participants-toolbar">
               <h2>Daftar Peserta</h2>
               <span className="staff-dashboard-count"><PeopleIcon /> {visibleParticipants.length}</span>
             </div>
 
-            <div className="staff-monitor-toolbar" role="search" aria-label="Filter data peserta">
+            <div className="staff-monitor-toolbar" role="search" aria-label="Filter data peserta" data-gsap-peserta-filters>
               <SearchInput
                 ariaLabel="Cari nama peserta atau institusi"
                 className="staff-monitor-search-input"
@@ -538,15 +497,20 @@ export default function StaffParticipantsPage({
                 placeholder="Cari peserta atau institusi..."
                 size="sm"
               />
-              <SelectDropdown ariaLabel="Filter jenis prakerin" className="staff-monitor-status-filter" value={programFilter} options={PROGRAM_FILTER_OPTIONS} onChange={setProgramFilter} size="sm" />
-              <SelectDropdown ariaLabel="Filter status penempatan" className="staff-monitor-status-filter" value={filter} options={PARTICIPANT_STATUS_FILTER_OPTIONS} onChange={setFilter} size="sm" />
+              <div className="staff-participants-filter-pair">
+                <SelectDropdown ariaLabel="Filter jenis prakerin" className="staff-monitor-status-filter" value={programFilter} options={PROGRAM_FILTER_OPTIONS} onChange={setProgramFilter} size="sm" />
+                <SelectDropdown ariaLabel="Filter status penempatan" className="staff-monitor-status-filter" value={filter} options={PARTICIPANT_STATUS_FILTER_OPTIONS} onChange={setFilter} size="sm" />
+              </div>
               <SelectDropdown ariaLabel="Urutkan peserta" className="staff-participants-sort-dropdown" value={sortOrder} options={SORT_ORDER_OPTIONS} onChange={setSortOrder} size="sm" />
               <button
                 type="button"
                 className={`staff-period-toggle ${showPeriodFilter || hasPeriodFilter ? 'staff-period-toggle-active' : ''}`}
                 aria-expanded={showPeriodFilter}
                 aria-controls="participant-period-filter-bar"
-                onClick={() => setShowPeriodFilter((open) => !open)}
+                onClick={() => {
+                  if (!showPeriodFilter) setPeriodFilterMounted(true);
+                  setShowPeriodFilter((open) => !open);
+                }}
               >
                 <svg className="staff-period-toggle-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <rect x="3" y="5" width="18" height="16" rx="2" />
@@ -560,7 +524,11 @@ export default function StaffParticipantsPage({
             </div>
 
             {periodFilterMounted && (
-              <div ref={periodCollapseRef} className="staff-period-collapse">
+              <div
+                ref={periodCollapseRef}
+                className={`staff-period-collapse ${showPeriodFilter ? 'staff-period-collapse-open' : ''}`}
+              >
+                <div className="staff-period-collapse-inner">
                 <div
                   ref={periodBarRef}
                   id="participant-period-filter-bar"
@@ -584,6 +552,7 @@ export default function StaffParticipantsPage({
                     </button>
                   )}
                 </div>
+                </div>
               </div>
             )}
 
@@ -600,7 +569,11 @@ export default function StaffParticipantsPage({
                     </tr>
                   </thead>
                   <tbody>
-                    {visibleParticipants.length ? visibleParticipants.map((participant) => (
+                    {!participantsLoaded ? (
+                      <tr>
+                        <td className="staff-participants-empty" colSpan={5}>Memuat daftar peserta...</td>
+                      </tr>
+                    ) : visibleParticipants.length ? visibleParticipants.map((participant) => (
                       <tr key={participant.placement_id}>
                         <td><strong>{participant.participant_name}</strong></td>
                         <td>
@@ -638,17 +611,18 @@ export default function StaffParticipantsPage({
         <div id="panel-institusi" role="tabpanel" aria-labelledby="tab-institusi" className={extStyles.panelContent}>
           <InstitutPendidikanSection
             createTrigger={institutionCreateTrigger}
+            initialInstitutions={institutionsLoaded ? institutions : undefined}
             onMetricsChange={handleInstitutionMetricsChange}
             onInstitutionsMutated={handleInstitutionsMutated}
           />
         </div>
       )}
     </div>
-    {modal && <div ref={modalBackdropRef} className="user-create-modal-backdrop" style={{ animation: 'none' }} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}><BlueScrollArea className="staff-participant-modal-scroll">
-      <section ref={modalDialogRef} className="user-create-modal" style={{ animation: 'none' }} role="dialog" aria-modal="true" aria-labelledby="participant-modal-title">
-        <div className="staff-participant-modal-heading" data-gsap-modal-item><div><span className="admin-kicker">{modal === 'detail' ? 'DETAIL PESERTA' : modal === 'edit' ? 'EDIT PESERTA' : 'PESERTA BARU'}</span><h2 id="participant-modal-title">{modal === 'detail' ? selected?.participant_name : modal === 'edit' ? 'Perbarui data peserta' : 'Tambah peserta dan akun'}</h2></div><button type="button" onClick={() => setModal(null)} aria-label="Tutup">×</button></div>{modal === 'detail' && selected ? <><div className="staff-participant-detail-profile" data-gsap-modal-item><span className="staff-participant-profile-icon"><UserIcon /></span><div><span>Profil peserta</span><strong>{selected.participant_name}</strong></div></div><aside className="staff-participant-note staff-participant-password-note" role="note" data-gsap-modal-item><span className="staff-participant-note-mark" aria-hidden="true">!</span><p>{selected.password_changed ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>}</p></aside><div className="staff-participant-detail-grid" data-gsap-modal-item><span className="staff-participant-detail-item"><div><small>Username</small><strong>{selected.user_name}</strong></div><DetailIcon type="user" /></span><span className="staff-participant-detail-item"><div><small>Email</small><strong>{selected.email || "-"}</strong></div><DetailIcon type="email" /></span><span className="staff-participant-detail-item"><div><small>No. telepon</small><strong>{selected.phone}</strong></div><DetailIcon type="phone" /></span><span className="staff-participant-detail-item"><div><small>Jenis institut</small><strong>{selected.institution_type}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Nama sekolah/perguruan tinggi</small><strong>{selected.institution_name}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Jenis prakerin</small><strong>{selected.program_type}</strong></div><DetailIcon type="program" /></span><span className="staff-participant-detail-item"><div><small>Jurusan</small><strong>{selected.jurusan || '-'}</strong></div><DetailIcon type="program" /></span><span className="staff-participant-detail-item"><div><small>Divisi</small><strong>{selected.divisi || '-'}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Mulai prakerin</small><strong>{formatDate(selected.start_date)}</strong></div><DetailIcon type="calendar" /></span><span className="staff-participant-detail-item"><div><small>Selesai prakerin</small><strong>{formatDate(selected.end_date)}</strong></div><DetailIcon type="calendar" /></span></div></> : <form className="user-form staff-participant-form" onSubmit={submit} data-gsap-modal-item><div><aside className="staff-participant-note" role="note"><span className="staff-participant-note-mark" aria-hidden="true">{modal === 'edit' ? '!' : 'i'}</span><p>{modal === 'edit' ? (selected?.password_changed ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>) : 'Note: Username dan password pengguna akan dibuat otomatis oleh sistem'}</p></aside>{modal === 'edit' && <FormInputField label="USERNAME SAAT INI" required helperText="(Format Username : nama_YY-MM-DD waktu akun dibuat)" size="lg" className="staff-participant-dropdown-field" leadingIcon="user" value={form.userName} onChange={(nextValue) => updateField('userName', nextValue)} />}<FormInputField label="Nama lengkap" required size="lg" className="staff-participant-dropdown-field" leadingIcon="user" value={form.name} onChange={(nextValue) => updateField('name', nextValue)} /><FormInputField id="participant-phone-input" label="No. telepon" required helperText="(Tanpa 0 di depan)" type="tel" inputMode="numeric" autoComplete="tel-national" prefix="+62" placeholder="858823450921" size="lg" className="staff-participant-dropdown-field" error={phoneError} value={form.phone} onChange={handlePhoneChange} onPaste={handlePhonePaste} /><FormInputField label="Email" required type="email" placeholder="nama@contoh.com" size="lg" className="staff-participant-dropdown-field" leadingIcon="email" value={form.email} onChange={(nextValue) => updateField('email', nextValue)} /></div><div><SelectDropdown label="Jenis institut" required size="lg" className="staff-participant-dropdown-field" value={form.institutionType} options={INSTITUTION_TYPE_OPTIONS} onChange={(nextType) => updateInstitutionType(nextType)} /><SearchSelectDropdown label="Nama sekolah/perguruan tinggi" required size="lg" className="staff-participant-dropdown-field" value={form.institutionName} options={institutionDropdownOptions} placeholder={availableInstitutions.length ? `Pilih ${form.institutionType === 'Sekolah' ? 'sekolah' : 'perguruan tinggi'}` : form.institutionType === 'Sekolah' ? 'Tidak ada data sekolah' : 'Tidak ada data perguruan tinggi'} searchPlaceholder={`Cari ${form.institutionType === 'Sekolah' ? 'nama sekolah...' : 'perguruan tinggi...'}`} emptyText={availableInstitutions.length ? 'Institut pendidikan tidak ditemukan' : form.institutionType === 'Sekolah' ? 'Belum ada data sekolah aktif' : 'Belum ada data perguruan tinggi aktif'} onChange={(nextName) => updateField('institutionName', nextName)} /><FormInputField label="Jurusan" placeholder="Contoh: RPL / Teknik Informatika" size="lg" className="staff-participant-dropdown-field" value={form.jurusan} onChange={(nextValue) => updateField('jurusan', nextValue)} /><SelectDropdown label="Divisi penempatan" size="lg" className="staff-participant-dropdown-field" value={form.divisi} options={DIVISI_OPTIONS} onChange={(nextDivisi) => updateField('divisi', nextDivisi)} /><label><span className="staff-form-label-row">Jenis prakerin (otomatis)<span className="staff-required-mark" aria-hidden="true">*</span></span><select className="staff-participant-program-type" value={form.programType} disabled aria-label="Jenis prakerin otomatis"><option>PKL</option><option>Magang/Kerja Praktik</option></select></label><div className="staff-participant-date-row"><label><span className="staff-form-label-row">Mulai<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="date" value={form.startDate} onChange={(event) => updateField('startDate', event.target.value)} /></label><label><span className="staff-form-label-row">Selesai<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="date" value={form.endDate} onChange={(event) => updateField('endDate', event.target.value)} /></label></div></div>{error && <p className="dashboard-stats-note" role="alert" style={{ gridColumn: '1 / -1', margin: 0 }}>{error}</p>}<div className="staff-participant-form-actions"><button type="button" className="secondary-action" onClick={() => setModal(null)}>Batal</button><button type="submit" className="primary-action" disabled={saving}>{saving ? 'Menyimpan...' : modal === 'edit' ? 'Simpan perubahan' : 'Buat peserta'}</button></div></form>}</section></BlueScrollArea></div>}
+    {modal && <div ref={modalBackdropRef} className="user-create-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setModal(null); }}><BlueScrollArea className="staff-participant-modal-scroll">
+      <section ref={modalDialogRef} className="user-create-modal" role="dialog" aria-modal="true" aria-labelledby="participant-modal-title">
+        <div className="staff-participant-modal-heading" data-gsap-modal-item><div><span className="admin-kicker">{modal === 'detail' ? 'DETAIL PESERTA' : modal === 'edit' ? 'EDIT PESERTA' : 'PESERTA BARU'}</span><h2 id="participant-modal-title">{modal === 'detail' ? selected?.participant_name : modal === 'edit' ? 'Perbarui data peserta' : 'Tambah peserta dan akun'}</h2></div><button type="button" onClick={() => setModal(null)} aria-label="Tutup">×</button></div>{modal === 'detail' && selected ? <><div className="staff-participant-detail-profile" data-gsap-modal-item><span className="staff-participant-profile-icon"><UserIcon /></span><div><span>Profil peserta</span><strong>{selected.participant_name}</strong></div></div><aside className="staff-participant-note staff-participant-password-note" role="note" data-gsap-modal-item><span className="staff-participant-note-mark" aria-hidden="true">!</span><p>{selected.password_changed ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>}</p></aside><div className="staff-participant-detail-grid" data-gsap-modal-item><span className="staff-participant-detail-item"><div><small>Username</small><strong>{selected.user_name}</strong></div><DetailIcon type="user" /></span><span className="staff-participant-detail-item"><div><small>Email</small><strong>{selected.email || "-"}</strong></div><DetailIcon type="email" /></span><span className="staff-participant-detail-item"><div><small>No. telepon</small><strong>{selected.phone}</strong></div><DetailIcon type="phone" /></span><span className="staff-participant-detail-item"><div><small>Jenis institut</small><strong>{selected.institution_type}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Nama sekolah/perguruan tinggi</small><strong>{selected.institution_name}</strong></div><DetailIcon type="institution" /></span><span className="staff-participant-detail-item"><div><small>Jenis prakerin</small><strong>{selected.program_type}</strong></div><DetailIcon type="program" /></span><span className="staff-participant-detail-item"><div><small>Jurusan</small><strong>{selected.jurusan || '-'}</strong></div><DetailIcon type="program" /></span><span className="staff-participant-detail-item"><div><small>Mulai prakerin</small><strong>{formatDate(selected.start_date)}</strong></div><DetailIcon type="calendar" /></span><span className="staff-participant-detail-item"><div><small>Selesai prakerin</small><strong>{formatDate(selected.end_date)}</strong></div><DetailIcon type="calendar" /></span></div></> : <form className="user-form staff-participant-form" onSubmit={submit} data-gsap-modal-item><div><aside className="staff-participant-note" role="note"><span className="staff-participant-note-mark" aria-hidden="true">{modal === 'edit' ? '!' : 'i'}</span><p>{modal === 'edit' ? (selected?.password_changed ? 'note : password default sudah di ubah oleh pengguna' : <>password default : <strong>prakerin@vt.net</strong> pengguna belum merubah password</>) : 'Note: Username dan password pengguna akan dibuat otomatis oleh sistem'}</p></aside>{modal === 'edit' && <FormInputField label="USERNAME SAAT INI" required helperText="(Format Username : nama_YY-MM-DD waktu akun dibuat)" size="lg" className="staff-participant-dropdown-field" leadingIcon="user" value={form.userName} onChange={(nextValue) => updateField('userName', nextValue)} />}<FormInputField label="Nama lengkap" required size="lg" className="staff-participant-dropdown-field" leadingIcon="user" value={form.name} onChange={(nextValue) => updateField('name', nextValue)} /><FormInputField id="participant-phone-input" label="No. telepon" required helperText="(Tanpa 0 di depan)" type="tel" inputMode="numeric" autoComplete="tel-national" prefix="+62" placeholder="858823450921" size="lg" className="staff-participant-dropdown-field" error={phoneError} value={form.phone} onChange={handlePhoneChange} onPaste={handlePhonePaste} /><FormInputField label="Email" required type="email" placeholder="nama@contoh.com" size="lg" className="staff-participant-dropdown-field" leadingIcon="email" value={form.email} onChange={(nextValue) => updateField('email', nextValue)} /></div><div><SelectDropdown label="Jenis institut" required size="lg" className="staff-participant-dropdown-field" value={form.institutionType} options={INSTITUTION_TYPE_OPTIONS} onChange={(nextType) => updateInstitutionType(nextType)} /><SearchSelectDropdown label="Nama sekolah/perguruan tinggi" required size="lg" className="staff-participant-dropdown-field" value={form.institutionName} options={institutionDropdownOptions} placeholder={availableInstitutions.length ? `Pilih ${form.institutionType === 'Sekolah' ? 'sekolah' : 'perguruan tinggi'}` : form.institutionType === 'Sekolah' ? 'Tidak ada data sekolah' : 'Tidak ada data perguruan tinggi'} searchPlaceholder={`Cari ${form.institutionType === 'Sekolah' ? 'nama sekolah...' : 'perguruan tinggi...'}`} emptyText={availableInstitutions.length ? 'Institut pendidikan tidak ditemukan' : form.institutionType === 'Sekolah' ? 'Belum ada data sekolah aktif' : 'Belum ada data perguruan tinggi aktif'} onChange={(nextName) => updateField('institutionName', nextName)} /><FormInputField label="Jurusan" placeholder="Contoh: RPL / Teknik Informatika" size="lg" className="staff-participant-dropdown-field" value={form.jurusan} onChange={(nextValue) => updateField('jurusan', nextValue)} /><SelectDropdown label="Jenis prakerin (otomatis)" required disabled size="lg" ariaLabel="Jenis prakerin otomatis" className="staff-participant-dropdown-field staff-participant-program-type" value={form.programType} options={PROGRAM_TYPE_OPTIONS} onChange={() => undefined} /><div className="staff-participant-date-row"><label><span className="staff-form-label-row">Mulai<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="date" value={form.startDate} onChange={(event) => updateField('startDate', event.target.value)} /></label><label><span className="staff-form-label-row">Selesai<span className="staff-required-mark" aria-hidden="true">*</span></span><input required type="date" value={form.endDate} onChange={(event) => updateField('endDate', event.target.value)} /></label></div></div>{error && <p className="dashboard-stats-note" role="alert" style={{ gridColumn: '1 / -1', margin: 0 }}>{error}</p>}<div className="staff-participant-form-actions"><button type="button" className="secondary-action" onClick={() => setModal(null)}>Batal</button><button type="submit" className="primary-action" disabled={saving}>{saving ? 'Menyimpan...' : modal === 'edit' ? 'Simpan perubahan' : 'Buat peserta'}</button></div></form>}</section></BlueScrollArea></div>}
     {feedback && <LocationFeedback message={feedback.message} variant={feedback.variant} resource="participant" onClose={() => setFeedback(null)} />}
-    {pendingDelete && <div ref={deleteBackdropRef} className={locationStyles.deleteModalBackdrop} style={{ animation: 'none' }} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deletingId) setPendingDelete(null); }}><section ref={deleteDialogRef} className={locationStyles.deleteModal} style={{ animation: 'none' }} role="dialog" aria-modal="true" aria-labelledby="delete-participant-title" aria-describedby="delete-participant-description"><div className={locationStyles.deleteModalIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2.8 20h18.4L12 3Z" /><path d="M12 9v4m0 4h.01" /></svg></div><div className={locationStyles.deleteModalContent}><span className={locationStyles.kicker}>KONFIRMASI TINDAKAN</span><h2 id="delete-participant-title">Hapus peserta?</h2><p id="delete-participant-description">Akun Peserta <strong>{pendingDelete.participant_name}</strong> akan dihapus dari daftar akun.</p></div><div className={locationStyles.deleteModalActions}><button className={locationStyles.deleteCancel} type="button" disabled={Boolean(deletingId)} onClick={() => setPendingDelete(null)}>Batal</button><button className={locationStyles.deleteConfirm} type="button" disabled={Boolean(deletingId)} onClick={() => void remove()}>{deletingId ? 'Menghapus...' : 'Hapus peserta'}</button></div></section></div>}
+    {pendingDelete && <div ref={deleteBackdropRef} className={locationStyles.deleteModalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deletingId) setPendingDelete(null); }}><section ref={deleteDialogRef} className={locationStyles.deleteModal} role="dialog" aria-modal="true" aria-labelledby="delete-participant-title" aria-describedby="delete-participant-description"><div className={locationStyles.deleteModalIcon} aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 3 2.8 20h18.4L12 3Z" /><path d="M12 9v4m0 4h.01" /></svg></div><div className={locationStyles.deleteModalContent}><span className={locationStyles.kicker}>KONFIRMASI TINDAKAN</span><h2 id="delete-participant-title">Hapus peserta?</h2><p id="delete-participant-description">Akun Peserta <strong>{pendingDelete.participant_name}</strong> akan dihapus dari daftar akun.</p></div><div className={locationStyles.deleteModalActions}><button className={locationStyles.deleteCancel} type="button" disabled={Boolean(deletingId)} onClick={() => setPendingDelete(null)}>Batal</button><button className={locationStyles.deleteConfirm} type="button" disabled={Boolean(deletingId)} onClick={() => void remove()}>{deletingId ? 'Menghapus...' : 'Hapus peserta'}</button></div></section></div>}
   </>
   );
 

@@ -3,14 +3,11 @@ import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { db } from '../db/client.js';
 import {
   accountTokensInSigmaPresensi as accountTokens,
-  auditEventsInSigmaPresensi as auditEvents,
-  consentRecordsInSigmaPresensi as consentRecords,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
-  sessionsInSigmaPresensi as sessions,
-  shiftParticipantsInSigmaPresensi as shiftParticipants,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
+import { logActivity, type ActivityLogInput } from '../adapters/activityLogger.js';
 import { DEFAULT_ACCOUNT_PASSWORD, generateUniqueUsername, jakartaToday } from '../services/accountCredentials.js';
 import { hashPassword } from '../services/password.js';
 
@@ -175,6 +172,7 @@ export const UserModel = {
   async update(id: string, input: { userName: string; accountName?: string; email: string; phone?: string | null; role: UserRole; status: UserStatus; passwordHash?: string; actorUserId?: string }): Promise<UserRow | null> {
     const email = requireEmail(input.email);
     const userId = Number(id);
+    let pendingStatusAudit: ActivityLogInput | null = null;
     const updatedId = await db.transaction(async (tx) => {
       const currentRows = await tx
         .select({ role: users.role, status: users.status })
@@ -211,7 +209,7 @@ export const UserModel = {
           .where(eq(peserta.userId, userId));
       }
       if ((current.role === 'peserta' || input.role === 'peserta') && current.status !== input.status) {
-        await tx.insert(auditEvents).values({
+        const statusChangePayload: ActivityLogInput = {
           actorUserId: input.actorUserId ? Number(input.actorUserId) : null,
           authorityScope: 'admin_users',
           action: 'participant_account_status_changed',
@@ -223,10 +221,14 @@ export const UserModel = {
             nextStatus: input.status,
             effectiveDate: jakartaToday(),
           },
-        });
+        };
+        pendingStatusAudit = statusChangePayload;
       }
       return result[0].id;
     });
+    if (pendingStatusAudit) {
+      logActivity(pendingStatusAudit);
+    }
     if (!updatedId) return null;
     return this.findByIdIncludingDeleted(String(updatedId));
   },
@@ -252,12 +254,7 @@ export const UserModel = {
   async permanentDelete(id: string): Promise<boolean> {
     const userId = Number(id);
     return db.transaction(async (tx) => {
-      await tx.update(auditEvents).set({ actorUserId: null }).where(eq(auditEvents.actorUserId, userId));
-      await tx.delete(auditEvents).where(and(eq(auditEvents.entityType, 'participant_account'), eq(auditEvents.entityId, String(userId))));
-      await tx.delete(sessions).where(eq(sessions.userId, userId));
       await tx.delete(accountTokens).where(eq(accountTokens.userId, userId));
-      await tx.delete(consentRecords).where(eq(consentRecords.userId, userId));
-      await tx.delete(shiftParticipants).where(eq(shiftParticipants.participantUserId, userId));
       await tx.delete(placements).where(eq(placements.participantUserId, userId));
       await tx.delete(peserta).where(eq(peserta.userId, userId));
       const result = await tx

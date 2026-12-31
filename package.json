@@ -34,7 +34,11 @@
     "express-rate-limit": "^8.7.4",
     "express-session": "^1.19.0",
     "helmet": "^8.1.0",
+    "nodemailer": "^11.4.1",
+    "onnxruntime-node": "^1.31.1",
     "pg": "^8.23.1",
+    "pino": "^10.4.0",
+    "sharp": "^0.35.6",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -42,6 +46,7 @@
     "@types/express": "^5.0.3",
     "@types/express-session": "^1.19.0",
     "@types/node": "^24.0.0",
+    "@types/nodemailer": "^8.0.2",
     "concurrently": "^9.2.1",
     "drizzle-kit": "^0.31.11",
     "tsx": "^4.20.3",
@@ -49,5 +54,3 @@
     "vitest": "^3.2.4"
   }
 }
-
-

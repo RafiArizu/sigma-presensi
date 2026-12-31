@@ -1,4 +1,4 @@
-import { pgTable, pgSchema, index, uniqueIndex, foreignKey, check, bigint, boolean, json, date, timestamp, varchar, unique, integer, text, numeric, char, smallint, time, primaryKey } from "drizzle-orm/pg-core"
+import { pgTable, pgSchema, index, uniqueIndex, foreignKey, check, bigint, boolean, json, date, timestamp, varchar, unique, integer, text, numeric, char, smallint, time } from "drizzle-orm/pg-core"
 import { sql } from "drizzle-orm"
 
 export const sigmaPresensi = pgSchema("sigma_presensi");
@@ -17,7 +17,6 @@ export const PESERTA_DIVISI_VALUES = [
   'RND (Research and Development)',
 ] as const;
 export type PesertaDivisi = (typeof PESERTA_DIVISI_VALUES)[number];
-export const pesertaDivisiInSigmaPresensi = sigmaPresensi.enum("peserta_divisi", PESERTA_DIVISI_VALUES)
 
 
 export const workSessionsInSigmaPresensi = sigmaPresensi.table("work_sessions", {
@@ -108,25 +107,6 @@ export const usersInSigmaPresensi = sigmaPresensi.table("users", {
 	check("users_role_check", sql`(role)::text = ANY ((ARRAY['peserta'::character varying, 'staff_presensi'::character varying])::text[])`),
 	check("users_status_check", sql`(status)::text = ANY ((ARRAY['invited'::character varying, 'active'::character varying, 'inactive'::character varying])::text[])`),
 	check("users_email_non_empty_check", sql`length(btrim((email)::text)) > 0`),
-]);
-
-export const consentRecordsInSigmaPresensi = sigmaPresensi.table("consent_records", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.consent_records_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	userId: bigint("user_id", { mode: "number" }).notNull(),
-	noticeCode: varchar("notice_code", { length: 60 }).notNull(),
-	noticeVersion: integer("notice_version").notNull(),
-	noticeText: text("notice_text").notNull(),
-	mechanism: varchar({ length: 100 }).notNull(),
-	status: varchar({ length: 32 }).notNull(),
-	recordedAt: timestamp("recorded_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
-}, (table) => [
-	foreignKey({
-		columns: [table.userId],
-		foreignColumns: [usersInSigmaPresensi.id],
-		name: "fk_consent_user"
-	}),
 ]);
 
 export const placementsInSigmaPresensi = sigmaPresensi.table("placements", {
@@ -299,41 +279,6 @@ export const absenseRequestInSigmaPresensi = sigmaPresensi.table("absense_reques
 	check("absense_request_status_check", sql`(status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[])`),
 ]);
 
-export const sessionsInSigmaPresensi = sigmaPresensi.table("sessions", {
-	idHash: char("id_hash", { length: 64 }).primaryKey().notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	userId: bigint("user_id", { mode: "number" }).notNull(),
-	expiresAt: timestamp("expires_at", { precision: 6, withTimezone: true, mode: 'string' }).notNull(),
-	revokedAt: timestamp("revoked_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
-	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
-}, (table) => [
-	foreignKey({
-		columns: [table.userId],
-		foreignColumns: [usersInSigmaPresensi.id],
-		name: "fk_session_user"
-	}),
-]);
-
-export const auditEventsInSigmaPresensi = sigmaPresensi.table("audit_events", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.audit_events_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	actorUserId: bigint("actor_user_id", { mode: "number" }),
-	authorityScope: varchar("authority_scope", { length: 128 }).notNull(),
-	action: varchar({ length: 100 }).notNull(),
-	entityType: varchar("entity_type", { length: 80 }).notNull(),
-	entityId: varchar("entity_id", { length: 100 }).default(sql`NULL`),
-	requestId: varchar("request_id", { length: 100 }).notNull(),
-	safeChanges: json("safe_changes"),
-	occurredAt: timestamp("occurred_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
-}, (table) => [
-	foreignKey({
-		columns: [table.actorUserId],
-		foreignColumns: [usersInSigmaPresensi.id],
-		name: "fk_audit_actor"
-	}),
-]);
-
 export const accountTokensInSigmaPresensi = sigmaPresensi.table("account_tokens", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.account_tokens_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
@@ -404,8 +349,6 @@ export const attendanceDocumentInSigmaPresensi = sigmaPresensi.table("attendance
 	ownerUserId: bigint("owner_user_id", { mode: "number" }).notNull(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	absenseRequestId: bigint("absense_request_id", { mode: "number" }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	correctionRequestId: bigint("correction_request_id", { mode: "number" }),
 	mimeType: varchar("mime_type", { length: 100 }).notNull(),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	sizeBytes: bigint("size_bytes", { mode: "number" }).notNull(),
@@ -422,11 +365,6 @@ export const attendanceDocumentInSigmaPresensi = sigmaPresensi.table("attendance
 		columns: [table.absenseRequestId],
 		foreignColumns: [absenseRequestInSigmaPresensi.id],
 		name: "fk_attachment_leave"
-	}),
-	foreignKey({
-		columns: [table.correctionRequestId],
-		foreignColumns: [correctionRequestInSigmaPresensi.id],
-		name: "fk_attachment_correction"
 	}),
 	unique("uq_attachment_storage").on(table.privateStorageKey),
 ]);
@@ -464,47 +402,6 @@ export const attendancePhotosInSigmaPresensi = sigmaPresensi.table("attendance_p
 	check("attendance_photos_status_check", sql`(status)::text = ANY ((ARRAY['temporary'::character varying, 'available'::character varying, 'deleted'::character varying])::text[])`),
 ]);
 
-export const correctionRequestInSigmaPresensi = sigmaPresensi.table("correction_request", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.correction_request_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	workSessionId: bigint("work_session_id", { mode: "number" }).notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	requestedBy: bigint("requested_by", { mode: "number" }).notNull(),
-	reason: text().notNull(),
-	status: varchar({ length: 32 }).default('pending').notNull(),
-	version: integer().default(1).notNull(),
-	proposedCheckInAt: timestamp("proposed_check_in_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
-	proposedCheckOutAt: timestamp("proposed_check_out_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	decidedBy: bigint("decided_by", { mode: "number" }),
-	decisionReason: text("decision_reason"),
-	decidedAt: timestamp("decided_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`NULL`),
-	beforeValues: json("before_values"),
-	afterValues: json("after_values"),
-	recordVersionBefore: integer("record_version_before"),
-	recordVersionAfter: integer("record_version_after"),
-	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
-	updatedAt: timestamp("updated_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
-}, (table) => [
-	foreignKey({
-		columns: [table.workSessionId],
-		foreignColumns: [workSessionsInSigmaPresensi.id],
-		name: "fk_correction_work"
-	}),
-	foreignKey({
-		columns: [table.requestedBy],
-		foreignColumns: [usersInSigmaPresensi.id],
-		name: "fk_correction_requester"
-	}),
-	foreignKey({
-		columns: [table.decidedBy],
-		foreignColumns: [usersInSigmaPresensi.id],
-		name: "fk_correction_decider"
-	}),
-	check("correction_request_status_check", sql`(status)::text = ANY ((ARRAY['pending'::character varying, 'approved'::character varying, 'rejected'::character varying, 'cancelled'::character varying])::text[])`),
-]);
-
 export const pesertaInSigmaPresensi = sigmaPresensi.table("peserta", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	id: bigint({ mode: "number" }).primaryKey().generatedByDefaultAsIdentity({ name: "sigma_presensi.peserta_id_seq", startWith: 1, increment: 1, minValue: 1, maxValue: 9223372036854775807, cache: 1 }),
@@ -522,7 +419,6 @@ export const pesertaInSigmaPresensi = sigmaPresensi.table("peserta", {
 	deletedAt: timestamp("deleted_at", { precision: 6, withTimezone: true, mode: 'string' }),
 	namaInstitutPendidikan: varchar("nama_institut_pendidikan", { length: 200 }).notNull(),
 	jurusan: varchar({ length: 150 }).default(sql`NULL`),
-	divisi: pesertaDivisiInSigmaPresensi("divisi").default(sql`NULL`),
 }, (table) => [
 	index("idx_peserta_deleted_at").using("btree", table.deletedAt.asc().nullsLast().op("timestamptz_ops")),
 	index("idx_peserta_institut_pendidikan").using("btree", table.institutPendidikanId.asc().nullsLast().op("int8_ops")),
@@ -580,27 +476,6 @@ export const shiftsInSigmaPresensi = sigmaPresensi.table("shifts", {
 	check("shifts_late_tolerance_hours_check", sql`(late_tolerance_hours >= 0) AND (late_tolerance_hours <= 3)`),
 	check("shifts_late_tolerance_minute_check", sql`(late_tolerance_minute >= 0) AND (late_tolerance_minute <= 59)`),
 	check("shifts_late_tolerance_sync_check", sql`late_tolerance_minutes = ((late_tolerance_hours * 60) + late_tolerance_minute)`),
-]);
-
-export const shiftParticipantsInSigmaPresensi = sigmaPresensi.table("shift_participants", {
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	shiftId: bigint("shift_id", { mode: "number" }).notNull(),
-	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
-	participantUserId: bigint("participant_user_id", { mode: "number" }).notNull(),
-	createdAt: timestamp("created_at", { precision: 6, withTimezone: true, mode: 'string' }).default(sql`CURRENT_TIMESTAMP(6)`).notNull(),
-}, (table) => [
-	index("idx_shift_participants_participant").using("btree", table.participantUserId.asc().nullsLast().op("int8_ops")),
-	foreignKey({
-		columns: [table.shiftId],
-		foreignColumns: [shiftsInSigmaPresensi.id],
-		name: "fk_shift_participants_shift"
-	}),
-	foreignKey({
-		columns: [table.participantUserId],
-		foreignColumns: [usersInSigmaPresensi.id],
-		name: "fk_shift_participants_user"
-	}),
-	primaryKey({ columns: [table.shiftId, table.participantUserId], name: "shift_participants_pkey" }),
 ]);
 
 export const participantEvaluationsInSigmaPresensi = sigmaPresensi.table("participant_evaluations", {

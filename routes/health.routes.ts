@@ -6,6 +6,11 @@ import {
   quickAttendanceChallengeController,
   quickAttendanceSubmitController,
 } from '../controllers/auth/QuickAttendance.controller.js';
+import {
+  confirmResetPasswordController,
+  forgotPasswordController,
+  verifyResetOtpController,
+} from '../controllers/auth/ResetPassword.Controller.js';
 import { staffDashboardStatsController, showAttendancePhotoController, staffTodayAttendanceUpdateController } from '../controllers/staff/StaffDashboard.controller.js';
 import {
   staffEvaluationCreateController,
@@ -67,6 +72,9 @@ healthRouter.get('/health', healthController);
 
 // Auth Method
 healthRouter.post('/auth/login', loginController.login);
+healthRouter.post('/auth/forgot-password', forgotPasswordController);
+healthRouter.post('/auth/reset-password/verify-otp', verifyResetOtpController);
+healthRouter.post('/auth/reset-password/confirm', confirmResetPasswordController);
 healthRouter.post('/auth/quick-attendance/challenge', quickAttendanceChallengeController);
 healthRouter.post('/auth/quick-attendance/submit', quickAttendanceSubmitController);
 healthRouter.get('/auth/currentUser', requireAuthentication, currentUserController.currentUser);

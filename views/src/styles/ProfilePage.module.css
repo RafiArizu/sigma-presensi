@@ -549,8 +549,10 @@
   .secondaryButton {
     width: 100%;
     min-height: 44px;
-    padding: 8px 12px;
-    font-size: 0.78rem;
+    gap: 6px;
+    padding: 8px 10px;
+    font-size: 0.74rem;
+    white-space: nowrap;
   }
 
   .detailList {

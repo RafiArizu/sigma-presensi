@@ -19,6 +19,7 @@ export type SelectDropdownProps<T extends string = string> = {
   options: readonly SelectDropdownOption<T>[];
   onChange: (value: T) => void;
   size?: 'sm' | 'md' | 'lg';
+  placement?: 'down' | 'up';
   disabled?: boolean;
   className?: string;
 };
@@ -32,6 +33,7 @@ export default function SelectDropdown<T extends string = string>({
   options,
   onChange,
   size = 'md',
+  placement = 'down',
   disabled = false,
   className = '',
 }: SelectDropdownProps<T>) {
@@ -92,36 +94,51 @@ export default function SelectDropdown<T extends string = string>({
       return undefined;
     }
 
-    const optionItems = menuEl.querySelectorAll<HTMLElement>('[data-gsap-option]');
+    const scrollWrapEl = menuEl.querySelector<HTMLElement>('.sigma-blue-scroll');
+    const prevScrollOverflow = scrollWrapEl ? scrollWrapEl.style.overflow : '';
+    if (scrollWrapEl) scrollWrapEl.style.overflow = 'hidden';
+
+    const restoreOverflow = () => {
+      if (scrollWrapEl) scrollWrapEl.style.overflow = prevScrollOverflow;
+    };
+
+    const optionItems = Array.from(menuEl.querySelectorAll<HTMLElement>('[data-gsap-option]')).slice(0, 8);
     const tl = gsap.timeline({
       onComplete: () => {
+        restoreOverflow();
         if (!isOpen) {
           setMenuMounted(false);
         }
       },
     });
 
+    const isUp = placement === 'up';
+    const origin = isUp ? 'bottom left' : 'top left';
+    const openYOffset = isUp ? 8 : -8;
+    const itemYOffset = isUp ? 4 : -4;
+    const closeYOffset = isUp ? 6 : -6;
+
     if (isOpen) {
-      gsap.set(menuEl, { transformOrigin: 'top left' });
+      gsap.set(menuEl, { transformOrigin: origin });
       tl.fromTo(
         menuEl,
-        { opacity: 0, y: -8, scale: 0.96 },
+        { opacity: 0, y: openYOffset, scale: 0.96 },
         { opacity: 1, y: 0, scale: 1, duration: 0.26, ease: 'power3.out', clearProps: 'transform,opacity' },
         0,
       );
       if (optionItems.length > 0) {
         tl.fromTo(
           optionItems,
-          { opacity: 0, y: -4 },
+          { opacity: 0, y: itemYOffset },
           { opacity: 1, y: 0, duration: 0.2, stagger: 0.03, ease: 'power2.out', clearProps: 'transform,opacity' },
           0.04,
         );
       }
     } else {
-      gsap.set(menuEl, { transformOrigin: 'top left' });
+      gsap.set(menuEl, { transformOrigin: origin });
       tl.to(menuEl, {
         opacity: 0,
-        y: -6,
+        y: closeYOffset,
         scale: 0.97,
         duration: 0.15,
         ease: 'power2.in',
@@ -130,9 +147,10 @@ export default function SelectDropdown<T extends string = string>({
 
     menuTlRef.current = tl;
     return () => {
+      restoreOverflow();
       tl.kill();
     };
-  }, [isOpen, menuMounted]);
+  }, [isOpen, menuMounted, placement]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -263,7 +281,7 @@ export default function SelectDropdown<T extends string = string>({
         </button>
 
         {menuMounted && (
-          <div ref={menuHostRef} className={styles.menuHost}>
+          <div ref={menuHostRef} className={`${styles.menuHost} ${placement === 'up' ? styles.menuHostUp : ''}`.trim()}>
             <BlueScrollArea className={styles.menu}>
               <ul
                 id={listboxId}

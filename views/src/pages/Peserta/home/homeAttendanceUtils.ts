@@ -13,12 +13,19 @@ import calendarStyles from '../../../styles/components-reusable/AttendanceCalend
 import styles from '../../../styles/pesertaPage/HomePage.module.css';
 import { formatLateDurationHms } from '../../../utils/lateDuration';
 
+export type StatusReminderIcon = 'camera' | 'clock' | 'check' | 'calendar';
+
 export type StatusReminderConfig = {
   toneClass: string;
   ctaClass: string;
+  ctaKind: 'primary' | 'secondary';
+  iconType: StatusReminderIcon;
   badgeClass?: string;
+  statusTag?: string;
+  statusTagTone?: 'danger' | 'warning' | 'present' | 'info' | 'muted';
   href: string;
   summary: string;
+  subtitle?: string;
   ctaLabel: string;
   badgeLabel?: string;
 };
@@ -271,6 +278,12 @@ function resolveLiveCheckInState(
   return { isClosed: false, lateSeconds: 0 };
 }
 
+function formatShiftDisplayName(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return 'Shift';
+  return /^shift\b/i.test(trimmed) ? trimmed : `Shift ${trimmed}`;
+}
+
 export function buildStatusReminder(
   data: DashboardResponse | null,
   fetchedAtMs: number | null,
@@ -280,14 +293,17 @@ export function buildStatusReminder(
     return {
       toneClass: styles.alertToneMuted,
       ctaClass: '',
+      ctaKind: 'secondary',
+      iconType: 'clock',
       href: '/peserta/presensi',
       summary: 'Memuat status kehadiran hari ini...',
-      ctaLabel: 'Buka kehadiran',
+      ctaLabel: 'Buka Presensi',
     };
   }
 
   const { today } = data;
   const activeShift = today.active_shift ?? null;
+  const shiftLabel = activeShift ? formatShiftDisplayName(activeShift.nama_shift) : 'Shift';
   const shiftWindow = activeShift
     ? `${activeShift.start_shift.slice(0, 5)}–${activeShift.end_shift.slice(0, 5)} WIB`
     : null;
@@ -295,9 +311,14 @@ export function buildStatusReminder(
   if (data.missedCheckout) {
     return {
       toneClass: styles.alertToneWarning,
-      ctaClass: styles.alertLinkWarning,
+      ctaClass: '',
+      ctaKind: 'primary',
+      iconType: 'clock',
+      statusTag: `H+1 · ${formatDate(data.missedCheckout.work_date)}`,
+      statusTagTone: 'warning',
       href: '/peserta/presensi',
-      summary: `Pulang ${formatDate(data.missedCheckout.work_date)} belum tercatat — selesaikan susulan H+1`,
+      summary: 'Presensi pulang belum tercatat',
+      subtitle: 'Selesaikan konfirmasi pulang susulan',
       ctaLabel: 'Selesaikan H+1',
     };
   }
@@ -309,10 +330,15 @@ export function buildStatusReminder(
       const endTime = `${activeShift.end_shift.slice(0, 5)} WIB`;
       return {
         toneClass: styles.alertToneDanger,
-        ctaClass: styles.alertLinkDanger,
+        ctaClass: '',
+        ctaKind: 'secondary',
+        iconType: 'clock',
+        statusTag: 'Ditutup',
+        statusTagTone: 'danger',
         href: '/peserta/jadwal',
-        summary: `Kehadiran masuk ditutup · Shift ${activeShift.nama_shift} berakhir ${endTime}`,
-        ctaLabel: 'Lihat jadwal',
+        summary: 'Presensi masuk ditutup',
+        subtitle: `${shiftLabel} berakhir ${endTime}`,
+        ctaLabel: 'Lihat Jadwal',
       };
     }
 
@@ -323,9 +349,14 @@ export function buildStatusReminder(
       return {
         toneClass: styles.alertToneMuted,
         ctaClass: '',
+        ctaKind: 'secondary',
+        iconType: 'clock',
+        statusTag: `Buka ${openTime}`,
+        statusTagTone: 'muted',
         href: '/peserta/jadwal',
-        summary: `Kehadiran masuk dibuka ${openTime} · Shift ${activeShift.nama_shift}`,
-        ctaLabel: 'Lihat jadwal',
+        summary: 'Menunggu jam presensi dibuka',
+        subtitle: `${shiftLabel} · ${shiftWindow}`,
+        ctaLabel: 'Lihat Jadwal',
       };
     }
 
@@ -339,19 +370,29 @@ export function buildStatusReminder(
         );
       return {
         toneClass: styles.alertToneDanger,
-        ctaClass: styles.alertLinkDanger,
+        ctaClass: '',
+        ctaKind: 'primary',
+        iconType: 'camera',
+        statusTag: `Telat ${lateLabel}`,
+        statusTagTone: 'danger',
         href: '/peserta/presensi',
-        summary: `Belum catat masuk · Terlambat ${lateLabel}`,
-        ctaLabel: 'Catat masuk',
+        summary: 'Belum catat masuk',
+        subtitle: `${shiftLabel} · ${shiftWindow}`,
+        ctaLabel: 'Catat Masuk',
       };
     }
 
     return {
       toneClass: styles.alertToneInfo,
       ctaClass: '',
+      ctaKind: 'primary',
+      iconType: 'camera',
+      statusTag: 'Tepat waktu',
+      statusTagTone: 'info',
       href: '/peserta/presensi',
-      summary: `Belum catat masuk · Shift ${activeShift.nama_shift} (${shiftWindow})`,
-      ctaLabel: 'Catat masuk',
+      summary: 'Belum catat masuk',
+      subtitle: `${shiftLabel} · ${shiftWindow}`,
+      ctaLabel: 'Catat Masuk',
     };
   }
 
@@ -367,11 +408,16 @@ export function buildStatusReminder(
         : '';
       return {
         toneClass: styles.alertToneWarning,
-        ctaClass: styles.alertLinkWarning,
+        ctaClass: '',
+        ctaKind: 'secondary',
+        iconType: 'clock',
         badgeClass: styles.alertBadgeWarn,
+        statusTag: lateLabel ? `Telat ${lateLabel}` : 'Telat',
+        statusTagTone: 'warning',
         href: '/peserta/presensi',
-        summary: lateLabel ? `Masuk ${checkInClock} · Telat ${lateLabel}` : `Masuk ${checkInClock} · Telat`,
-        ctaLabel: 'Catat pulang',
+        summary: `Sudah masuk ${checkInClock}`,
+        subtitle: shiftWindow ? `${shiftLabel} · ${shiftWindow}` : undefined,
+        ctaLabel: 'Catat Pulang',
         badgeLabel: `Pulang ${checkoutTime}`,
       };
     }
@@ -379,64 +425,90 @@ export function buildStatusReminder(
     return {
       toneClass: styles.alertTonePresent,
       ctaClass: '',
+      ctaKind: 'secondary',
+      iconType: 'check',
       badgeClass: styles.alertBadgePresent,
+      statusTag: 'Tepat waktu',
+      statusTagTone: 'present',
       href: '/peserta/presensi',
-      summary: `Masuk ${checkInClock} · Tepat waktu`,
-      ctaLabel: 'Catat pulang',
+      summary: `Sudah masuk ${checkInClock}`,
+      subtitle: shiftWindow ? `${shiftLabel} · ${shiftWindow}` : undefined,
+      ctaLabel: 'Catat Pulang',
       badgeLabel: `Pulang ${checkoutTime}`,
     };
   }
 
   if (today.status === 'Hadir (Telat)' || (today.status === 'Hadir' && today.is_late)) {
     const lateLabel = (Number(today.late_seconds ?? 0) > 0 || today.late_minutes > 0)
-      ? ` · Telat ${formatLateDurationText(today.late_seconds, today.late_minutes, today.late_duration_label)}`
-      : ' · Telat';
+      ? `Telat ${formatLateDurationText(today.late_seconds, today.late_minutes, today.late_duration_label)}`
+      : 'Telat';
     return {
       toneClass: styles.alertToneWarning,
-      ctaClass: styles.alertLinkWarning,
+      ctaClass: '',
+      ctaKind: 'secondary',
+      iconType: 'check',
+      statusTag: lateLabel,
+      statusTagTone: 'warning',
       href: '/peserta/presensi',
-      summary: `Hadir${lateLabel} · Masuk ${formatClock(today.check_in_at)} · Pulang ${formatClock(today.check_out_at)}`,
-      ctaLabel: 'Lihat riwayat',
+      summary: 'Presensi hari ini selesai',
+      subtitle: `Masuk ${formatClock(today.check_in_at)} · Pulang ${formatClock(today.check_out_at)}`,
+      ctaLabel: 'Lihat Riwayat',
     };
   }
 
   if (today.status === 'Hadir') {
     return {
       toneClass: styles.alertTonePresent,
-      ctaClass: styles.alertLinkPresent,
+      ctaClass: '',
+      ctaKind: 'secondary',
+      iconType: 'check',
+      statusTag: 'Tepat waktu',
+      statusTagTone: 'present',
       href: '/peserta/presensi',
-      summary: `Hadir tepat waktu · Masuk ${formatClock(today.check_in_at)} · Pulang ${formatClock(today.check_out_at)}`,
-      ctaLabel: 'Lihat riwayat',
+      summary: 'Presensi hari ini selesai',
+      subtitle: `Masuk ${formatClock(today.check_in_at)} · Pulang ${formatClock(today.check_out_at)}`,
+      ctaLabel: 'Lihat Riwayat',
     };
   }
 
   if (today.status === 'Izin') {
     return {
       toneClass: styles.alertToneWarning,
-      ctaClass: styles.alertLinkWarning,
+      ctaClass: '',
+      ctaKind: 'secondary',
+      iconType: 'calendar',
+      statusTag: today.leave_type ?? 'Izin',
+      statusTagTone: 'warning',
       href: '/peserta/pengajuan-izin',
-      summary: `${today.leave_type ?? 'Izin'} disetujui${today.leave_reason ? ` · ${today.leave_reason}` : ''}`,
-      ctaLabel: 'Detail izin',
+      summary: `${today.leave_type ?? 'Izin'} disetujui`,
+      subtitle: today.leave_reason || undefined,
+      ctaLabel: 'Detail Izin',
     };
   }
 
   if (today.status === 'Tidak Hadir') {
     return {
       toneClass: styles.alertToneDanger,
-      ctaClass: styles.alertLinkDanger,
+      ctaClass: '',
+      ctaKind: 'secondary',
+      iconType: 'clock',
+      statusTag: 'Tidak Hadir',
+      statusTagTone: 'danger',
       href: '/peserta/presensi',
-      summary: 'Status hari ini: Tidak Hadir',
-      ctaLabel: 'Lihat riwayat',
+      summary: 'Tidak Hadir hari ini',
+      ctaLabel: 'Lihat Riwayat',
     };
   }
 
   return {
     toneClass: styles.alertToneMuted,
     ctaClass: '',
+    ctaKind: 'secondary',
+    iconType: 'calendar',
     href: '/peserta/jadwal',
     summary: activeShift
-      ? `Hari ini di luar operasional shift (${formatDate(today.work_date)})`
-      : 'Belum ada shift aktif untuk hari ini',
-    ctaLabel: 'Lihat jadwal',
+      ? `Di luar jadwal operasional (${formatDate(today.work_date)})`
+      : 'Belum ada shift aktif hari ini',
+    ctaLabel: 'Lihat Jadwal',
   };
 }

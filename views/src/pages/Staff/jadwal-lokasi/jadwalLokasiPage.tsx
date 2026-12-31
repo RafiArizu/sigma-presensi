@@ -1,8 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import gsap from 'gsap';
 import UsersPageShell from '../../../components/usersPageShell';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import SearchInput from '../../../components/SearchInput';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
 import '../../../styles/AppShell.css';
 import LocationFeedback from '../../../components/LocationFeedback';
+import { useModalGsap } from '../../../utils/useModalGsap';
 import StaffScheduleLocationDetailPage from './jadwalLokasiDetailPage';
 import StaffScheduleLocationEditPage from './jadwalLokasiEditPage';
 import StaffScheduleLocationCreatePage, {
@@ -102,18 +106,28 @@ function CheckIcon() {
   );
 }
 
-function truncateMaxWords(text: string, maxWords = 90): string {
-  const words = text.trim().split(/\s+/).filter(Boolean);
-  if (words.length <= maxWords) return text;
-  return `${words.slice(0, maxWords).join(' ')}....`;
-}
-
 function timeValue(value: string) { return value.slice(0, 5); }
+const DAY_FILTER_OPTIONS: SelectDropdownOption<'Semua' | ShiftDay>[] = [
+  { value: 'Semua', label: 'Semua hari' },
+  { value: 'Senin', label: 'Senin' },
+  { value: 'Selasa', label: 'Selasa' },
+  { value: 'Rabu', label: 'Rabu' },
+  { value: 'Kamis', label: 'Kamis' },
+  { value: 'Jumat', label: 'Jumat' },
+  { value: 'Sabtu', label: 'Sabtu' },
+];
+const SHIFT_STATUS_FILTER_OPTIONS: SelectDropdownOption<'Semua' | 'Aktif' | 'Non Aktif'>[] = [
+  { value: 'Semua', label: 'Semua status' },
+  { value: 'Aktif', label: 'Aktif' },
+  { value: 'Non Aktif', label: 'Non Aktif' },
+];
 async function readResponse(response: Response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof data.message === 'string' ? data.message : 'Permintaan gagal diproses');
   return data as { schedules?: Shift[]; locations?: Location[]; locationMetrics?: LocationMetrics; activeShift?: ActiveShift | null };
 }
+
+const SCHEDULE_ANIMATION_DURATION = 0.52;
 
 export default function StaffScheduleLocationPage() {
   const [shifts, setShifts] = useState<Shift[]>([]);
@@ -136,6 +150,19 @@ export default function StaffScheduleLocationPage() {
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState<{ message: string; variant: 'success' | 'danger'; resource: 'shift' | 'location' } | null>(null);
   const shiftDropdownRef = useRef<HTMLDivElement>(null);
+  const shiftMenuRef = useRef<HTMLDivElement>(null);
+  const [pageRootNode, setPageRootNode] = useState<HTMLDivElement | null>(null);
+  const pageRootRef = useRef<HTMLDivElement | null>(null);
+  const setPageRootRef = useCallback((node: HTMLDivElement | null) => {
+    pageRootRef.current = node;
+    setPageRootNode(node);
+  }, []);
+  const shiftPanelRef = useRef<HTMLDivElement | null>(null);
+  const previousTabRef = useRef<'shift' | 'lokasi'>('shift');
+  const previousActiveShiftIdRef = useRef<string | null | undefined>(undefined);
+  const hasPlayedEntranceRef = useRef(false);
+  const deleteBackdropRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLElement | null>(null);
 
   async function load() {
     try {
@@ -253,31 +280,233 @@ export default function StaffScheduleLocationPage() {
     return matchesQuery && matchesDay && matchesStatus;
   });
 
+  useModalGsap({
+    active: Boolean(pendingDelete),
+    backdropRef: deleteBackdropRef,
+    dialogRef: deleteDialogRef,
+    dialogDuration: 0.3,
+    backdropDuration: 0.2,
+    animateItems: false,
+  });
+
+  // GSAP Quiet Hierarchical Cascade: waits for UsersPageShell to mount pageRootNode (StrictMode-safe)
+  useLayoutEffect(() => {
+    if (!pageRootNode || hasPlayedEntranceRef.current) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const heroEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-hero]');
+      const actionRowEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-action-row]');
+      const metricEls = pageRootNode.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+      const cardEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-shift-card]');
+      const filtersEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-shift-filters]');
+
+      const tl = gsap.timeline({
+        defaults: { duration: SCHEDULE_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+        },
+      });
+
+      if (heroEl) tl.fromTo(heroEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+      if (actionRowEl) tl.fromTo(actionRowEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.05);
+      if (metricEls.length > 0) tl.fromTo(metricEls, { opacity: 0, y: 14 }, { opacity: 1, y: 0, stagger: 0.06, clearProps: 'transform,opacity' }, 0.1);
+      if (cardEl) tl.fromTo(cardEl, { opacity: 0, y: 16 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.16);
+      if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.22);
+    }, pageRootNode);
+
+    return () => ctx.revert();
+  }, [pageRootNode]);
+
+  // GSAP subtle KPI refresh and Shift panel entrance when switching tabs
+  useLayoutEffect(() => {
+    const prevTab = previousTabRef.current;
+    previousTabRef.current = activeTab;
+    if (prevTab === activeTab) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const root = pageRootRef.current;
+    const panel = shiftPanelRef.current;
+
+    const ctx = gsap.context(() => {
+      if (root) {
+        const metricEls = root.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+        if (metricEls.length > 0) {
+          gsap.fromTo(metricEls, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.3, stagger: 0.04, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' });
+        }
+      }
+
+      if (prevTab === 'lokasi' && activeTab === 'shift' && panel) {
+        const cardEl = panel.querySelector<HTMLElement>('[data-gsap-shift-card]');
+        const filtersEl = panel.querySelector<HTMLElement>('[data-gsap-shift-filters]');
+        const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out', overwrite: 'auto' } });
+        if (cardEl) tl.fromTo(cardEl, { opacity: 0, y: 14 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+        if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.06);
+      }
+    }, root ?? undefined);
+
+    return () => ctx.revert();
+  }, [activeTab]);
+
+  // GSAP entrance for Shift Aktif banner & Daftar Shift table after data loads or returning to Shift tab
+  useLayoutEffect(() => {
+    if (!pageRootNode || loading || activeTab !== 'shift') return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const panel = shiftPanelRef.current ?? pageRootNode;
+    const tableWrapEl = panel.querySelector<HTMLElement>('[data-gsap-shift-table]');
+    const scrollWrapEl = tableWrapEl?.closest<HTMLElement>('.sigma-blue-scroll') ?? null;
+    const prevScrollOverflow = scrollWrapEl ? scrollWrapEl.style.overflow : '';
+    const prevTableOverflow = tableWrapEl ? tableWrapEl.style.overflow : '';
+
+    if (scrollWrapEl) scrollWrapEl.style.overflow = 'hidden';
+    if (tableWrapEl) tableWrapEl.style.overflow = 'hidden';
+
+    const restoreOverflow = () => {
+      if (scrollWrapEl) scrollWrapEl.style.overflow = prevScrollOverflow;
+      if (tableWrapEl) tableWrapEl.style.overflow = prevTableOverflow;
+    };
+
+    const ctx = gsap.context(() => {
+      const activeBannerEl = panel.querySelector<HTMLElement>('[data-gsap-active-shift]');
+      const rowEls = Array.from(panel.querySelectorAll<HTMLElement>('[data-gsap-shift-row]')).slice(0, 8);
+
+      const tl = gsap.timeline({
+        defaults: { ease: 'power3.out', overwrite: 'auto' },
+        onComplete: restoreOverflow,
+      });
+
+      if (activeBannerEl) {
+        tl.fromTo(
+          activeBannerEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.38, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (tableWrapEl) {
+        tl.fromTo(
+          tableWrapEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.4, clearProps: 'transform,opacity' },
+          0.06,
+        );
+      }
+
+      if (rowEls.length > 0) {
+        tl.fromTo(
+          rowEls,
+          { opacity: 0, y: 6 },
+          { opacity: 1, y: 0, duration: 0.36, stagger: 0.035, clearProps: 'transform,opacity' },
+          0.12,
+        );
+      }
+    }, panel);
+
+    return () => {
+      restoreOverflow();
+      ctx.revert();
+    };
+  }, [pageRootNode, loading, activeTab]);
+
+  // GSAP subtle refresh on Shift Aktif banner when user switches active shift via Ganti Shift
+  useLayoutEffect(() => {
+    const nextShiftId = activeShift?.shift_id ?? null;
+    if (loading || activeTab !== 'shift') {
+      previousActiveShiftIdRef.current = loading ? undefined : nextShiftId;
+      return undefined;
+    }
+
+    const prevShiftId = previousActiveShiftIdRef.current;
+    previousActiveShiftIdRef.current = nextShiftId;
+    if (prevShiftId === undefined || prevShiftId === nextShiftId) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const panel = shiftPanelRef.current;
+    const activeBannerEl = panel?.querySelector<HTMLElement>('[data-gsap-active-shift]');
+    if (!activeBannerEl) return undefined;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        activeBannerEl,
+        { opacity: 0.6, y: 4 },
+        { opacity: 1, y: 0, duration: 0.28, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' },
+      );
+    }, activeBannerEl);
+
+    return () => ctx.revert();
+  }, [activeShift?.shift_id, loading, activeTab]);
+
+  // GSAP pop animation for Ganti Shift dropdown menu
+  useLayoutEffect(() => {
+    if (!shiftMenuOpen) return undefined;
+    const menu = shiftMenuRef.current;
+    if (!menu || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      gsap.fromTo(
+        menu,
+        { opacity: 0, y: -6, scale: 0.98 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.2, ease: 'power2.out', overwrite: 'auto', clearProps: 'transform,opacity' },
+      );
+    }, menu);
+
+    return () => ctx.revert();
+  }, [shiftMenuOpen]);
+
   return (
     <UsersPageShell role="staff_presensi" eyebrow="STAFF PRESENSI" title="Jadwal dan Lokasi" description="Kelola shift presensi dan lokasi pemeriksaan peserta.">
-      <div className={extStyles.pageRoot}>
-        <section className="staff-input-card">
-          <div>
-            <span className="staff-input-card-kicker">KONTROL SHIFT &amp; PETA</span>
-            <h1>Jadwal dan Lokasi</h1>
-            <p>Kelola nama shift, hari berlaku (Senin–Sabtu), jam presensi, dan titik peta lokasi pemeriksaan.</p>
-          </div>
-          <button className={styles.primaryButton} type="button" onClick={openCreate}>
-            <span aria-hidden="true">+</span>{activeTab === 'lokasi' ? 'Tambah Lokasi' : 'Tambah Shift'}
-          </button>
+      <div ref={setPageRootRef} className="staff-participants-page">
+        <section className="staff-participants-hero-row" data-gsap-hero>
+          <h1>Jadwal dan Lokasi</h1>
         </section>
 
-        {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
+        <div className="staff-participants-action-row" data-gsap-action-row>
+          <div className={extStyles.tabBar} role="tablist" aria-label="Kelola jadwal shift dan peta lokasi">
+            <button
+              type="button"
+              role="tab"
+              id="tab-shift"
+              aria-selected={activeTab === 'shift'}
+              aria-controls="panel-shift"
+              className={`${extStyles.tabButton} ${activeTab === 'shift' ? extStyles.tabButtonActive : ''}`}
+              onClick={() => setActiveTab('shift')}
+            >
+              <span>Shift Presensi</span>
+              <span className={extStyles.tabBadge}>{shifts.length}</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-lokasi"
+              aria-selected={activeTab === 'lokasi'}
+              aria-controls="panel-lokasi"
+              className={`${extStyles.tabButton} ${activeTab === 'lokasi' ? extStyles.tabButtonActive : ''}`}
+              onClick={() => setActiveTab('lokasi')}
+            >
+              <span>Lokasi &amp; Peta</span>
+              <span className={extStyles.tabBadge}>{locationMetrics.total}</span>
+            </button>
+          </div>
+
+          <button className={`${styles.primaryButton} staff-participants-primary-btn`} type="button" onClick={openCreate}>
+            <span aria-hidden="true">+</span>{activeTab === 'lokasi' ? 'Tambah Lokasi' : 'Tambah Shift'}
+          </button>
+        </div>
 
         <section className="staff-participants-metrics" aria-label={isShiftTab ? 'Ringkasan shift' : 'Ringkasan lokasi'}>
-          <article>
+          <article data-gsap-metric>
             <span className="staff-participants-icon">{isShiftTab ? <ShiftCalendarIcon /> : <MapIcon />}</span>
             <div>
               <span>{isShiftTab ? 'Total Shift' : 'Total Lokasi'}</span>
               <strong>{isShiftTab ? shifts.length : locationMetrics.total}</strong>
             </div>
           </article>
-          <article>
+          <article data-gsap-metric>
             <span className="staff-participants-icon staff-participants-icon-active">
               {isShiftTab ? <ShiftClockIcon /> : <LocationPinIcon />}
             </span>
@@ -286,7 +515,7 @@ export default function StaffScheduleLocationPage() {
               <strong>{isShiftTab ? activeShiftCount : locationMetrics.active}</strong>
             </div>
           </article>
-          <article>
+          <article data-gsap-metric>
             <span className="staff-participants-icon staff-participants-icon-muted">
               {isShiftTab ? <ShiftClockIcon /> : <LocationPinIcon />}
             </span>
@@ -297,100 +526,74 @@ export default function StaffScheduleLocationPage() {
           </article>
         </section>
 
-        <div className={extStyles.tabBar} role="tablist" aria-label="Kelola jadwal shift dan peta lokasi">
-          <button
-            type="button"
-            role="tab"
-            id="tab-shift"
-            aria-selected={activeTab === 'shift'}
-            aria-controls="panel-shift"
-            className={`${extStyles.tabButton} ${activeTab === 'shift' ? extStyles.tabButtonActive : ''}`}
-            onClick={() => setActiveTab('shift')}
-          >
-            <span>Shift Presensi</span>
-            <span className={extStyles.tabBadge}>{shifts.length}</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="tab-lokasi"
-            aria-selected={activeTab === 'lokasi'}
-            aria-controls="panel-lokasi"
-            className={`${extStyles.tabButton} ${activeTab === 'lokasi' ? extStyles.tabButtonActive : ''}`}
-            onClick={() => setActiveTab('lokasi')}
-          >
-            <span>Lokasi &amp; Peta</span>
-            <span className={extStyles.tabBadge}>{locationMetrics.total}</span>
-          </button>
-        </div>
-
         {activeTab === 'shift' ? (
-          <div id="panel-shift" role="tabpanel" aria-labelledby="tab-shift" className={extStyles.panelContent}>
-            <section className="staff-recap-filters staff-participant-filters staff-institution-filters" aria-label="Sortir data shift">
-          <label>
-            <span>Cari Nama Shift</span>
-            <input value={filter} onChange={(event) => setFilter(event.target.value)} placeholder="Nama shift, hari, atau lokasi" />
-          </label>
-          <label>
-            <span>Hari Berlaku</span>
-            <select value={dayFilter} onChange={(event) => setDayFilter(event.target.value as 'Semua' | ShiftDay)}>
-              <option value="Semua">Semua hari</option>
-              <option value="Senin">Senin</option>
-              <option value="Selasa">Selasa</option>
-              <option value="Rabu">Rabu</option>
-              <option value="Kamis">Kamis</option>
-              <option value="Jumat">Jumat</option>
-              <option value="Sabtu">Sabtu</option>
-            </select>
-          </label>
-          <label>
-            <span>Status Shift</span>
-            <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'Semua' | 'Aktif' | 'Non Aktif')}>
-              <option value="Semua">Semua status</option>
-              <option value="Aktif">Aktif</option>
-              <option value="Non Aktif">Non Aktif</option>
-            </select>
-          </label>
-        </section>
+          <div ref={shiftPanelRef} id="panel-shift" role="tabpanel" aria-labelledby="tab-shift" className={extStyles.panelContent}>
+            {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
-        <section className="staff-participants-card">
-          <div className="staff-participants-toolbar">
-            <div>
-              <span className="admin-kicker">DAFTAR SHIFT</span>
-              <h2>Shift yang dikelola</h2>
-            </div>
-            <div className={extStyles.toolbarMeta}>
-              {!loading && (
-                <span
-                  className={`${extStyles.systemPill} ${
-                    !activeShift
-                      ? extStyles.systemPillInactive
-                      : activeShift.is_open_today
-                        ? extStyles.systemPillOpen
-                        : extStyles.systemPillClosed
-                  }`}
-                >
-                  {!activeShift
-                    ? 'Presensi Non Aktif'
-                    : activeShift.is_open_today
-                      ? `Berlaku Hari Ini (${activeShift.today_day})`
-                      : `Tutup Hari Ini (${activeShift.today_day})`}
-                </span>
-              )}
-              <span className={styles.resultCount}>{visible.length} shift</span>
-            </div>
-          </div>
+            <section className="staff-participants-card" data-gsap-shift-card>
+              <div className="staff-participants-toolbar">
+                <h2>Daftar Shift</h2>
+                <div className={extStyles.toolbarMeta}>
+                  {!loading && (
+                    <span
+                      className={`${extStyles.systemPill} ${
+                        !activeShift
+                          ? extStyles.systemPillInactive
+                          : activeShift.is_open_today
+                            ? extStyles.systemPillOpen
+                            : extStyles.systemPillClosed
+                      }`}
+                    >
+                      {!activeShift
+                        ? 'Non Aktif'
+                        : activeShift.is_open_today
+                          ? `Buka · ${activeShift.today_day}`
+                          : `Tutup · ${activeShift.today_day}`}
+                    </span>
+                  )}
+                  <span className="staff-dashboard-count"><ShiftCalendarIcon /> {visible.length}</span>
+                </div>
+              </div>
+
+              <div className={`staff-monitor-toolbar ${extStyles.shiftFilterToolbar}`} role="search" aria-label="Filter data shift" data-gsap-shift-filters>
+                <SearchInput
+                  ariaLabel="Cari nama shift, hari, atau lokasi"
+                  className={`staff-monitor-search-input ${extStyles.shiftFilterSearch}`}
+                  value={filter}
+                  onChange={setFilter}
+                  placeholder="Cari nama shift, hari, atau lokasi..."
+                  size="sm"
+                />
+                <div className={extStyles.shiftFilterRow}>
+                  <SelectDropdown
+                    ariaLabel="Filter hari berlaku"
+                    className={`staff-monitor-status-filter ${extStyles.shiftFilterSelect}`}
+                    value={dayFilter}
+                    options={DAY_FILTER_OPTIONS}
+                    onChange={setDayFilter}
+                    size="sm"
+                  />
+                  <SelectDropdown
+                    ariaLabel="Filter status shift"
+                    className={`staff-monitor-status-filter ${extStyles.shiftFilterSelect}`}
+                    value={statusFilter}
+                    options={SHIFT_STATUS_FILTER_OPTIONS}
+                    onChange={setStatusFilter}
+                    size="sm"
+                  />
+                </div>
+              </div>
 
           {!loading && (() => {
-            const rawBannerDescription = activeShift
-              ? `${formatShiftDaysSummary(activeShift.hari)} · Dibuka ${timeValue(activeShift.check_in_open_time ?? activeShift.start_shift)} WIB · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB · Toleransi telat ${formatLateToleranceLabel(activeShift.late_tolerance_minutes ?? 5, true)} · ${activeShift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'} · ${activeShift.alamat}`
-              : 'Aktifkan 1 shift pada daftar di bawah untuk mengaktifkan jadwal & lokasi presensi peserta.';
-            const bannerDescription = truncateMaxWords(rawBannerDescription, 90);
+            const bannerDescription = activeShift
+              ? `${formatShiftDaysSummary(activeShift.hari)} · ${timeValue(activeShift.start_shift)}–${timeValue(activeShift.end_shift)} WIB`
+              : 'Aktifkan 1 shift agar jadwal & lokasi presensi peserta berjalan.';
 
             return (
               <section
                 className={`${extStyles.systemBanner} ${extStyles.systemBannerEmbedded} ${activeShift ? extStyles.systemBannerActive : extStyles.systemBannerInactive}`}
                 aria-label="Informasi shift aktif"
+                data-gsap-active-shift
               >
                 <div className={extStyles.systemBannerLead}>
                   <span className={extStyles.systemBannerMark} aria-hidden="true">
@@ -402,7 +605,7 @@ export default function StaffScheduleLocationPage() {
                         ? `Shift Aktif: ${activeShift.nama_shift}`
                         : 'Sistem Presensi Non Aktif'}
                     </strong>
-                    <span title={rawBannerDescription}>{bannerDescription}</span>
+                    <span>{bannerDescription}</span>
                   </div>
                 </div>
 
@@ -428,7 +631,7 @@ export default function StaffScheduleLocationPage() {
                   </button>
 
                   {shiftMenuOpen && shifts.length > 0 && (
-                    <div className={extStyles.shiftSwitcherMenu} role="listbox" aria-label="Daftar shift tersedia">
+                    <div ref={shiftMenuRef} className={extStyles.shiftSwitcherMenu} role="listbox" aria-label="Daftar shift tersedia">
                       <span className={extStyles.shiftSwitcherMenuLabel}>Pilih Shift Aktif</span>
                       <div className={extStyles.shiftSwitcherList}>
                         {shifts.map((shift) => {
@@ -464,7 +667,7 @@ export default function StaffScheduleLocationPage() {
           })()}
 
           <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-shift-table-wrap">
-            <div className="staff-participants-hscroll">
+            <div className="staff-participants-hscroll" data-gsap-shift-table>
               <table className="staff-participants-table staff-shift-table">
                 <thead>
                   <tr>
@@ -481,11 +684,11 @@ export default function StaffScheduleLocationPage() {
                       <td className="staff-participants-empty" colSpan={5}>Memuat shift...</td>
                     </tr>
                   ) : visible.length ? visible.map((shift) => (
-                    <tr key={shift.shift_id} className={shift.shift_status === 'Aktif' ? 'staff-shift-row-active' : undefined}>
+                    <tr key={shift.shift_id} className={shift.shift_status === 'Aktif' ? 'staff-shift-row-active' : undefined} data-gsap-shift-row>
                       <td>
                         <strong>{shift.nama_shift}</strong>
                         <small>
-                          Toleransi {formatLateToleranceLabel(shift.late_tolerance_minutes ?? 5, true)} · {shift.allow_checkout_outside_radius !== false ? 'Pulang luar kantor diizinkan' : 'Pulang wajib di kantor'}
+                          Toleransi {formatLateToleranceLabel(shift.late_tolerance_minutes ?? 5, true)} · Luar kantor: {shift.allow_checkout_outside_radius !== false ? 'Ya' : 'Tidak'}
                         </small>
                       </td>
                       <td>
@@ -493,7 +696,7 @@ export default function StaffScheduleLocationPage() {
                         <small>{timeValue(shift.start_shift)} – {timeValue(shift.end_shift)} WIB</small>
                       </td>
                       <td className="staff-shift-address-cell">
-                        <strong>{shift.alamat}</strong>
+                        <strong title={shift.alamat}>{shift.alamat}</strong>
                         <small>Radius {Number(shift.radius_meters).toLocaleString('id-ID')} m</small>
                       </td>
                       <td>
@@ -560,8 +763,8 @@ export default function StaffScheduleLocationPage() {
 
       {modal && <StaffScheduleLocationCreatePage locations={locations} onClose={() => setModal(null)} onSaved={saveCreate} />}
       {pendingDelete && (
-        <div className={styles.deleteModalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deletingId) setPendingDelete(null); }}>
-          <section className={styles.deleteModal} role="dialog" aria-modal="true" aria-labelledby="delete-shift-title" aria-describedby="delete-shift-description">
+        <div ref={deleteBackdropRef} className={styles.deleteModalBackdrop} role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !deletingId) setPendingDelete(null); }}>
+          <section ref={deleteDialogRef} className={styles.deleteModal} role="dialog" aria-modal="true" aria-labelledby="delete-shift-title" aria-describedby="delete-shift-description">
             <div className={styles.deleteModalIcon} aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 3 2.8 20h18.4L12 3Z" />

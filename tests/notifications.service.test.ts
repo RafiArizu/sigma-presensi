@@ -5,7 +5,6 @@ import { db } from '../db/client.js';
 import {
   absenseRequestInSigmaPresensi as absenceRequests,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
   usersInSigmaPresensi as users,
@@ -53,7 +52,6 @@ describe('Notifications service, controllers, and routes (peserta & staff_presen
         await db.delete(attendanceRecords).where(inArray(attendanceRecords.workSessionId, sessionIds));
         await db.delete(workSessions).where(inArray(workSessions.id, sessionIds));
       }
-      await db.delete(auditEvents).where(inArray(auditEvents.actorUserId, createdUserIds));
     }
     if (createdPlacementIds.length > 0) {
       await db.delete(placements).where(inArray(placements.id, createdPlacementIds.map((id) => BigInt(id))));

@@ -7,7 +7,7 @@ import { listStaffLeaveRequests, updateStaffLeaveRequest } from '../../services/
 const leaveIdSchema = z.string().regex(/^\d+$/, 'ID pengajuan izin tidak valid.');
 
 const updateStaffLeaveSchema = z.object({
-  status: z.enum(['Menunggu', 'Disetujui', 'Ditolak'], {
+    status: z.enum(['Menunggu', 'Disetujui', 'Ditolak'], {
     message: 'Status pengajuan harus Menunggu, Disetujui, atau Ditolak.',
   }),
   rejectionReason: z.string().trim().max(500, 'Alasan penolakan maksimal 500 karakter.').optional(),

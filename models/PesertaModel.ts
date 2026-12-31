@@ -1,6 +1,6 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { db } from '../db/client.js';
-import { pesertaInSigmaPresensi as peserta, type PesertaDivisi } from '../db/schema/schema.js';
+import { pesertaInSigmaPresensi as peserta } from '../db/schema/schema.js';
 
 export type InstitutPendidikan = 'Sekolah' | 'Perguruan Tinggi';
 export type JenisPrakerin = 'PKL' | 'Magang/Kerja Praktik';
@@ -13,7 +13,6 @@ export interface PesertaRow {
   jenis_institut_pendidikan: InstitutPendidikan;
   nama_institut_pendidikan: string;
   jurusan: string | null;
-  divisi: PesertaDivisi | null;
   jenis_prakerin: JenisPrakerin;
   mulai_prakerin: string;
   selesai_prakerin: string;
@@ -30,7 +29,6 @@ type PesertaQueryRow = {
   jenis_institut_pendidikan: string;
   nama_institut_pendidikan: string;
   jurusan: string | null;
-  divisi: PesertaDivisi | null;
   jenis_prakerin: string;
   mulai_prakerin: string;
   selesai_prakerin: string;
@@ -47,7 +45,6 @@ const pesertaSelection = {
   jenis_institut_pendidikan: peserta.jenisInstitutPendidikan,
   nama_institut_pendidikan: peserta.namaInstitutPendidikan,
   jurusan: peserta.jurusan,
-  divisi: peserta.divisi,
   jenis_prakerin: peserta.jenisPrakerin,
   mulai_prakerin: peserta.mulaiPrakerin,
   selesai_prakerin: peserta.selesaiPrakerin,
@@ -64,7 +61,6 @@ const toPesertaRow = (participant: PesertaQueryRow): PesertaRow => ({
   jenis_institut_pendidikan: participant.jenis_institut_pendidikan as InstitutPendidikan,
   nama_institut_pendidikan: participant.nama_institut_pendidikan,
   jurusan: participant.jurusan,
-  divisi: participant.divisi,
   jenis_prakerin: participant.jenis_prakerin as JenisPrakerin,
   mulai_prakerin: participant.mulai_prakerin,
   selesai_prakerin: participant.selesai_prakerin,
@@ -102,7 +98,6 @@ export const PesertaModel = {
         jenisInstitutPendidikan: input.jenis_institut_pendidikan,
         namaInstitutPendidikan: input.nama_institut_pendidikan,
         jurusan: input.jurusan ?? null,
-        divisi: input.divisi ?? null,
         jenisPrakerin: input.jenis_prakerin,
         mulaiPrakerin: input.mulai_prakerin,
         selesaiPrakerin: input.selesai_prakerin,

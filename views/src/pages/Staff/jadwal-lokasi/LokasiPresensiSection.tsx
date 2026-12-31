@@ -1,8 +1,13 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
+import FormInputField from '../../../components/FormInputField';
 import LocationMap from '../../../components/LocationMap';
-import styles from '../../../styles/staffPage/lokasiPage.module.css';
+import SearchInput from '../../../components/SearchInput';
+import SelectDropdown, { type SelectDropdownOption } from '../../../components/SelectDropdown';
+import { useModalGsap } from '../../../utils/useModalGsap';
 import formStyles from '../../../styles/staffPage/lokasiForm.module.css';
+import styles from '../../../styles/staffPage/lokasiPage.module.css';
 import extStyles from '../../../styles/staffPage/ShiftScheduleExtension.module.css';
 import editOrUpdateIcon from '../../../assets/icons/icon-edit-or-update.svg';
 import deleteIcon from '../../../assets/icons/icon-delete.svg';
@@ -32,6 +37,17 @@ const DEFAULT_COORDINATES = {
   longitude: 106.8456,
   radiusMeters: 150,
 };
+
+const LOCATION_STATUS_FILTER_OPTIONS: SelectDropdownOption<'Semua' | 'Aktif' | 'Non Aktif'>[] = [
+  { value: 'Semua', label: 'Semua status' },
+  { value: 'Aktif', label: 'Aktif' },
+  { value: 'Non Aktif', label: 'Non Aktif' },
+];
+
+const LOCATION_FORM_STATUS_OPTIONS: SelectDropdownOption<'Aktif' | 'Non Aktif'>[] = [
+  { value: 'Aktif', label: 'Aktif' },
+  { value: 'Non Aktif', label: 'Non Aktif' },
+];
 
 async function readJsonResponse<T>(response: Response, fallbackMessage: string): Promise<T> {
   const data = await response.json().catch(() => ({}));
@@ -114,27 +130,25 @@ function StaffLocationFormModal({
 
           <form className="user-form staff-participant-form staff-institution-form" onSubmit={submit}>
             <div className={formStyles.fields}>
-              <label>
-                Alamat lokasi
-                <input
-                  required
-                  minLength={3}
-                  maxLength={150}
-                  value={form.alamat}
-                  onChange={(event) => setForm((current) => ({ ...current, alamat: event.target.value }))}
-                  placeholder="Contoh: Jl. Sudirman No. 18, Jakarta Selatan"
-                />
-              </label>
-              <label>
-                Status
-                <select
-                  value={form.status}
-                  onChange={(event) => setForm((current) => ({ ...current, status: event.target.value as 'Aktif' | 'Non Aktif' }))}
-                >
-                  <option value="Aktif">Aktif</option>
-                  <option value="Non Aktif">Non Aktif</option>
-                </select>
-              </label>
+              <FormInputField
+                label="Alamat lokasi"
+                required
+                minLength={3}
+                maxLength={150}
+                size="lg"
+                leadingIcon="location"
+                value={form.alamat}
+                onChange={(nextAlamat) => setForm((current) => ({ ...current, alamat: nextAlamat }))}
+                placeholder="Contoh: Jl. Sudirman No. 18, Jakarta Selatan"
+              />
+              <SelectDropdown
+                label="Status"
+                required
+                size="lg"
+                value={form.status}
+                options={LOCATION_FORM_STATUS_OPTIONS}
+                onChange={(nextStatus) => setForm((current) => ({ ...current, status: nextStatus }))}
+              />
             </div>
 
             <div className={extStyles.locationMapSection}>
@@ -150,17 +164,18 @@ function StaffLocationFormModal({
                 className={extStyles.locationModalMap}
               />
               <div className={formStyles.mapControls}>
-                <label>
-                  Radius lokasi (meter)
-                  <input
-                    type="number"
-                    min="1"
-                    max="10000"
-                    step="1"
-                    value={form.radiusMeters}
-                    onChange={(event) => setForm((current) => ({ ...current, radiusMeters: Number(event.target.value) || 1 }))}
-                  />
-                </label>
+                <FormInputField
+                  label="Radius lokasi (meter)"
+                  required
+                  type="number"
+                  min={1}
+                  max={10000}
+                  step={1}
+                  size="lg"
+                  className={formStyles.radiusField}
+                  value={String(form.radiusMeters)}
+                  onChange={(nextRadius) => setForm((current) => ({ ...current, radiusMeters: Number(nextRadius) || 1 }))}
+                />
                 <div className={formStyles.coordinateReadout}>
                   <span>Latitude <strong>{form.latitude.toFixed(6)}</strong></span>
                   <span>Longitude <strong>{form.longitude.toFixed(6)}</strong></span>
@@ -289,6 +304,88 @@ export default function LokasiPresensiSection({
   const [selectedId, setSelectedId] = useState<string>('');
   const [pendingDelete, setPendingDelete] = useState<StaffLocationItem | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const workspaceRef = useRef<HTMLDivElement | null>(null);
+  const deleteBackdropRef = useRef<HTMLDivElement | null>(null);
+  const deleteDialogRef = useRef<HTMLElement | null>(null);
+
+  useModalGsap({
+    active: Boolean(pendingDelete),
+    backdropRef: deleteBackdropRef,
+    dialogRef: deleteDialogRef,
+    dialogDuration: 0.3,
+    backdropDuration: 0.2,
+    animateItems: false,
+  });
+
+  useLayoutEffect(() => {
+    const root = workspaceRef.current;
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const ctx = gsap.context(() => {
+      const tableCard = root.querySelector<HTMLElement>('[data-gsap-loc-table-card]');
+      const filtersEl = root.querySelector<HTMLElement>('[data-gsap-loc-filters]');
+      const previewCard = root.querySelector<HTMLElement>('[data-gsap-loc-preview-card]');
+
+      const tl = gsap.timeline({ defaults: { duration: 0.42, ease: 'power3.out', overwrite: 'auto' } });
+      if (tableCard) tl.fromTo(tableCard, { opacity: 0, y: 14 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+      if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.06);
+      if (previewCard) tl.fromTo(previewCard, { opacity: 0, y: 14 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.08);
+    }, root);
+
+    return () => ctx.revert();
+  }, []);
+
+  // GSAP entrance for Daftar Lokasi table & rows after location data finishes loading
+  useLayoutEffect(() => {
+    if (loading) return undefined;
+    const root = workspaceRef.current;
+    if (!root || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const tableWrapEl = root.querySelector<HTMLElement>('[data-gsap-loc-table]');
+    const scrollWrapEl = tableWrapEl?.closest<HTMLElement>('.sigma-blue-scroll') ?? null;
+    const prevScrollOverflow = scrollWrapEl ? scrollWrapEl.style.overflow : '';
+    const prevTableOverflow = tableWrapEl ? tableWrapEl.style.overflow : '';
+
+    if (scrollWrapEl) scrollWrapEl.style.overflow = 'hidden';
+    if (tableWrapEl) tableWrapEl.style.overflow = 'hidden';
+
+    const restoreOverflow = () => {
+      if (scrollWrapEl) scrollWrapEl.style.overflow = prevScrollOverflow;
+      if (tableWrapEl) tableWrapEl.style.overflow = prevTableOverflow;
+    };
+
+    const ctx = gsap.context(() => {
+      const rowEls = Array.from(root.querySelectorAll<HTMLElement>('[data-gsap-loc-row]')).slice(0, 8);
+
+      const tl = gsap.timeline({
+        defaults: { ease: 'power3.out', overwrite: 'auto' },
+        onComplete: restoreOverflow,
+      });
+
+      if (tableWrapEl) {
+        tl.fromTo(
+          tableWrapEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.4, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (rowEls.length > 0) {
+        tl.fromTo(
+          rowEls,
+          { opacity: 0, y: 6 },
+          { opacity: 1, y: 0, duration: 0.36, stagger: 0.035, clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+    }, root);
+
+    return () => {
+      restoreOverflow();
+      ctx.revert();
+    };
+  }, [loading]);
 
   const loadLocations = useCallback(async () => {
     setLoading(true);
@@ -368,37 +465,36 @@ export default function LokasiPresensiSection({
 
   return (
     <>
-      <section className={extStyles.locationFilters} aria-label="Filter data lokasi">
-        <label>
-          <span>Cari Alamat Lokasi</span>
-          <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Cari alamat kantor atau titik presensi" />
-        </label>
-        <label>
-          <span>Status Lokasi</span>
-          <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as 'Semua' | 'Aktif' | 'Non Aktif')}>
-            <option value="Semua">Semua status</option>
-            <option value="Aktif">Aktif</option>
-            <option value="Non Aktif">Non Aktif</option>
-          </select>
-        </label>
-      </section>
-
       {error && <p className="dashboard-stats-note" role="alert">{error}</p>}
 
-      <div className={extStyles.locationWorkspace}>
-        <section className={`staff-participants-card ${extStyles.locationTableCard}`} aria-label="Daftar lokasi presensi">
+      <div ref={workspaceRef} className={extStyles.locationWorkspace}>
+        <section className={`staff-participants-card ${extStyles.locationTableCard}`} aria-label="Daftar lokasi presensi" data-gsap-loc-table-card>
           <div className="staff-participants-toolbar">
-            <div>
-              <span className="admin-kicker">DAFTAR TITIK PETA</span>
-              <h2>Lokasi presensi terkelola</h2>
-            </div>
-            <div className={extStyles.toolbarMeta}>
-              <span className={styles.resultCount}>{visible.length} lokasi</span>
-            </div>
+            <h2>Daftar Lokasi</h2>
+            <span className="staff-dashboard-count">{visible.length} lokasi</span>
+          </div>
+
+          <div className="staff-monitor-toolbar" role="search" aria-label="Filter data lokasi" data-gsap-loc-filters>
+            <SearchInput
+              ariaLabel="Cari alamat kantor atau titik presensi"
+              className="staff-monitor-search-input"
+              value={query}
+              onChange={setQuery}
+              placeholder="Cari alamat kantor atau titik presensi..."
+              size="sm"
+            />
+            <SelectDropdown
+              ariaLabel="Filter status lokasi"
+              className="staff-monitor-status-filter"
+              value={statusFilter}
+              options={LOCATION_STATUS_FILTER_OPTIONS}
+              onChange={setStatusFilter}
+              size="sm"
+            />
           </div>
 
           <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-shift-table-wrap">
-            <div className="staff-participants-hscroll">
+            <div className="staff-participants-hscroll" data-gsap-loc-table>
               <table className={`staff-participants-table staff-shift-table ${extStyles.locationTable}`}>
                 <thead>
                   <tr>
@@ -420,6 +516,7 @@ export default function LokasiPresensiSection({
                         key={location.id}
                         tabIndex={0}
                         aria-selected={isSelected}
+                        data-gsap-loc-row
                         className={`${location.status === 'Aktif' ? 'staff-shift-row-active' : ''} ${extStyles.locationRowSelectable} ${isSelected ? extStyles.locationRowSelected : ''}`}
                         onClick={() => setSelectedId(location.id)}
                         onKeyDown={(event) => {
@@ -430,10 +527,9 @@ export default function LokasiPresensiSection({
                         }}
                       >
                         <td className="staff-shift-address-cell">
-                          <strong>{location.alamat}</strong>
+                          <strong title={location.alamat}>{location.alamat}</strong>
                           <small>
-                            {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)} · Dibuat{' '}
-                            {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(location.createdAt))}
+                            Dibuat {new Intl.DateTimeFormat('id-ID', { dateStyle: 'medium' }).format(new Date(location.createdAt))}
                           </small>
                         </td>
                         <td>
@@ -491,11 +587,10 @@ export default function LokasiPresensiSection({
           </BlueScrollArea>
         </section>
 
-        <section className={extStyles.mapPreviewCard} aria-label="Pratinjau peta lokasi">
+        <section className={extStyles.mapPreviewCard} aria-label="Pratinjau peta lokasi" data-gsap-loc-preview-card>
           <div className="staff-participants-toolbar">
-            <div>
-              <span className="admin-kicker">PRATINJAU PETA</span>
-              <h2>{selectedLocation ? selectedLocation.alamat : 'Peta titik presensi'}</h2>
+            <div className={extStyles.mapPreviewHeading}>
+              <h2>{selectedLocation ? selectedLocation.alamat : 'Pratinjau Peta'}</h2>
             </div>
             {selectedLocation && (
               <button
@@ -574,13 +669,14 @@ export default function LokasiPresensiSection({
 
       {pendingDelete && (
         <div
+          ref={deleteBackdropRef}
           className={styles.deleteModalBackdrop}
           role="presentation"
           onMouseDown={(event) => {
             if (event.target === event.currentTarget && !deletingId) setPendingDelete(null);
           }}
         >
-          <section className={styles.deleteModal} role="dialog" aria-modal="true" aria-labelledby="staff-delete-location-title" aria-describedby="staff-delete-location-description">
+          <section ref={deleteDialogRef} className={styles.deleteModal} role="dialog" aria-modal="true" aria-labelledby="staff-delete-location-title" aria-describedby="staff-delete-location-description">
             <div className={styles.deleteModalIcon} aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 3 2.8 20h18.4L12 3Z" />

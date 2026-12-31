@@ -19,6 +19,10 @@ const MISSED_CHECKOUT_ERROR_MAP: Record<string, string> = {
   INVALID_PHOTO_FORMAT: 'Format foto tidak didukung. Ambil foto melalui kamera dengan format JPEG/PNG/WebP.',
   INVALID_PHOTO_SIZE: 'Ukuran foto melebihi batas atau berkas rusak.',
   INVALID_PHOTO_SIGNATURE: 'Isi berkas foto bukti tidak valid.',
+  FACE_NOT_DETECTED: 'Pola wajah tidak terdeteksi pada foto. Arahkan wajah ke kamera lalu ambil ulang foto.',
+  MULTIPLE_FACES_DETECTED: 'Terdeteksi lebih dari satu wajah pada foto. Pastikan hanya wajah Anda di dalam bingkai.',
+  FACE_TOO_SMALL: 'Posisi wajah terlalu jauh atau kurang jelas. Dekatkan wajah ke kamera lalu ambil ulang foto.',
+  FACE_DETECTOR_UNAVAILABLE: 'Layanan verifikasi deteksi wajah gagal memproses foto. Silakan ambil ulang foto.',
   LOCATION_ACCURACY_UNACCEPTABLE: 'Akurasi lokasi perangkat terlalu rendah. Aktifkan GPS presisi tinggi dan coba lagi.',
   ALREADY_CHECKED_OUT: 'Presensi pulang untuk tanggal tersebut sudah tercatat.',
   CHECKIN_REQUIRED: 'Presensi pulang tertinggal tidak dapat dilakukan karena belum ada presensi masuk.',
@@ -81,7 +85,8 @@ export const pesertaMissedCheckoutSubmitController: RequestHandler = async (requ
       ? (error as { code?: string }).code
       : undefined;
     if (code && code in MISSED_CHECKOUT_ERROR_MAP) {
-      response.status(400).json({ code, message: MISSED_CHECKOUT_ERROR_MAP[code] });
+      const statusCode = code === 'FACE_DETECTOR_UNAVAILABLE' ? 503 : 400;
+      response.status(statusCode).json({ code, message: MISSED_CHECKOUT_ERROR_MAP[code] });
       return;
     }
     next(error);

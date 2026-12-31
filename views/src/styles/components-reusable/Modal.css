@@ -246,12 +246,14 @@
 
 @media (max-width: 620px) {
   .user-create-modal-backdrop {
-    padding: 12px;
+    padding: 12px 12px 0;
     place-items: end center;
   }
 
   .user-create-modal {
-    max-height: calc(100dvh - 24px);
+    max-height: 55vh;
+    max-height: 55dvh;
+    overflow-x: hidden;
     border-radius: 14px 14px 0 0;
   }
 
@@ -288,5 +290,15 @@
   font-size: .62rem;
   font-weight: 500;
   letter-spacing: .01em;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 700px) {
+  .user-delete-modal-backdrop,
+  .user-create-modal-backdrop {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(20, 42, 76, .6);
+  }
 }

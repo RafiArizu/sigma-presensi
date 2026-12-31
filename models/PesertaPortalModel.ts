@@ -7,7 +7,6 @@ import {
   attendanceInSigmaPresensi as attendance,
   attendancePhotosInSigmaPresensi as attendancePhotos,
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   locationInSigmaPresensi as locations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -490,7 +489,7 @@ export const PesertaPortalModel = {
     const today = jakartaToday();
     const { startDate, endDate, daysInMonth } = getMonthDateRange(month);
 
-    const [sessionRows, leaveRows, statusMetaRows, auditRows, activeShift] = await Promise.all([
+    const [sessionRows, leaveRows, statusMetaRows, activeShift] = await Promise.all([
       db
         .select({
           workDate: workSessions.workDate,
@@ -556,17 +555,6 @@ export const PesertaPortalModel = {
         .innerJoin(users, eq(users.id, peserta.userId))
         .where(eq(peserta.userId, participantUserId))
         .limit(1),
-      db
-        .select({
-          action: auditEvents.action,
-          safeChanges: auditEvents.safeChanges,
-          occurredAt: auditEvents.occurredAt,
-        })
-        .from(auditEvents)
-        .where(and(
-          eq(auditEvents.entityType, 'participant_account'),
-          eq(auditEvents.entityId, String(participantUserId)),
-        )),
       StaffScheduleModel.findActiveShift(),
     ]);
 
@@ -578,7 +566,7 @@ export const PesertaPortalModel = {
       userStatus: statusMeta?.userStatus ?? profile.account_status,
       placementStatus: statusMeta?.placementStatus ?? profile.placement_status,
       userUpdatedAt: statusMeta?.userUpdatedAt ?? today,
-      statusEvents: auditRows,
+      statusEvents: [],
     });
 
     const sessionByDate = new Map<string, (typeof sessionRows)[number]>();

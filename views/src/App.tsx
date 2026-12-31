@@ -1,23 +1,25 @@
-import { useEffect, useState } from 'react';
-import StaffDashboard from './pages/Staff/dashboard/dashboardPage';
-import StaffAttendanceMonitorPage from './pages/Staff/pantau-presensi/pantauPresensiPage';
-import StaffParticipantsPage from './pages/Staff/peserta/pesertaPenempatanPage';
-import StaffScheduleLocationPage from './pages/Staff/jadwal-lokasi/jadwalLokasiPage';
-import StaffEvaluationPage from './pages/Staff/penilaian/penilaianPage';
-import StaffNotifikasiPage from './pages/Staff/notifikasi/notifikasiPage';
-import StaffNotifikasiDetailPage from './pages/Staff/notifikasi/notifikasiDetailPage';
-import StaffSettingPage from './pages/Staff/settings/staffSettingPage';
-import Login from './pages/Auth/loginPage';
-import ForgetPasswordPage from './pages/Auth/forget-password';
-import ResetPasswordPage from './pages/Auth/reset-password';
-import PesertaHomePage from './pages/Peserta/home/homePage';
-import PesertaPresensiPage from './pages/Peserta/presensi/presensiPage';
-import PesertaKameraPresensiPage from './pages/Peserta/kamera-presensi/kameraPresensiPage';
-import PesertaPengajuanIzinPage from './pages/Peserta/pengajuan-izin/pengajuanIzinPage';
-import PesertaProfilePage from './pages/Peserta/profile/profilePage';
-import PesertaJadwalPage from './pages/Peserta/jadwal/jadwalPage';
-import PesertaNotifikasiPage from './pages/Peserta/notifikasi/notifikasiPage';
-import PesertaNotifikasiDetailPage from './pages/Peserta/notifikasi/notifikasiDetailPage';
+import { Suspense, lazy, useEffect, useState } from 'react';
+import PageLoadingState from './components/PageLoadingState';
+
+const StaffDashboard = lazy(() => import('./pages/Staff/dashboard/dashboardPage'));
+const StaffAttendanceMonitorPage = lazy(() => import('./pages/Staff/pantau-presensi/pantauPresensiPage'));
+const StaffParticipantsPage = lazy(() => import('./pages/Staff/peserta/pesertaPenempatanPage'));
+const StaffScheduleLocationPage = lazy(() => import('./pages/Staff/jadwal-lokasi/jadwalLokasiPage'));
+const StaffEvaluationPage = lazy(() => import('./pages/Staff/penilaian/penilaianPage'));
+const StaffNotifikasiPage = lazy(() => import('./pages/Staff/notifikasi/notifikasiPage'));
+const StaffNotifikasiDetailPage = lazy(() => import('./pages/Staff/notifikasi/notifikasiDetailPage'));
+const StaffSettingPage = lazy(() => import('./pages/Staff/settings/staffSettingPage'));
+const Login = lazy(() => import('./pages/Auth/loginPage'));
+const ForgetPasswordPage = lazy(() => import('./pages/Auth/forget-password'));
+const ResetPasswordPage = lazy(() => import('./pages/Auth/reset-password'));
+const PesertaHomePage = lazy(() => import('./pages/Peserta/home/homePage'));
+const PesertaPresensiPage = lazy(() => import('./pages/Peserta/presensi/presensiPage'));
+const PesertaKameraPresensiPage = lazy(() => import('./pages/Peserta/kamera-presensi/kameraPresensiPage'));
+const PesertaPengajuanIzinPage = lazy(() => import('./pages/Peserta/pengajuan-izin/pengajuanIzinPage'));
+const PesertaProfilePage = lazy(() => import('./pages/Peserta/profile/profilePage'));
+const PesertaJadwalPage = lazy(() => import('./pages/Peserta/jadwal/jadwalPage'));
+const PesertaNotifikasiPage = lazy(() => import('./pages/Peserta/notifikasi/notifikasiPage'));
+const PesertaNotifikasiDetailPage = lazy(() => import('./pages/Peserta/notifikasi/notifikasiDetailPage'));
 
 type Page = 'forgot-password' | 'reset-password' | 'login' | 'staff-dashboard' | 'staff-monitor' | 'staff-participants' | 'staff-institutions' | 'staff-leave' | 'staff-schedule-location' | 'staff-penilaian' | 'staff-notifications' | 'staff-notification-detail' | 'staff-settings' | 'peserta-home' | 'peserta-presensi' | 'peserta-kamera-presensi' | 'peserta-leave' | 'peserta-profile' | 'peserta-jadwal' | 'peserta-notifications' | 'peserta-notification-detail' | 'not-found';
 
@@ -69,6 +71,14 @@ function savePreviousAppLocation(locationPath: string): void {
   }
 }
 
+function RouteLoadingFallback() {
+  return (
+    <main style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: 24 }}>
+      <PageLoadingState title="Memuat halaman..." description="Menyiapkan tampilan halaman..." />
+    </main>
+  );
+}
+
 export function App() {
   const [pathname, setPathname] = useState(() => window.location.pathname);
   const page = getPage(pathname);
@@ -108,51 +118,42 @@ export function App() {
       document.removeEventListener('click', onDocumentClick);
     };
   }, []);
-  if (page === 'login') return <Login />;
-  if (page === 'forgot-password') return <ForgetPasswordPage />;
-  if (page === 'reset-password') return <ResetPasswordPage />;
-  if (page === 'staff-dashboard') return <StaffDashboard />;
-  if (page === 'staff-monitor') return <StaffAttendanceMonitorPage initialTab="presensi" />;
-  if (page === 'staff-participants') return <StaffParticipantsPage initialTab="peserta" />;
-  if (page === 'staff-institutions') return <StaffParticipantsPage initialTab="institusi" />;
-  if (page === 'staff-leave') return <StaffAttendanceMonitorPage initialTab="izin" />;
-  if (page === 'staff-schedule-location') return <StaffScheduleLocationPage />;
-  if (page === 'staff-penilaian') return <StaffEvaluationPage />;
-  if (page === 'staff-notifications') return <StaffNotifikasiPage />;
-  if (page === 'staff-notification-detail') return <StaffNotifikasiDetailPage />;
-  if (page === 'staff-settings') return <StaffSettingPage />;
-  if (page === 'peserta-home') return <PesertaHomePage />;
-  if (page === 'peserta-presensi') return <PesertaPresensiPage />;
-  if (page === 'peserta-kamera-presensi') return <PesertaKameraPresensiPage />;
-  if (page === 'peserta-leave') return <PesertaPengajuanIzinPage />;
-  if (page === 'peserta-jadwal') return <PesertaJadwalPage />;
-  if (page === 'peserta-notifications') return <PesertaNotifikasiPage />;
-  if (page === 'peserta-notification-detail') return <PesertaNotifikasiDetailPage />;
-  if (page === 'peserta-profile') return <PesertaProfilePage />;
-  return (
-    <main className="not-found-page">
-      <section className="not-found-card" aria-labelledby="not-found-title">
-        <div className="not-found-mark" aria-hidden="true">404</div>
-        <p className="not-found-kicker">SIGMA / HALAMAN ERROR</p>
-        <h1 id="not-found-title">Halaman tidak ditemukan.</h1>
-        <p className="not-found-copy">Alamat yang kamu buka tidak tersedia atau sudah dipindahkan.</p>
-        <a className="not-found-action" href="/login">Kembali ke login</a>
-      </section>
-    </main>
-  );
+
+  let activeView: React.ReactNode;
+  if (page === 'login') activeView = <Login />;
+  else if (page === 'forgot-password') activeView = <ForgetPasswordPage />;
+  else if (page === 'reset-password') activeView = <ResetPasswordPage />;
+  else if (page === 'staff-dashboard') activeView = <StaffDashboard />;
+  else if (page === 'staff-monitor') activeView = <StaffAttendanceMonitorPage initialTab="presensi" />;
+  else if (page === 'staff-participants') activeView = <StaffParticipantsPage initialTab="peserta" />;
+  else if (page === 'staff-institutions') activeView = <StaffParticipantsPage initialTab="institusi" />;
+  else if (page === 'staff-leave') activeView = <StaffAttendanceMonitorPage initialTab="izin" />;
+  else if (page === 'staff-schedule-location') activeView = <StaffScheduleLocationPage />;
+  else if (page === 'staff-penilaian') activeView = <StaffEvaluationPage />;
+  else if (page === 'staff-notifications') activeView = <StaffNotifikasiPage />;
+  else if (page === 'staff-notification-detail') activeView = <StaffNotifikasiDetailPage />;
+  else if (page === 'staff-settings') activeView = <StaffSettingPage />;
+  else if (page === 'peserta-home') activeView = <PesertaHomePage />;
+  else if (page === 'peserta-presensi') activeView = <PesertaPresensiPage />;
+  else if (page === 'peserta-kamera-presensi') activeView = <PesertaKameraPresensiPage />;
+  else if (page === 'peserta-leave') activeView = <PesertaPengajuanIzinPage />;
+  else if (page === 'peserta-jadwal') activeView = <PesertaJadwalPage />;
+  else if (page === 'peserta-notifications') activeView = <PesertaNotifikasiPage />;
+  else if (page === 'peserta-notification-detail') activeView = <PesertaNotifikasiDetailPage />;
+  else if (page === 'peserta-profile') activeView = <PesertaProfilePage />;
+  else {
+    return (
+      <main className="not-found-page">
+        <section className="not-found-card" aria-labelledby="not-found-title">
+          <div className="not-found-mark" aria-hidden="true">404</div>
+          <p className="not-found-kicker">SIGMA / HALAMAN ERROR</p>
+          <h1 id="not-found-title">Halaman tidak ditemukan.</h1>
+          <p className="not-found-copy">Alamat yang kamu buka tidak tersedia atau sudah dipindahkan.</p>
+          <a className="not-found-action" href="/login">Kembali ke login</a>
+        </section>
+      </main>
+    );
+  }
+
+  return <Suspense fallback={<RouteLoadingFallback />}>{activeView}</Suspense>;
 }
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-

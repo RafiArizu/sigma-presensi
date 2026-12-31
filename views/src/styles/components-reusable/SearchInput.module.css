@@ -38,8 +38,7 @@
 .shell:focus-within {
   border-color: var(--sigma-navy);
   background: #ffffff;
-  outline: 2px solid var(--sigma-navy);
-  outline-offset: 2px;
+  box-shadow: 0 0 0 3px rgba(36, 78, 150, .16);
 }
 
 .shellDisabled {

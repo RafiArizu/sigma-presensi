@@ -1,4 +1,5 @@
 import readline from 'node:readline';
+import { closeActivityLoggers } from '../adapters/activityLogger.js';
 import { pool } from '../config/database.js';
 import {
   createStaffAccountViaCli,
@@ -158,5 +159,6 @@ try {
   console.error(`Error: ${message}`);
   process.exitCode = 1;
 } finally {
+  await closeActivityLoggers();
   await pool.end();
 }

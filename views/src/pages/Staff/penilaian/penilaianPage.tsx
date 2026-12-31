@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import LocationFeedback from '../../../components/LocationFeedback';
 import SearchInput from '../../../components/SearchInput';
@@ -23,7 +24,6 @@ import locationStyles from '../../../styles/staffPage/lokasiPage.module.css';
 import styles from '../../../styles/staffPage/PenilaianPage.module.css';
 import {
   PT_VAIOTECH_DIVISIONS,
-  SCORE_CRITERIA,
   SORT_OPTIONS,
   computeClientAverage,
   createBlankForm,
@@ -40,7 +40,7 @@ import {
 
 function ClipboardCheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="dashboard-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M9 4h6a2 2 0 0 1 2 2v1H7V6a2 2 0 0 1 2-2Z" />
       <path d="M7 5H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2" />
       <path d="m9 14 2 2 4-4" />
@@ -50,7 +50,7 @@ function ClipboardCheckIcon() {
 
 function StarMetricIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="dashboard-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="m12 3.5 2.7 5.5 6.1.9-4.4 4.3 1 6.1L12 17.4 6.6 20.3l1-6.1-4.4-4.3 6.1-.9L12 3.5Z" />
     </svg>
   );
@@ -58,13 +58,15 @@ function StarMetricIcon() {
 
 function BriefcaseCheckIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <svg className="dashboard-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <rect x="3" y="7" width="18" height="13" rx="2" />
       <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
       <path d="m9.5 13.5 1.8 1.8 3.2-3.6" />
     </svg>
   );
 }
+
+const PENILAIAN_ANIMATION_DURATION = 0.52;
 
 export default function StaffEvaluationPage() {
   const [evaluations, setEvaluations] = useState<EvaluationItem[]>([]);
@@ -92,6 +94,12 @@ export default function StaffEvaluationPage() {
     subtitle?: string;
     variant: 'success' | 'danger';
   } | null>(null);
+
+  const [pageRootNode, setPageRootNode] = useState<HTMLDivElement | null>(null);
+  const setPageRootRef = useCallback((node: HTMLDivElement | null) => {
+    setPageRootNode(node);
+  }, []);
+  const hasPlayedEntranceRef = useRef(false);
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -152,18 +160,17 @@ export default function StaffEvaluationPage() {
 
   const divisiOptions = useMemo<SelectDropdownOption[]>(() => {
     const unique = new Set<string>(PT_VAIOTECH_DIVISIONS);
-    for (const item of evaluations) if (item.divisi) unique.add(item.divisi);
-    for (const item of participants) if (item.divisi) unique.add(item.divisi);
+    for (const item of evaluations) if (item.posisi_sesuai) unique.add(item.posisi_sesuai);
     return [{ value: 'all', label: 'Semua divisi' }, ...Array.from(unique).map((divisi) => ({ value: divisi, label: divisi }))];
-  }, [evaluations, participants]);
+  }, [evaluations]);
 
   const participantSelectOptions = useMemo<SearchSelectOption[]>(
     () =>
       participants.map((item) => ({
         value: item.placement_id,
         label: item.participant_name,
-        description: `${item.institution_name}${item.divisi ? ` · ${item.divisi}` : ''} · ${item.program_type}`,
-        keywords: `${item.jurusan ?? ''} ${item.divisi ?? ''} ${item.institution_name}`,
+        description: `${item.institution_name} · ${item.program_type}`,
+        keywords: `${item.jurusan ?? ''} ${item.institution_name}`,
       })),
     [participants],
   );
@@ -171,9 +178,9 @@ export default function StaffEvaluationPage() {
   const visibleEvaluations = useMemo(() => {
     const query = search.trim().toLowerCase();
     const filtered = evaluations.filter((item) => {
-      if (divisiFilter !== 'all' && (item.divisi ?? '').toLowerCase() !== divisiFilter.toLowerCase()) return false;
+      if (divisiFilter !== 'all' && (item.posisi_sesuai ?? '').toLowerCase() !== divisiFilter.toLowerCase()) return false;
       if (query) {
-        const haystack = [item.participant_name, item.institution_name, item.jurusan ?? '', item.divisi ?? '', item.posisi_sesuai ?? ''].join(' ').toLowerCase();
+        const haystack = [item.participant_name, item.institution_name, item.jurusan ?? '', item.posisi_sesuai ?? ''].join(' ').toLowerCase();
         if (!haystack.includes(query)) return false;
       }
       return true;
@@ -220,7 +227,6 @@ export default function StaffEvaluationPage() {
         institution_name: selected.institution_name,
         program_type: selected.program_type,
         jurusan: selected.jurusan,
-        divisi: selected.divisi,
         start_date: selected.start_date,
         end_date: selected.end_date,
         placement_status: selected.placement_status,
@@ -304,9 +310,9 @@ export default function StaffEvaluationPage() {
         isEdit ? selected.id : undefined,
       );
       if (saved) {
-        if (divisiFilter !== 'all' && (saved.divisi ?? '').toLowerCase() !== divisiFilter.toLowerCase()) setDivisiFilter('all');
+        if (divisiFilter !== 'all' && (saved.posisi_sesuai ?? '').toLowerCase() !== divisiFilter.toLowerCase()) setDivisiFilter('all');
         const q = search.trim().toLowerCase();
-        if (q && ![saved.participant_name, saved.institution_name, saved.jurusan ?? '', saved.divisi ?? '', saved.posisi_sesuai ?? ''].join(' ').toLowerCase().includes(q)) {
+        if (q && ![saved.participant_name, saved.institution_name, saved.jurusan ?? '', saved.posisi_sesuai ?? ''].join(' ').toLowerCase().includes(q)) {
           setSearch('');
         }
       }
@@ -340,6 +346,86 @@ export default function StaffEvaluationPage() {
     }
   }
 
+  // Stage 1: Load animasi halaman immediately after UsersPageShell mounts the page DOM
+  useLayoutEffect(() => {
+    if (!pageRootNode || hasPlayedEntranceRef.current) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      hasPlayedEntranceRef.current = true;
+      return undefined;
+    }
+
+    const ctx = gsap.context(() => {
+      const heroEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-hero]');
+      const metricEls = pageRootNode.querySelectorAll<HTMLElement>('[data-gsap-metric]');
+      const tableCardEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-table-card]');
+      const filtersEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-eval-filters]');
+
+      const tl = gsap.timeline({
+        defaults: { duration: PENILAIAN_ANIMATION_DURATION, ease: 'power3.out', overwrite: 'auto' },
+        onComplete: () => {
+          hasPlayedEntranceRef.current = true;
+        },
+      });
+
+      if (heroEl) tl.fromTo(heroEl, { opacity: 0, y: 10 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0);
+      if (metricEls.length > 0) tl.fromTo(metricEls, { opacity: 0, y: 14 }, { opacity: 1, y: 0, stagger: 0.06, clearProps: 'transform,opacity' }, 0.06);
+      if (tableCardEl) tl.fromTo(tableCardEl, { opacity: 0, y: 16 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.14);
+      if (filtersEl) tl.fromTo(filtersEl, { opacity: 0, y: 8 }, { opacity: 1, y: 0, clearProps: 'transform,opacity' }, 0.2);
+    }, pageRootNode);
+
+    return () => ctx.revert();
+  }, [pageRootNode]);
+
+  // Stage 2: Animate Daftar Penilaian table & rows after API data finishes loading
+  useLayoutEffect(() => {
+    if (!pageRootNode || loading) return undefined;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+
+    const tableWrapEl = pageRootNode.querySelector<HTMLElement>('[data-gsap-eval-table]');
+    const scrollWrapEl = tableWrapEl?.closest<HTMLElement>('.sigma-blue-scroll') ?? null;
+    const prevScrollOverflow = scrollWrapEl ? scrollWrapEl.style.overflow : '';
+    const prevTableOverflow = tableWrapEl ? tableWrapEl.style.overflow : '';
+
+    if (scrollWrapEl) scrollWrapEl.style.overflow = 'hidden';
+    if (tableWrapEl) tableWrapEl.style.overflow = 'hidden';
+
+    const restoreOverflow = () => {
+      if (scrollWrapEl) scrollWrapEl.style.overflow = prevScrollOverflow;
+      if (tableWrapEl) tableWrapEl.style.overflow = prevTableOverflow;
+    };
+
+    const ctx = gsap.context(() => {
+      const rows = Array.from(pageRootNode.querySelectorAll<HTMLElement>('[data-gsap-eval-row]')).slice(0, 8);
+      const tl = gsap.timeline({
+        defaults: { ease: 'power3.out', overwrite: 'auto' },
+        onComplete: restoreOverflow,
+      });
+
+      if (tableWrapEl) {
+        tl.fromTo(
+          tableWrapEl,
+          { opacity: 0, y: 10 },
+          { opacity: 1, y: 0, duration: 0.4, clearProps: 'transform,opacity' },
+          0,
+        );
+      }
+
+      if (rows.length > 0) {
+        tl.fromTo(
+          rows,
+          { opacity: 0, y: 6 },
+          { opacity: 1, y: 0, duration: 0.36, stagger: 0.035, clearProps: 'transform,opacity' },
+          0.08,
+        );
+      }
+    }, pageRootNode);
+
+    return () => {
+      restoreOverflow();
+      ctx.revert();
+    };
+  }, [pageRootNode, loading]);
+
   return (
     <UsersPageShell
       role="staff_presensi"
@@ -347,80 +433,106 @@ export default function StaffEvaluationPage() {
       title="Penilaian & Evaluasi Peserta"
       description="Evaluasi akhir dan pemetaan potensi rekrutmen peserta PKL & Magang (Khusus Staff Presensi)."
     >
-      <div className={styles.page}>
-        <section className={styles.heroCard}>
-          <div>
-            <span className={styles.kicker}>EVALUASI &amp; REKRUTMEN INTERNAL</span>
-            <h1>Penilaian Peserta PKL &amp; Magang</h1>
-            <p>Kelola 9 kriteria evaluasi skala 1–5 beserta rekomendasi posisi dan catatan pembimbing.</p>
-          </div>
-          <button type="button" className={locationStyles.primaryButton} onClick={openCreateModal}>
+      <div ref={setPageRootRef} className="staff-participants-page">
+        <section className="staff-participants-hero-row" data-gsap-hero>
+          <h1>Penilaian Peserta</h1>
+          <button
+            type="button"
+            className={`${locationStyles.primaryButton} staff-participants-primary-btn`}
+            onClick={openCreateModal}
+          >
             <span aria-hidden="true">+</span>Tambah Penilaian
           </button>
         </section>
 
-        <section className={styles.metrics} aria-label="Ringkasan penilaian peserta">
-          <article className={`${styles.metricCard} ${styles.metricBlue}`}>
-            <span className={styles.metricIcon}><ClipboardCheckIcon /></span>
-            <div><span className={styles.metricLabel}>Total penilaian</span><strong className={styles.metricValue}>{summaryMetrics.total}</strong></div>
+        <section className="staff-participants-metrics" aria-label="Ringkasan penilaian peserta">
+          <article data-gsap-metric>
+            <span className="staff-participants-icon"><ClipboardCheckIcon /></span>
+            <div>
+              <span>Total penilaian</span>
+              <strong>{summaryMetrics.total}</strong>
+            </div>
           </article>
-          <article className={`${styles.metricCard} ${styles.metricGold}`}>
-            <span className={styles.metricIcon}><StarMetricIcon /></span>
-            <div><span className={styles.metricLabel}>Rata-rata skor (1–5)</span><strong className={styles.metricValue}>{summaryMetrics.averageText}</strong></div>
+          <article data-gsap-metric>
+            <span className="staff-participants-icon staff-participants-icon-active"><StarMetricIcon /></span>
+            <div>
+              <span>Rata-rata skor (1–5)</span>
+              <strong>{summaryMetrics.averageText}</strong>
+            </div>
           </article>
-          <article className={`${styles.metricCard} ${styles.metricTeal}`}>
-            <span className={styles.metricIcon}><BriefcaseCheckIcon /></span>
-            <div><span className={styles.metricLabel}>Potensi rekrutmen (≥ 4.00)</span><strong className={styles.metricValue}>{summaryMetrics.recruitmentPotential}</strong></div>
+          <article data-gsap-metric>
+            <span className="staff-participants-icon staff-participants-icon-muted"><BriefcaseCheckIcon /></span>
+            <div>
+              <span>Potensi rekrutmen</span>
+              <strong>{summaryMetrics.recruitmentPotential}</strong>
+            </div>
           </article>
-        </section>
-
-        <section className={styles.filtersCard} aria-label="Filter penilaian peserta">
-          <SearchInput label="Cari Peserta / Sekolah / Posisi" value={search} onChange={setSearch} placeholder="Ketik nama, sekolah, jurusan, atau posisi..." size="md" />
-          <SelectDropdown label="Divisi" value={divisiFilter} options={divisiOptions} onChange={setDivisiFilter} size="md" />
-          <SelectDropdown label="Urutkan" value={sortOrder} options={SORT_OPTIONS} onChange={setSortOrder} size="md" />
         </section>
 
         {error && <p className={styles.errorBox} role="alert">{error}</p>}
 
-        <section className={styles.tableCard}>
-          <div className={styles.tableToolbar}>
-            <div>
-              <span className={styles.kicker}>DAFTAR PENILAIAN</span>
-              <h2>Rekap evaluasi peserta</h2>
-            </div>
+        <section className={`staff-participants-card ${styles.tableCard}`} data-gsap-table-card>
+          <div className="staff-participants-toolbar">
+            <h2>Daftar Penilaian</h2>
             <div className={styles.toolbarMeta}>
-              <span className={styles.scaleHint}>Skala: 1 = Sangat Kurang · 5 = Sangat Baik</span>
-              <span>{visibleEvaluations.length} dari {evaluations.length} data ditampilkan</span>
+              <span className={styles.scaleHint}>Skala 1–5</span>
+              <span className="staff-dashboard-count">
+                <ClipboardCheckIcon /> {visibleEvaluations.length}
+              </span>
               {hasActiveFilter && (
                 <button type="button" className={styles.resetFilterBtn} onClick={resetAllFilters}>Reset Filter</button>
               )}
             </div>
           </div>
 
-          <BlueScrollArea className={styles.tableWrap}>
-            <div className={styles.tableHScroll}>
-              <table className={styles.table}>
+          <div className={`staff-monitor-toolbar ${styles.filterToolbar}`} role="search" aria-label="Filter penilaian peserta" data-gsap-eval-filters>
+            <SearchInput
+              ariaLabel="Cari peserta, sekolah, jurusan, atau posisi"
+              className="staff-monitor-search-input"
+              value={search}
+              onChange={setSearch}
+              placeholder="Cari nama, sekolah, jurusan, atau posisi..."
+              size="sm"
+            />
+            <div className={styles.filterSelectRow}>
+              <SelectDropdown
+                ariaLabel="Filter divisi"
+                className={`staff-monitor-status-filter ${styles.filterSelect}`}
+                value={divisiFilter}
+                options={divisiOptions}
+                onChange={setDivisiFilter}
+                size="sm"
+              />
+              <SelectDropdown
+                ariaLabel="Urutkan penilaian"
+                className={`staff-monitor-status-filter ${styles.filterSelect}`}
+                value={sortOrder}
+                options={SORT_OPTIONS}
+                onChange={setSortOrder}
+                size="sm"
+              />
+            </div>
+          </div>
+
+          <BlueScrollArea className="staff-participants-table-wrap staff-participants-list-wrap staff-shift-table-wrap">
+            <div className="staff-participants-hscroll" data-gsap-eval-table>
+              <table className={`staff-participants-table ${styles.evaluationTable}`}>
                 <thead>
                   <tr>
                     <th>Peserta</th>
-                    <th>Sekolah &amp; Jurusan</th>
-                    <th>Divisi</th>
+                    <th>Institusi &amp; Jurusan</th>
                     <th>Periode</th>
-                    {SCORE_CRITERIA.map((criterion) => (
-                      <th key={criterion.key} className={styles.thCenter} title={criterion.label}>{criterion.shortLabel}</th>
-                    ))}
                     <th className={styles.thCenter}>Rata-rata</th>
                     <th>Posisi Sesuai</th>
-                    <th>Catatan</th>
                     <th className={styles.thCenter}>Aksi</th>
                   </tr>
                 </thead>
                 <tbody>
                   {loading ? (
-                    <tr><td className={styles.emptyCell} colSpan={17}>Memuat data penilaian peserta...</td></tr>
+                    <tr><td className="staff-participants-empty" colSpan={6}>Memuat data penilaian peserta...</td></tr>
                   ) : visibleEvaluations.length === 0 ? (
                     <tr>
-                      <td className={styles.emptyCell} colSpan={17}>
+                      <td className="staff-participants-empty" colSpan={6}>
                         {evaluations.length ? (
                           <div className={styles.emptyFilteredBox}>
                             <span>Tidak ada penilaian yang sesuai dengan filter ({evaluations.length} data tersimpan).</span>
@@ -436,23 +548,24 @@ export default function StaffEvaluationPage() {
                       const avg = Number(item.average_score);
                       const avgClass = avg >= 4 ? styles.avgHigh : avg >= 3 ? styles.avgMid : styles.avgLow;
                       return (
-                        <tr key={item.id}>
-                          <td className={styles.primaryCell}><strong>{item.participant_name}</strong><small>{item.program_type}</small></td>
-                          <td className={styles.primaryCell}><strong>{item.institution_name}</strong><small>{item.jurusan || 'Jurusan belum diisi'}</small></td>
-                          <td>{item.divisi || '-'}</td>
-                          <td>{formatPenilaianDate(item.start_date)} – {formatPenilaianDate(item.end_date)}</td>
-                          {SCORE_CRITERIA.map((criterion) => (
-                            <td key={criterion.key} className={styles.tdCenter}>
-                              <span className={styles.scoreChip} title={`${criterion.label}: ${item[criterion.key]}/5`}>{item[criterion.key]}</span>
-                            </td>
-                          ))}
+                        <tr key={item.id} data-gsap-eval-row>
+                          <td>
+                            <strong title={item.participant_name}>{item.participant_name}</strong>
+                            <small>{item.program_type}</small>
+                          </td>
+                          <td>
+                            <strong title={item.institution_name}>{item.institution_name}</strong>
+                            <small title={item.jurusan || undefined}>{item.jurusan || 'Jurusan belum diisi'}</small>
+                          </td>
+                          <td className={styles.cellPeriod}>
+                            {formatPenilaianDate(item.start_date)} – {formatPenilaianDate(item.end_date)}
+                          </td>
                           <td className={styles.tdCenter}>
                             <span className={`${styles.avgBadge} ${avgClass}`}>{avg.toFixed(2)}</span>
                             {avg >= 4 && <span className={styles.recruitFlag}>Potensi</span>}
                           </td>
-                          <td>{item.posisi_sesuai || '-'}</td>
-                          <td><div className={styles.notePreview} title={item.catatan ?? '-'}>{item.catatan || '-'}</div></td>
-                          <td>
+                          <td className={styles.cellText} title={item.posisi_sesuai || undefined}>{item.posisi_sesuai || '-'}</td>
+                          <td className={styles.tdCenter}>
                             <div className="staff-participant-actions">
                               <button type="button" className="staff-action-icon-btn staff-action-detail-icon" onClick={() => { setSelected(item); setModalMode('detail'); }} aria-label={`Detail penilaian ${item.participant_name}`} title="Detail">
                                 <img src={searchIcon} alt="" aria-hidden="true" className="staff-action-icon-svg" />

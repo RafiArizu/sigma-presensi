@@ -1,4 +1,5 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import gsap from 'gsap';
 import BlueScrollArea from './BlueScrollArea';
 import styles from '../styles/components-reusable/SearchSelectDropdown.module.css';
 
@@ -53,13 +54,103 @@ export default function SearchSelectDropdown<T extends string = string>({
 
   const [searchText, setSearchText] = useState(selectedLabel);
   const [isOpen, setIsOpen] = useState(false);
+  const [menuMounted, setMenuMounted] = useState(false);
   const [highlightedIndex, setHighlightedIndex] = useState(0);
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const shellRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const chevronRef = useRef<SVGSVGElement | null>(null);
+  const menuHostRef = useRef<HTMLDivElement | null>(null);
+  const menuTlRef = useRef<gsap.core.Timeline | null>(null);
 
   useEffect(() => {
     setSearchText(selectedLabel);
   }, [selectedLabel]);
+
+  useEffect(() => {
+    if (isOpen) {
+      setMenuMounted(true);
+    }
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    const chevronEl = chevronRef.current;
+    if (!chevronEl) return;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      gsap.set(chevronEl, { rotate: isOpen ? 180 : 0 });
+      return;
+    }
+    gsap.to(chevronEl, {
+      rotate: isOpen ? 180 : 0,
+      duration: 0.24,
+      ease: 'power3.out',
+      overwrite: 'auto',
+    });
+  }, [isOpen]);
+
+  useLayoutEffect(() => {
+    if (!menuMounted) return undefined;
+    const menuEl = menuHostRef.current;
+    if (!menuEl) return undefined;
+
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    menuTlRef.current?.kill();
+
+    if (reduced) {
+      if (!isOpen) setMenuMounted(false);
+      return undefined;
+    }
+
+    const scrollWrapEl = menuEl.querySelector<HTMLElement>('.sigma-blue-scroll');
+    const prevScrollOverflow = scrollWrapEl ? scrollWrapEl.style.overflow : '';
+    if (scrollWrapEl) scrollWrapEl.style.overflow = 'hidden';
+
+    const restoreOverflow = () => {
+      if (scrollWrapEl) scrollWrapEl.style.overflow = prevScrollOverflow;
+    };
+
+    const optionItems = Array.from(menuEl.querySelectorAll<HTMLElement>('[data-gsap-option]')).slice(0, 8);
+    const tl = gsap.timeline({
+      onComplete: () => {
+        restoreOverflow();
+        if (!isOpen) {
+          setMenuMounted(false);
+        }
+      },
+    });
+
+    gsap.set(menuEl, { transformOrigin: 'top center' });
+    if (isOpen) {
+      tl.fromTo(
+        menuEl,
+        { opacity: 0, y: -8, scale: 0.96 },
+        { opacity: 1, y: 0, scale: 1, duration: 0.26, ease: 'power3.out', clearProps: 'transform,opacity' },
+        0,
+      );
+      if (optionItems.length > 0) {
+        tl.fromTo(
+          optionItems,
+          { opacity: 0, y: -4 },
+          { opacity: 1, y: 0, duration: 0.2, stagger: 0.03, ease: 'power2.out', clearProps: 'transform,opacity' },
+          0.04,
+        );
+      }
+    } else {
+      tl.to(menuEl, {
+        opacity: 0,
+        y: -6,
+        scale: 0.97,
+        duration: 0.15,
+        ease: 'power2.in',
+      });
+    }
+
+    menuTlRef.current = tl;
+    return () => {
+      restoreOverflow();
+      tl.kill();
+    };
+  }, [isOpen, menuMounted]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -142,6 +233,7 @@ export default function SearchSelectDropdown<T extends string = string>({
 
       <div className={styles.combobox} ref={containerRef}>
         <div
+          ref={shellRef}
           className={`${styles.shell} ${sizeClass} ${isOpen ? styles.shellOpen : ''} ${disabled ? styles.shellDisabled : ''}`.trim()}
         >
           <svg
@@ -192,6 +284,15 @@ export default function SearchSelectDropdown<T extends string = string>({
             disabled={disabled}
             onClick={() => {
               if (disabled) return;
+              const shellEl = shellRef.current;
+              if (shellEl && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                gsap.killTweensOf(shellEl, 'scale');
+                gsap.fromTo(
+                  shellEl,
+                  { scale: 0.985 },
+                  { scale: 1, duration: 0.22, ease: 'power2.out', clearProps: 'transform' },
+                );
+              }
               if (isOpen) {
                 setIsOpen(false);
                 setSearchText(selectedLabel);
@@ -204,7 +305,8 @@ export default function SearchSelectDropdown<T extends string = string>({
             }}
           >
             <svg
-              className={`${styles.toggleGlyph} ${isOpen ? styles.toggleGlyphOpen : ''}`.trim()}
+              ref={chevronRef}
+              className={styles.toggleGlyph}
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -218,46 +320,48 @@ export default function SearchSelectDropdown<T extends string = string>({
           </button>
         </div>
 
-        {isOpen && (
-          <BlueScrollArea className={styles.menu}>
-            <ul
-              id={listboxId}
-              role="listbox"
-              aria-label={ariaLabel ?? label ?? 'Daftar pilihan'}
-              className={styles.menuList}
-            >
-              {filteredOptions.length === 0 ? (
-                <li className={styles.emptyText}>{emptyText}</li>
-              ) : (
-                filteredOptions.map((option, index) => {
-                  const isSelected = option.value === value;
-                  const isHighlighted = index === highlightedIndex;
-                  return (
-                    <li key={option.value} role="option" aria-selected={isSelected}>
-                      <button
-                        type="button"
-                        disabled={option.disabled}
-                        className={`${styles.option} ${isSelected ? styles.optionSelected : ''} ${isHighlighted ? styles.optionHighlighted : ''}`.trim()}
-                        onMouseEnter={() => setHighlightedIndex(index)}
-                        onMouseDown={(event) => {
-                          event.preventDefault();
-                          chooseOption(option);
-                        }}
-                      >
-                        <span className={styles.optionText}>
-                          <span className={styles.optionLabel}>{option.label}</span>
-                          {option.description && (
-                            <small className={styles.optionDescription}>{option.description}</small>
-                          )}
-                        </span>
-                        {isSelected && <span className={styles.checkMark} aria-hidden="true">✓</span>}
-                      </button>
-                    </li>
-                  );
-                })
-              )}
-            </ul>
-          </BlueScrollArea>
+        {menuMounted && (
+          <div ref={menuHostRef} className={styles.menuHost}>
+            <BlueScrollArea className={styles.menu}>
+              <ul
+                id={listboxId}
+                role="listbox"
+                aria-label={ariaLabel ?? label ?? 'Daftar pilihan'}
+                className={styles.menuList}
+              >
+                {filteredOptions.length === 0 ? (
+                  <li className={styles.emptyText} data-gsap-option>{emptyText}</li>
+                ) : (
+                  filteredOptions.map((option, index) => {
+                    const isSelected = option.value === value;
+                    const isHighlighted = index === highlightedIndex;
+                    return (
+                      <li key={option.value} role="option" aria-selected={isSelected} data-gsap-option>
+                        <button
+                          type="button"
+                          disabled={option.disabled}
+                          className={`${styles.option} ${isSelected ? styles.optionSelected : ''} ${isHighlighted ? styles.optionHighlighted : ''}`.trim()}
+                          onMouseEnter={() => setHighlightedIndex(index)}
+                          onMouseDown={(event) => {
+                            event.preventDefault();
+                            chooseOption(option);
+                          }}
+                        >
+                          <span className={styles.optionText}>
+                            <span className={styles.optionLabel}>{option.label}</span>
+                            {option.description && (
+                              <small className={styles.optionDescription}>{option.description}</small>
+                            )}
+                          </span>
+                          {isSelected && <span className={styles.checkMark} aria-hidden="true">✓</span>}
+                        </button>
+                      </li>
+                    );
+                  })
+                )}
+              </ul>
+            </BlueScrollArea>
+          </div>
         )}
       </div>
     </div>

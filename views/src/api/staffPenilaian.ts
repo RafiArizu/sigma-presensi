@@ -20,7 +20,6 @@ export type ParticipantOption = {
   institution_name: string;
   program_type: string;
   jurusan: string | null;
-  divisi: string | null;
   start_date: string;
   end_date: string;
   placement_status: 'Aktif' | 'Selesai';
@@ -36,7 +35,6 @@ export type EvaluationItem = EvaluationScores & {
   institution_type: string;
   program_type: string;
   jurusan: string | null;
-  divisi: string | null;
   start_date: string;
   end_date: string;
   placement_status: 'Aktif' | 'Selesai';

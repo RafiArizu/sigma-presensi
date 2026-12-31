@@ -1,10 +1,9 @@
-import crypto from 'node:crypto';
 import { and, asc, eq, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { logActivity } from '../adapters/activityLogger.js';
 import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
-  auditEventsInSigmaPresensi as auditEvents,
   usersInSigmaPresensi as users,
 } from '../db/schema/schema.js';
 import { generateUniqueUsername, jakartaToday } from './accountCredentials.js';
@@ -171,20 +170,19 @@ export async function createStaffAccountViaCli(input: {
     const row = inserted[0];
     if (!row) throw new Error('STAFF_CREATE_FAILED');
 
-    await tx.insert(auditEvents).values({
-      actorUserId: null,
-      authorityScope: 'system_cli',
-      action: 'staff_account_created',
-      entityType: 'user',
-      entityId: String(row.id),
-      requestId: crypto.randomUUID(),
-      safeChanges: {
-        role: 'staff_presensi',
-        status: row.status,
-      },
-    });
-
     return row;
+  });
+
+  logActivity({
+    actorUserId: null,
+    authorityScope: 'system_cli',
+    action: 'staff_account_created',
+    entityType: 'user',
+    entityId: String(created.id),
+    safeChanges: {
+      role: 'staff_presensi',
+      status: created.status,
+    },
   });
 
   return {
@@ -225,26 +223,23 @@ export async function setStaffAccountStatusViaCli(input: {
         deletedAt: users.deletedAt,
       });
 
-    if (rows[0]) {
-      await tx.insert(auditEvents).values({
-        actorUserId: null,
-        authorityScope: 'system_cli',
-        action: 'staff_account_status_changed',
-        entityType: 'user',
-        entityId: String(target.id),
-        requestId: crypto.randomUUID(),
-        safeChanges: {
-          previousStatus: target.status,
-          nextStatus: input.status,
-        },
-      });
-    }
-
     return rows;
   });
 
   const updated = updatedRows[0];
   if (!updated) return null;
+
+  logActivity({
+    actorUserId: null,
+    authorityScope: 'system_cli',
+    action: 'staff_account_status_changed',
+    entityType: 'user',
+    entityId: String(target.id),
+    safeChanges: {
+      previousStatus: target.status,
+      nextStatus: input.status,
+    },
+  });
 
   if (input.status === 'inactive') {
     await revokeUserExpressSessions(updated.id);
@@ -286,18 +281,17 @@ export async function resetStaffPasswordViaCli(input: {
         updatedAt: sql`CURRENT_TIMESTAMP(6)`,
       })
       .where(and(eq(users.id, target.id), eq(users.role, 'staff_presensi'), isNull(users.deletedAt)));
+  });
 
-    await tx.insert(auditEvents).values({
-      actorUserId: null,
-      authorityScope: 'system_cli',
-      action: 'staff_password_reset_cli',
-      entityType: 'user',
-      entityId: String(target.id),
-      requestId: crypto.randomUUID(),
-      safeChanges: {
-        resetOn: jakartaToday(),
-      },
-    });
+  logActivity({
+    actorUserId: null,
+    authorityScope: 'system_cli',
+    action: 'staff_password_reset_cli',
+    entityType: 'user',
+    entityId: String(target.id),
+    safeChanges: {
+      resetOn: jakartaToday(),
+    },
   });
 
   const revokedSessions = await revokeUserExpressSessions(target.id);

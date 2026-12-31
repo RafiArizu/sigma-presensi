@@ -1,10 +1,11 @@
+import fs from 'node:fs/promises';
 import { afterAll, describe, expect, it, vi } from 'vitest';
-import { eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray } from 'drizzle-orm';
+import { flushActivityLogs, getActivityLogFilePath } from '../adapters/activityLogger.js';
 import { pool } from '../config/database.js';
 import { db } from '../db/client.js';
 import {
   attendanceRecordsInSigmaPresensi as attendanceRecords,
-  auditEventsInSigmaPresensi as auditEvents,
   participantEvaluationsInSigmaPresensi as participantEvaluations,
   pesertaInSigmaPresensi as peserta,
   placementsInSigmaPresensi as placements,
@@ -83,7 +84,6 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
   afterAll(async () => {
     if (createdEvaluationIds.length > 0) {
       await db.delete(participantEvaluations).where(inArray(participantEvaluations.id, createdEvaluationIds));
-      await db.delete(auditEvents).where(inArray(auditEvents.entityId, createdEvaluationIds.map(String)));
     }
     if (createdUserIds.length > 0) {
       const sessionRows = await db
@@ -95,7 +95,6 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
         await db.delete(attendanceRecords).where(inArray(attendanceRecords.workSessionId, sessionIds));
         await db.delete(workSessions).where(inArray(workSessions.id, sessionIds));
       }
-      await db.delete(auditEvents).where(inArray(auditEvents.actorUserId, createdUserIds));
     }
     if (createdPlacementIds.length > 0) {
       await db.delete(placements).where(inArray(placements.id, createdPlacementIds.map((id) => BigInt(id))));
@@ -218,7 +217,7 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
     expect(rejectPeriodic.payload).toMatchObject({ code: 'INVALID_EVALUATION_INPUT' });
   });
 
-  it('persists jurusan/divisi, creates final evaluations with uniqueness checks, computes suggestion, updates, and soft-deletes', async () => {
+  it('persists jurusan, creates final evaluations with uniqueness checks, computes suggestion, updates, and soft-deletes', async () => {
     const staffRow = await pool.query<{ id: string }>(
       "SELECT id::text AS id FROM sigma_presensi.users WHERE role = 'staff_presensi' AND deleted_at IS NULL ORDER BY id LIMIT 1",
     );
@@ -234,23 +233,19 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
       institutionType: 'Perguruan Tinggi',
       institutionName: 'Universitas Sigma',
       jurusan: 'Teknik Informatika',
-      divisi: 'NOC (Network Operational Center)',
       programType: 'Magang/Kerja Praktik',
       startDate: `${currentMonth}-01`,
       endDate: today,
     });
     expect(created).toBeTruthy();
     expect(created!.jurusan).toBe('Teknik Informatika');
-    expect(created!.divisi).toBe('NOC (Network Operational Center)');
     createdPlacementIds.push(created!.placement_id);
     createdUserIds.push(Number(created!.participant_user_id));
 
     const updatedProfile = await updateStaffParticipant(staffId, created!.placement_id, {
       jurusan: 'Sistem Informasi',
-      divisi: 'Teknisi',
     });
     expect(updatedProfile?.jurusan).toBe('Sistem Informasi');
-    expect(updatedProfile?.divisi).toBe('Teknisi');
 
     const suggestRes = await runController(staffEvaluationSuggestController, {
       userId: staffId,
@@ -283,12 +278,12 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
       },
     });
     expect(createFinal.statusCode).toBe(201);
-    const finalEval = (createFinal.payload as { evaluation: { id: string; average_score: number; jurusan: string; divisi: string; evaluation_type: string; period_month: string | null } }).evaluation;
+    const finalEval = (createFinal.payload as { evaluation: { id: string; average_score: number; jurusan: string; posisi_sesuai: string | null; evaluation_type: string; period_month: string | null } }).evaluation;
     const finalEvalId = finalEval.id;
     createdEvaluationIds.push(Number(finalEvalId));
     expect(finalEval.average_score).toBe(4.44);
     expect(finalEval.jurusan).toBe('Sistem Informasi');
-    expect(finalEval.divisi).toBe('Teknisi');
+    expect(finalEval.posisi_sesuai).toBe('NOC (Network Operational Center)');
     expect(finalEval.evaluation_type).toBe('final');
     expect(finalEval.period_month).toBeNull();
 
@@ -345,10 +340,16 @@ describe('Staff participant evaluations & jurusan/divisi profile fields', () => 
     });
     expect(delRes.statusCode).toBe(204);
 
-    const auditRows = await db
-      .select({ action: auditEvents.action })
-      .from(auditEvents)
-      .where(eq(auditEvents.entityId, finalEvalId));
-    expect(auditRows.map((row) => row.action)).toEqual(expect.arrayContaining(['staff_evaluation_created', 'staff_evaluation_deleted']));
+    await flushActivityLogs();
+    const auditLogRaw = await fs.readFile(getActivityLogFilePath('audit'), 'utf8');
+    const evaluationAuditEntries = auditLogRaw
+      .trim()
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => JSON.parse(line) as { action?: string; entityType?: string; entityId?: string })
+      .filter((entry) => entry.entityType === 'participant_evaluation' && entry.entityId === finalEvalId);
+    expect(evaluationAuditEntries.map((entry) => entry.action)).toEqual(
+      expect.arrayContaining(['staff_evaluation_created', 'staff_evaluation_deleted']),
+    );
   });
 });

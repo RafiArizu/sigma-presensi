@@ -1,5 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
-import gsap from 'gsap';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useModalGsap } from '../../../utils/useModalGsap';
 import BlueScrollArea from '../../../components/BlueScrollArea';
 import EvidencePreviewModal, { type EvidencePreviewTarget } from '../../../components/EvidencePreviewModal';
 import '../../../styles/AppShell.css';
@@ -55,49 +55,7 @@ export default function PengajuanIzinEdit({ request, onClose, onSaved }: Props) 
   const backdropRef = useRef<HTMLDivElement | null>(null);
   const dialogRef = useRef<HTMLElement | null>(null);
 
-  useLayoutEffect(() => {
-    const backdrop = backdropRef.current;
-    const dialog = dialogRef.current;
-    if (!backdrop || !dialog || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
-
-    const scrollWrap = dialog.closest<HTMLElement>('.staff-participant-modal-scroll');
-    const prevDialogOverflow = dialog.style.overflow;
-    const prevScrollOverflow = scrollWrap ? scrollWrap.style.overflow : '';
-
-    dialog.style.overflow = 'hidden';
-    if (scrollWrap) scrollWrap.style.overflow = 'hidden';
-
-    const restoreOverflow = () => {
-      dialog.style.overflow = prevDialogOverflow;
-      if (scrollWrap) scrollWrap.style.overflow = prevScrollOverflow;
-    };
-
-    const ctx = gsap.context(() => {
-      gsap.set([backdrop, dialog], { animation: 'none' });
-      const tl = gsap.timeline({ defaults: { ease: 'power3.out' }, onComplete: restoreOverflow });
-      tl.fromTo(backdrop, { opacity: 0 }, { opacity: 1, duration: 0.22, ease: 'power2.out', clearProps: 'opacity' }, 0);
-      tl.fromTo(
-        dialog,
-        { opacity: 0, y: 14, scale: 0.96 },
-        { opacity: 1, y: 0, scale: 1, duration: 0.34, clearProps: 'transform,opacity' },
-        0.04,
-      );
-      const items = dialog.querySelectorAll<HTMLElement>('[data-gsap-modal-item]');
-      if (items.length > 0) {
-        tl.fromTo(
-          items,
-          { opacity: 0, y: 6 },
-          { opacity: 1, y: 0, duration: 0.24, stagger: 0.035, ease: 'power2.out', clearProps: 'transform,opacity' },
-          0.12,
-        );
-      }
-    }, backdrop);
-
-    return () => {
-      restoreOverflow();
-      ctx.revert();
-    };
-  }, []);
+  useModalGsap({ active: true, backdropRef, dialogRef });
 
   useEffect(() => {
     setStatus(request.status);
